@@ -1,1 +1,99 @@
-<view class="empty">目标开发中</view>
+<view class="page">
+  <view class="toolbar">
+    <view class="toolbar__btn" bindtap="openForm" data-type="daily">＋ 日常目标</view>
+    <view class="toolbar__btn toolbar__btn--stage" bindtap="openForm" data-type="stage">＋ 阶段目标</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+
+  <block wx:else>
+    <view class="section-title">日常目标</view>
+    <view wx:if="{{daily.length === 0}}" class="empty">还没有日常目标</view>
+    <view wx:for="{{daily}}" wx:key="id" class="card goal" bindtap="goDetail" data-id="{{item.id}}">
+      <view class="goal__top">
+        <text class="goal__emoji">{{item.emoji}}</text>
+        <text class="goal__title">{{item.title}}</text>
+      </view>
+      <view class="goal__meta">
+        <text class="chip">{{freqLabel[item.freq_mode]}}</text>
+        <text class="chip chip--orange">+{{item.perCheckinPoints}} 分/次</text>
+        <text wx:if="{{item.streak > 0}}" class="chip chip--red">🔥 {{item.streak}} 连</text>
+        <text class="chip chip--blue">{{statusLabel}}</text>
+      </view>
+    </view>
+
+    <view class="section-title">阶段目标</view>
+    <view wx:if="{{stage.length === 0}}" class="empty">还没有阶段目标</view>
+    <view wx:for="{{stage}}" wx:key="id" class="card goal" bindtap="goDetail" data-id="{{item.id}}">
+      <view class="goal__top">
+        <text class="goal__emoji">{{item.emoji}}</text>
+        <text class="goal__title">{{item.title}}</text>
+      </view>
+      <view class="goal__meta">
+        <text class="chip">总 {{item.total_points || 0}} 分</text>
+        <text class="chip chip--blue">{{item.status}}</text>
+      </view>
+    </view>
+  </block>
+
+  <!-- 新建目标弹层 -->
+  <view wx:if="{{showForm}}" class="mask" bindtap="closeForm">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet__title">新建{{formType === 'stage' ? '阶段' : '日常'}}目标</view>
+
+      <input class="field" placeholder="名称（1–30 字）" value="{{form.title}}" data-field="title" bindinput="onField" />
+      <input class="field" placeholder="图标 emoji（如 🎯）" value="{{form.emoji}}" data-field="emoji" bindinput="onField" />
+      <textarea class="field field--area" placeholder="描述：写清“做到什么算数”" value="{{form.description}}" data-field="description" bindinput="onField" maxlength="200" />
+
+      <block wx:if="{{formType === 'daily'}}">
+        <view class="field-label">频率</view>
+        <view class="seg">
+          <view wx:for="{{freqOptions}}" wx:key="*this" class="seg__item {{form.freq_mode === item ? 'seg__item--on' : ''}}"
+                bindtap="onFreq" data-v="{{item}}">{{freqLabel[item]}}</view>
+        </view>
+        <view wx:if="{{form.freq_mode === 'weekly'}}" class="field-row">
+          <text class="field-label">每周次数</text>
+          <input class="field field--inline" type="number" value="{{form.freq_n}}" data-field="freq_n" bindinput="onField" />
+        </view>
+        <view wx:if="{{form.freq_mode === 'weekdays'}}" class="field-row">
+          <text class="field-label">星期几（1–7，逗号分隔）</text>
+          <input class="field field--inline" value="{{form.weekdays}}" data-field="weekdays" bindinput="onField" />
+        </view>
+        <view class="field-row">
+          <text class="field-label">单次时长（分钟）</text>
+          <input class="field field--inline" type="number" value="{{form.duration_min}}" data-field="duration_min" bindinput="onField" />
+        </view>
+        <view class="field-row">
+          <text class="field-label">难度（1–5）</text>
+          <input class="field field--inline" type="number" value="{{form.difficulty}}" data-field="difficulty" bindinput="onField" />
+        </view>
+        <view class="field-row">
+          <text class="field-label">窗口起止（HH:MM，可空）</text>
+        </view>
+        <view class="field-row">
+          <input class="field field--inline" placeholder="开始 06:00" value="{{form.window_start}}" data-field="window_start" bindinput="onField" />
+          <input class="field field--inline" placeholder="结束 08:00" value="{{form.window_end}}" data-field="window_end" bindinput="onField" />
+        </view>
+      </block>
+
+      <block wx:else>
+        <view class="field-row">
+          <text class="field-label">预估总时长（分钟）</text>
+          <input class="field field--inline" type="number" value="{{form.est_total_min}}" data-field="est_total_min" bindinput="onField" />
+        </view>
+        <view class="field-row">
+          <text class="field-label">难度（1–5）</text>
+          <input class="field field--inline" type="number" value="{{form.difficulty}}" data-field="difficulty" bindinput="onField" />
+        </view>
+        <textarea class="field field--area" placeholder="验收标准：必须能被“是/否”回答" value="{{form.accept_criteria}}" data-field="accept_criteria" bindinput="onField" maxlength="500" />
+      </block>
+
+      <view wx:if="{{error}}" class="form__error">{{error}}</view>
+
+      <view class="sheet__actions">
+        <button class="btn btn--ghost" bindtap="closeForm">取消</button>
+        <button class="btn" bindtap="save" disabled="{{saving}}">创建</button>
+      </view>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,59 @@
+.page { padding: 32rpx; padding-bottom: 60rpx; }
+.toolbar { display: flex; gap: 20rpx; margin-bottom: 24rpx; }
+.toolbar__btn {
+  flex: 1;
+  text-align: center;
+  background: #3F7C37; color: #FFFDF6;
+  border: 4rpx solid #2E6228; border-radius: 12rpx;
+  padding: 20rpx 0; font-size: 28rpx; font-weight: 600;
+}
+.toolbar__btn--stage { background: #FFFDF6; color: #8A4E0F; border-color: #E8953C; }
+
+.section-title { font-size: 30rpx; font-weight: 700; margin: 28rpx 0 16rpx; }
+.goal { margin-bottom: 20rpx; }
+.goal__top { display: flex; align-items: center; }
+.goal__emoji { font-size: 40rpx; margin-right: 12rpx; }
+.goal__title { font-size: 32rpx; font-weight: 600; }
+.goal__meta { margin-top: 12rpx; display: flex; flex-wrap: wrap; gap: 12rpx; }
+
+/* 弹层 */
+.mask {
+  position: fixed; inset: 0;
+  background: rgba(59, 46, 34, 0.45);
+  z-index: 50;
+  display: flex; align-items: flex-end;
+}
+.sheet {
+  width: 100%;
+  background: #FFFDF6;
+  border-top: 6rpx solid #3B2E22;
+  border-radius: 32rpx 32rpx 0 0;
+  padding: 32rpx;
+  box-sizing: border-box;
+  max-height: 86vh;
+  overflow-y: auto;
+}
+.sheet__title { font-size: 34rpx; font-weight: 700; margin-bottom: 24rpx; }
+.field {
+  background: #FAF3E3;
+  border: 4rpx solid #D8C9A6;
+  border-radius: 12rpx;
+  padding: 18rpx 22rpx;
+  font-size: 28rpx;
+  margin-bottom: 18rpx;
+}
+.field--area { width: 100%; box-sizing: border-box; height: 120rpx; }
+.field--inline { flex: 1; margin-bottom: 0; }
+.field-label { font-size: 26rpx; color: #8A7B68; margin: 8rpx 0 10rpx; }
+.field-row { display: flex; align-items: center; gap: 16rpx; margin-bottom: 16rpx; }
+.seg { display: flex; gap: 12rpx; margin-bottom: 18rpx; }
+.seg__item {
+  flex: 1; text-align: center;
+  background: #FAF3E3; color: #8A7B68;
+  border: 4rpx solid #D8C9A6; border-radius: 10rpx;
+  padding: 14rpx 0; font-size: 26rpx;
+}
+.seg__item--on { background: #E2EFDA; color: #2E6228; border-color: #3F7C37; font-weight: 600; }
+.form__error { color: #93342B; font-size: 26rpx; margin-bottom: 12rpx; }
+.sheet__actions { display: flex; gap: 20rpx; margin-top: 16rpx; }
+.sheet__actions .btn { flex: 1; }

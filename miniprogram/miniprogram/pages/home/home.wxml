@@ -1,8 +1,63 @@
 <view class="page">
-  <view class="hello">
-    <text wx:if="{{user}}">👋 {{user.username}}，今天也要加油</text>
-    <text wx:else>今日待办</text>
+  <!-- 概览 -->
+  <view class="overview card">
+    <view class="ov-item">
+      <view class="ov-num">{{balance}}</view>
+      <view class="ov-label">余额</view>
+    </view>
+    <view class="ov-item">
+      <view class="ov-num">{{monthPoints}}</view>
+      <view class="ov-label">本月得分</view>
+    </view>
+    <view class="ov-item">
+      <view class="ov-num">🔥 {{currentStreak}}</view>
+      <view class="ov-label">连续</view>
+    </view>
   </view>
+
   <view wx:if="{{loading}}" class="empty">加载中…</view>
-  <view wx:else class="empty">今日待办开发中（M2 上线）</view>
+
+  <block wx:else>
+    <!-- 待办 -->
+    <view class="section-title">今日待办 · {{pending.length}}</view>
+    <view wx:if="{{pending.length === 0}}" class="empty">今天没有待办，去「目标」页设一个吧</view>
+    <view wx:for="{{pending}}" wx:key="goal.id" class="card todo">
+      <view class="todo__main" bindtap="goCheckin" data-id="{{item.goal.id}}">
+        <view class="todo__top">
+          <text class="todo__emoji">{{item.goal.emoji}}</text>
+          <text class="todo__title">{{item.goal.title}}</text>
+        </view>
+        <view class="todo__meta">
+          <text class="chip">+{{item.pointsNow}} 分</text>
+          <text wx:if="{{item.streak > 0}}" class="chip chip--orange">🔥 {{item.streak}} 连</text>
+          <text wx:if="{{item.weekly}}" class="chip chip--blue">本周 {{item.weekly.done}}/{{item.weekly.need}}</text>
+        </view>
+      </view>
+      <view class="todo__btn" bindtap="quickCheckin" data-id="{{item.goal.id}}">完成</view>
+    </view>
+
+    <!-- 已完成 -->
+    <view wx:if="{{doneToday.length}}" class="section-title">今日已打卡</view>
+    <view wx:for="{{doneToday}}" wx:key="goal.id" class="card todo todo--done">
+      <view class="todo__top">
+        <text class="todo__emoji">{{item.goal.emoji}}</text>
+        <text class="todo__title">{{item.goal.title}}</text>
+      </view>
+      <view class="todo__meta">
+        <text class="chip">+{{item.checked.points}} 分</text>
+        <text class="chip chip--orange">🔥 {{item.streak}} 连</text>
+      </view>
+    </view>
+
+    <!-- 搭档今日 -->
+    <view wx:if="{{partnerToday}}" class="section-title">搭档今日 · {{partnerToday.checked}}/{{partnerToday.expected}}</view>
+    <view wx:if="{{partnerToday && partnerToday.list.length === 0}}" class="empty">搭档今天还没打卡</view>
+    <view wx:for="{{partnerToday.list}}" wx:key="id" class="card todo todo--partner">
+      <view class="todo__top">
+        <text class="todo__emoji">{{item.goalEmoji}}</text>
+        <text class="todo__title">{{item.goalTitle}}</text>
+      </view>
+      <view class="todo__meta"><text class="chip">+{{item.points}} 分</text></view>
+    </view>
+  </block>
 </view>
