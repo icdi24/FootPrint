@@ -145,7 +145,8 @@ module.exports = function authRoutes(db) {
       const s = await createSession(db, newUser.id);
       setCookie(res, s.token, s.expiresAt);
       log.log('register', `${username} 注册（未配对）`);
-      res.json({ user: newUser });
+      // token / expiresAt 供小程序等非 cookie 客户端存到本地、后续走 Bearer 头
+      res.json({ user: newUser, token: s.token, expiresAt: s.expiresAt });
     } catch (e) { next(e); }
   });
 
@@ -176,7 +177,7 @@ module.exports = function authRoutes(db) {
       const s = await createSession(db, user.id);
       setCookie(res, s.token, s.expiresAt);
       log.log('login', `${user.login_name} (${user.id})`);
-      res.json({ user: publicUser(user) });
+      res.json({ user: publicUser(user), token: s.token, expiresAt: s.expiresAt });
     } catch (e) { next(e); }
   });
 
@@ -193,7 +194,7 @@ module.exports = function authRoutes(db) {
       const s = await createSession(db, user.id);
       setCookie(res, s.token, s.expiresAt);
       log.log('demo_login', `${user.login_name} (${user.id})`);
-      res.json({ user: publicUser(user) });
+      res.json({ user: publicUser(user), token: s.token, expiresAt: s.expiresAt });
     } catch (e) { next(e); }
   });
 

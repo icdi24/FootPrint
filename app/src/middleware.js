@@ -6,8 +6,16 @@ function makeMiddleware(db) {
   async function attachUser(req, res, next) {
     try {
       const cookies = parseCookies(req.headers.cookie);
-      req.user = (await userByToken(db, cookies[COOKIE_NAME])) || null;
-      req.token = cookies[COOKIE_NAME] || null;
+      let token = cookies[COOKIE_NAME] || null;
+      // 小程序没有浏览器 cookie 机制：登录后把 token 放进请求头 Authorization: Bearer <token>。
+      // 仅当 cookie 缺省时才回退读 Bearer 头，现有 Web / Android 的 cookie 流程完全不变。
+      if (!token) {
+        const auth = String(req.headers.authorization || '');
+        const m = auth.match(/^Bearer\s+([A-Za-z0-9_-]{16,})$/i);
+        if (m) token = m[1];
+      }
+      req.user = (await userByToken(db, token)) || null;
+      req.token = token;
 
       // 本地部署模式：跳过登录，自动使用指定演示账号（仅 LOCAL_NO_LOGIN=1 时生效，线上不触发）
       if (!req.user && String(process.env.LOCAL_NO_LOGIN || '').toLowerCase() === '1') {
