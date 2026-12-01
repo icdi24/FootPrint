@@ -1,1 +1,43 @@
-<view class="empty">阶段目标开发中</view>
+<view class="page">
+  <view class="tabs">
+    <view class="tab {{tab === 'submit' ? 'tab--on' : ''}}" bindtap="switchTab" data-tab="submit">提交验收</view>
+    <view class="tab {{tab === 'pending' ? 'tab--on' : ''}}" bindtap="switchTab" data-tab="pending">待我验收</view>
+  </view>
+
+  <!-- 提交验收 -->
+  <block wx:if="{{tab === 'submit'}}">
+    <view wx:if="{{loading}}" class="empty">加载中…</view>
+    <block wx:elif="{{goal}}">
+      <view class="card">
+        <view class="g-title">{{goal.emoji}} {{goal.title}}</view>
+        <view class="g-desc" wx:if="{{goal.accept_criteria}}">验收标准：{{goal.accept_criteria}}</view>
+        <view class="g-meta"><text class="chip">总 {{goal.total_points || 0}} 分</text></view>
+      </view>
+      <view class="card">
+        <view class="field-label">完成情况自述（必填）</view>
+        <textarea class="field field--area" value="{{selfStatement}}" bindinput="onStatement"
+                  placeholder="对照验收标准，说明做到了什么" maxlength="1000" />
+        <view class="field-label">证据（可选，文字）</view>
+        <textarea class="field field--area" value="{{evidenceText}}" bindinput="onEvidence"
+                  placeholder="补充证据说明" maxlength="1000" />
+      </view>
+      <button class="btn submit" bindtap="submit" disabled="{{submitting}}">提交验收</button>
+    </block>
+    <view wx:else class="empty">从「目标」页的阶段目标进入，或在下方处理待验收</view>
+  </block>
+
+  <!-- 待我验收 -->
+  <block wx:else>
+    <view wx:if="{{pendings.length === 0}}" class="empty">没有待你验收的提交</view>
+    <view wx:for="{{pendings}}" wx:key="id" class="card v" bindtap="openVerify" data-id="{{item.id}}">
+      <view class="v__top">
+        <text class="v__emoji">{{item.goal_emoji}}</text>
+        <text class="v__title">{{item.goal_title}}</text>
+      </view>
+      <view class="v__meta">
+        <text class="chip">来自 {{item.submitter_username}}</text>
+        <text class="chip chip--orange">总 {{item.total_points || 0}} 分</text>
+      </view>
+    </view>
+  </block>
+</view>
