@@ -1,0 +1,35 @@
+{
+  "pages": [
+    "pages/login/login",
+    "pages/home/home",
+    "pages/checkin/checkin",
+    "pages/goals/goals",
+    "pages/goal-detail/goal-detail",
+    "pages/stage/stage",
+    "pages/wish/wish",
+    "pages/partner/partner",
+    "pages/notices/notices",
+    "pages/me/me"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#FAF3E3",
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "荔程碑",
+    "backgroundColor": "#FAF3E3",
+    "backgroundTextStyle": "dark"
+  },
+  "tabBar": {
+    "color": "#8A7B68",
+    "selectedColor": "#3F7C37",
+    "backgroundColor": "#FFFDF6",
+    "borderStyle": "black",
+    "list": [
+      { "pagePath": "pages/home/home", "text": "今日" },
+      { "pagePath": "pages/goals/goals", "text": "目标" },
+      { "pagePath": "pages/wish/wish", "text": "愿望" },
+      { "pagePath": "pages/me/me", "text": "我的" }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

@@ -1,0 +1,30 @@
+<view class="login-wrap">
+  <view class="brand">
+    <view class="brand__mark">荔</view>
+    <view class="brand__name">荔程碑</view>
+    <view class="brand__sub">两个人的监督打卡与积分</view>
+  </view>
+
+  <view class="card form">
+    <view class="form__title">{{mode === 'login' ? '登录' : '注册'}}</view>
+
+    <input class="field" placeholder="用户名" value="{{username}}"
+           data-field="username" bindinput="onInput" maxlength="30" />
+    <input class="field" placeholder="密码（至少 8 位）" password value="{{password}}"
+           data-field="password" bindinput="onInput" maxlength="100" />
+    <input wx:if="{{mode === 'register'}}" class="field" placeholder="再输一遍密码" password value="{{password2}}"
+           data-field="password2" bindinput="onInput" maxlength="100" />
+
+    <view wx:if="{{error}}" class="form__error">{{error}}</view>
+
+    <button class="btn form__submit" bindtap="submit" disabled="{{submitting}}">
+      {{submitting ? '提交中…' : (mode === 'login' ? '登录' : '注册并登录')}}
+    </button>
+
+    <view class="form__switch" bindtap="switchMode">
+      {{mode === 'login' ? '没有账号？注册一个' : '已有账号？去登录'}}
+    </view>
+  </view>
+
+  <view class="hint">荔程碑 · 双人共享监督打卡与积分系统</view>
+</view>

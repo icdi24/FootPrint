@@ -1,0 +1,23 @@
+{
+  "description": "荔程碑 · 双人监督打卡与积分小程序（appid wxab0c395006a0f578）",
+  "compileType": "miniprogram",
+  "appid": "wxab0c395006a0f578",
+  "projectname": "荔程碑",
+  "miniprogramRoot": "miniprogram/",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "coverView": true,
+    "lazyloadPlaceholderEnable": false,
+    "ignoreUploadUnusedFiles": true
+  },
+  "condition": {},
+  "editorSetting": {
+    "tabIndent": "insertSpaces",
+    "tabSize": 2
+  },
+  "libVersion": "trial"
+}
