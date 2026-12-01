@@ -1,4 +1,4 @@
-/* 脚印 · 双人桌面工作台 / oil-ui 方向 A · 打卡台
+/* 荔程碑 · 双人桌面工作台 / oil-ui 方向 A · 打卡台
    纯前端原型：数据为模拟值，交互在本地演示，不写回服务端。
    像素图标复用项目 hzh 分支资产：_hzh-ui/public/js/icons.js（单色剪影）
    与 pixel-art.js（多色徽章），核心数据与绘制函数内联于此，保持一套画法。 */
@@ -3580,7 +3580,7 @@
         <span><i style="background:var(--sky)"></i>${esc(partnerName)}</span>
       </div>
       <p class="fg-label" style="margin-top:14px">我今天的时间花在哪</p>
-      ${me.today.apps.length ? apps(me) : emptyBlock('还没有记录。手机上装了脚印，每天会自动上报。', 'cup')}
+      ${me.today.apps.length ? apps(me) : emptyBlock('还没有记录。手机上装了荔程碑，每天会自动上报。', 'cup')}
     </section>`;
   }
 
@@ -5388,7 +5388,7 @@
           <div class="auth-brand">
             <span class="brand-mark auth-mark" data-icon="paw" data-icon-kind="badge" aria-hidden="true"></span>
             <div class="auth-brand-text">
-              <b>脚印</b>
+              <b>荔程碑</b>
               <small>两个人一起坚持的地方</small>
             </div>
           </div>
@@ -5648,7 +5648,7 @@
       <div class="boot-inner">
         <div class="boot-brand">
           <span class="boot-mark" data-icon="paw" data-icon-kind="badge" aria-hidden="true"></span>
-          <span class="boot-word">脚印</span>
+          <span class="boot-word">荔程碑</span>
           <span class="boot-sub">两个人一起坚持的地方</span>
         </div>
         ${waterLoaderHtml('准备中')}

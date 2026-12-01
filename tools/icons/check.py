@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""脚印 · 图标一致性校验
+"""荔程碑 · 图标一致性校验
 
 唯一来源 public/js/icons.js 与所有消费点是否一致。
 运行：python tools/icons/check.py    （退出码 0 = 全部通过）

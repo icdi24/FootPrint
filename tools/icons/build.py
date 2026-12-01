@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""脚印 · 统一图标库构建脚本
+"""荔程碑 · 统一图标库构建脚本
    来源：手机端 22 枚 16x16 剪影 + 街机主题 56 枚（重采样到 16 格）+ 新绘制的缺失图标
    输出：public/js/icons.js（唯一运行时来源）、public/icons/*.svg、public/icons.html、shots/icon-sheet.png
 """
@@ -965,7 +965,7 @@ def main():
 
 
 JS_TEMPLATE = r'''/* ═══════════════════════════════════════════════════════════════
-   脚印 · 统一像素图标库（唯一来源，手机端 / 桌面工作台共用）
+   荔程碑 · 统一像素图标库（唯一来源，手机端 / 桌面工作台共用）
    规范：16×16 网格、单色 currentColor、shape-rendering: crispEdges
    每个图标是 16 行；每行是若干 x1-x2 闭区间，- 表示该行空白。
    本文件由 icon-tools/build.py 生成，请勿手工编辑；改图标请改脚本。
@@ -1075,7 +1075,7 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>脚印 · 图标库（__COUNT__ 枚）</title>
+<title>荔程碑 · 图标库（__COUNT__ 枚）</title>
 <style>
   @font-face { font-family: FP; src: url('/fonts/fusion-pixel-12px-proportional-zh_hans.otf.woff2') format('woff2'); }
   * { box-sizing: border-box; }
@@ -1108,7 +1108,7 @@ HTML_TEMPLATE = r'''<!DOCTYPE html>
 </head>
 <body>
 <header>
-  <h1>脚印 · 统一图标库</h1>
+  <h1>荔程碑 · 统一图标库</h1>
   <div class="sub">共 __COUNT__ 枚 · 16×16 网格 · 单色 currentColor · crispEdges 渲染<br/>
   唯一来源 <b>/js/icons.js</b>，独立 SVG 在 <b>/icons/*.svg</b>，手机端与桌面工作台共用。</div>
 </header>

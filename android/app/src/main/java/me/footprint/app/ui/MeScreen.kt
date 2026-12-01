@@ -493,7 +493,7 @@ fun MeScreen(vm: AppViewModel) {
 
       // ===== 页脚 =====
       Text(
-        "脚印 · 两个人互相看得见",
+        "荔程碑 · 两个人互相看得见",
         style = PixelType.Small,
         color = PixelColors.Ink3,
         modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -743,7 +743,7 @@ private fun GuestMeView(vm: AppViewModel) {
 
       Spacer(Modifier.height(24.dp))
       Text(
-        "脚印 · 两个人互相看得见",
+        "荔程碑 · 两个人互相看得见",
         style = PixelType.Small,
         color = PixelColors.Ink3,
         modifier = Modifier.align(Alignment.CenterHorizontally),

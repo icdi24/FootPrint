@@ -109,7 +109,7 @@ async function restoreFromJson(db, jsonText, dataDir) {
     throw new Error('个人导出不能用于全库恢复，请选择管理员的完整备份');
   }
   if (!data || data.app !== 'footprint' || !data.tables || typeof data.tables !== 'object') {
-    throw new Error('不是脚印的导出文件（缺少 app/tables 标记）');
+    throw new Error('不是荔程碑的导出文件（缺少 app/tables 标记）');
   }
   const { readDeletionJournal, applyHistoryDeletion } = require('./agent/history-privacy');
   const deletions = readDeletionJournal(dataDir);

@@ -105,7 +105,7 @@ const MePage = {
         <div id="pair-card"><div class="ld-loading">加载中…</div></div>
       </section>
 
-      <p class="about-line">脚印 · 两个人互相看得见</p>
+      <p class="about-line">荔程碑 · 两个人互相看得见</p>
     `;
 
     root.querySelector('#change-username').addEventListener('click', () => this.changeUsername(root));
@@ -196,7 +196,7 @@ const MePage = {
           <button class="menu-row">🤝<span>配对 / 邀请码</span><span class="menu-note">登录后可见</span>${window.icon('right')}</button>
         </div>
       </section>
-      <p class="about-line">脚印 · 两个人互相看得见</p>
+      <p class="about-line">荔程碑 · 两个人互相看得见</p>
     `;
     UI.guestGate(root);
   },

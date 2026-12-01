@@ -554,7 +554,7 @@ const PartnerPage = {
           <div class="usage-empty">
             <span class="usage-empty-emoji">📱</span>
             <div class="usage-empty-main">
-              <div class="usage-empty-title">ta 还没装脚印手机版，看不到时长</div>
+              <div class="usage-empty-title">ta 还没装荔程碑手机版，看不到时长</div>
               <div class="usage-empty-sub">等 ta 装上、手机自己上报，这里就会亮起来</div>
             </div>
           </div>` : ''}

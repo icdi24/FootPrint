@@ -1,4 +1,4 @@
-// 脚印 V0.1 · 单进程 Web 服务入口。一条命令启动：npm start
+// 荔程碑 V0.1 · 单进程 Web 服务入口。一条命令启动：npm start
 const http = require('http');
 const express = require('express');
 const path = require('path');
@@ -152,7 +152,7 @@ async function main() {
   require('./ws').initWs(server, db);
   server.listen(PORT, process.env.HOST || undefined, () => {
     console.log('');
-    console.log('  🐾 脚印 V0.1 已启动');
+    console.log('  🐾 荔程碑 V0.1 已启动');
     console.log(`  ➜ 本机访问  http://localhost:${PORT}`);
     console.log(`  ➜ 数据库     ${DATABASE_URL.replace(/:[^:@/]+@/, ':***@')}`);
     console.log(`  ➜ 数据目录  ${DATA_DIR}`);

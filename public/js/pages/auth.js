@@ -22,7 +22,7 @@ const AuthPage = (() => {
       <div class="auth-wrap">
         <div class="auth-logo">
           <div class="logo-paw">🐾</div>
-          <h1>脚印</h1>
+          <h1>荔程碑</h1>
           <p class="auth-sub">两个人互相看得见的打卡与目标</p>
         </div>
         <div class="auth-card" id="auth-card"></div>
@@ -37,7 +37,7 @@ const AuthPage = (() => {
       <h2 class="auth-title">登录</h2>
       ${field('用户名', 'lg-name', 'text', '你的用户名')}
       ${field('密码', 'login-pw', 'password', '密码')}
-      <button class="btn primary block" id="login-btn">进入脚印</button>
+      <button class="btn primary block" id="login-btn">进入荔程碑</button>
       <div class="auth-demo-m">
         <span>演示账号，点一下直接进</span>
         <div class="auth-demo-row-m">

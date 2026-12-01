@@ -2,7 +2,7 @@
   "name": "footprint",
   "version": "0.1.0",
   "private": true,
-  "description": "脚印 · 双人共享监督打卡与积分系统（V0.1）",
+  "description": "荔程碑 · 双人共享监督打卡与积分系统（V0.1）",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",

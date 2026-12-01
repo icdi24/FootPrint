@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 脚印 · 服务器端部署脚本（在服务器上执行，需要 sudo）
+# 荔程碑 · 服务器端部署脚本（在服务器上执行，需要 sudo）
 #
 # 两种用法：
 #   1) 服务器能直连 GitHub（推荐，最省事）：
@@ -42,7 +42,7 @@ TS="$(date +%Y%m%d-%H%M%S)"
 BACKUP_DIR="$APP_DIR/backup-before-deploy-$TS"
 
 echo "=============================================================="
-echo " 脚印部署  mode=$MODE  ref=$REF"
+echo " 荔程碑部署  mode=$MODE  ref=$REF"
 echo " 应用目录  $APP_DIR"
 echo " 备份目录  $BACKUP_DIR"
 echo "=============================================================="
