@@ -32,7 +32,7 @@ const MePage = {
       <header class="page-head">
         <div>
           <div class="hello">我的</div>
-          <div class="date-line">${UI.esc(me.username)} 的脚印</div>
+          <div class="date-line">${UI.esc(me.username)} 的荔程</div>
         </div>
       </header>
 
@@ -152,7 +152,7 @@ const MePage = {
       <header class="page-head">
         <div>
           <div class="hello">我的</div>
-          <div class="date-line">登录后查看你的脚印</div>
+          <div class="date-line">登录后查看你的荔程</div>
         </div>
       </header>
       <section class="profile-card">

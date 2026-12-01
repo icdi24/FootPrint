@@ -357,7 +357,7 @@ fun MeScreen(vm: AppViewModel) {
         .verticalScroll(rememberScrollState())
     ) {
       // ===== 页头 =====
-      PageHeader("我的", "${username.ifBlank { "我" }} 的脚印")
+      PageHeader("我的", "${username.ifBlank { "我" }} 的荔程")
       Spacer(Modifier.height(12.dp))
 
       // ===== 顶部个人信息（改用户名 / 改密码）=====
@@ -680,7 +680,7 @@ private fun GuestMeView(vm: AppViewModel) {
         .fillMaxSize()
         .verticalScroll(rememberScrollState())
     ) {
-      PageHeader("我的", "登录后查看你的脚印")
+      PageHeader("我的", "登录后查看你的荔程")
       Spacer(Modifier.height(12.dp))
       PixelPanel(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
