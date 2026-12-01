@@ -1,1 +1,34 @@
-<view class="empty">通知开发中</view>
+<view class="page">
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+
+  <block wx:else>
+    <view class="section-title">今日待办</view>
+    <view class="card notice" bindtap="goHome">
+      <view class="notice__left">
+        <view class="notice__title">还有 {{pendingCount}} 个目标没打卡</view>
+        <view class="notice__sub">去「今日」页看看</view>
+      </view>
+      <view class="notice__arrow">›</view>
+    </view>
+
+    <view class="section-title">待我验收</view>
+    <view wx:if="{{verifications.length === 0}}" class="empty">没有待验收的提交</view>
+    <view wx:for="{{verifications}}" wx:key="id" class="card notice" bindtap="goStage">
+      <view class="notice__left">
+        <view class="notice__title">{{item.goal_emoji}} {{item.goal_title}}</view>
+        <view class="notice__sub">{{item.submitter_username}} 提交了验收</view>
+      </view>
+      <view class="notice__arrow">›</view>
+    </view>
+
+    <view class="section-title">配对申请</view>
+    <view wx:if="{{!pairRequest}}" class="empty">没有新的配对申请</view>
+    <view wx:else class="card notice" bindtap="goPartner">
+      <view class="notice__left">
+        <view class="notice__title">{{pairRequest.requester.username}} 想和你配对</view>
+        <view class="notice__sub">去「搭档」页处理</view>
+      </view>
+      <view class="notice__arrow">›</view>
+    </view>
+  </block>
+</view>
