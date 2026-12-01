@@ -3,7 +3,7 @@
 双人共享监督打卡与积分系统的微信小程序端（复用现有 Express + PostgreSQL 后端）。
 
 - appid：`wxab0c395006a0f578`
-- 分支：`mini-program`（不推 main，不 push，见仓库 `agent.md`）
+- 分支：`mini-program`（不推 main，不 push，见仓库 `AGENTS.md`）
 - 后端：`http://106.53.188.31:3201`（开发直连，见 `miniprogram/config.js`）
 
 ## 开发

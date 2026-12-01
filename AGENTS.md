@@ -1,4 +1,4 @@
-# agent.md · 脚印 FootPrint 协作规则
+# AGENTS.md · 脚印 FootPrint 协作规则
 
 > 给接手这个仓库的 AI 和人看的。动手前先读这一页。
 >
