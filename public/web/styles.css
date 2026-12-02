@@ -131,6 +131,7 @@ b, strong { font-weight: 700; }
   box-shadow: 0 4px 0 #33200F;
 }
 .brand-mark svg { width: 30px; height: 30px; }
+.brand-mark img { width: 30px; height: 30px; display: block; }
 .brand-word { display: flex; flex-direction: column; line-height: 1.15; }
 .brand-word b { font: 22px var(--font-px); letter-spacing: .1em; }
 
@@ -1085,6 +1086,7 @@ textarea.fg-input { resize: vertical; font: 14px/1.6 var(--font-body); }
   box-shadow: 0 4px 0 #33200F;
 }
 .auth-mark svg { width: 34px; height: 34px; }
+.auth-mark img { width: 34px; height: 34px; display: block; }
 .auth-brand-text { display: flex; flex-direction: column; }
 .auth-brand-text b { font: 26px var(--font-px); letter-spacing: .12em; color: var(--wood-dark); }
 .auth-brand-text small { font-size: 13px; color: var(--ink-3); }
@@ -1206,6 +1208,7 @@ textarea.fg-input { resize: vertical; font: 14px/1.6 var(--font-body); }
   box-shadow: 0 3px 0 var(--wood-dark);
 }
 .guest-guide-ico svg { width: 30px; height: 30px; }
+.guest-guide-ico img { width: 30px; height: 30px; display: block; }
 .guest-guide-copy b { display: block; font: 17px var(--font-px); color: var(--wood-dark); }
 .guest-guide-copy p { margin-top: 4px; font-size: 14px; line-height: 1.65; color: var(--ink-2); }
 .guest-guide-actions { display: flex; align-items: center; gap: 18px; }
@@ -1236,6 +1239,7 @@ body.is-logged-in .auth-layer { display: none; }
   .guest-guide { padding: 14px 16px; }
   .guest-guide-ico { width: 38px; height: 38px; }
   .guest-guide-ico svg { width: 24px; height: 24px; }
+  .guest-guide-ico img { width: 24px; height: 24px; }
   .guest-guide-copy b { font-size: 15px; }
   .guest-guide-copy p { font-size: 13px; }
   .guest-guide-actions { flex-wrap: wrap; gap: 10px; }
@@ -2120,6 +2124,7 @@ textarea:focus-visible { outline: none; }
   50% { transform: translateY(-5px); }
 }
 .boot-mark svg { width: 44px; height: 44px; }
+.boot-mark img { width: 44px; height: 44px; display: block; }
 .boot-word {
   font: 34px var(--font-px); letter-spacing: .18em;
   color: var(--wood-dark);

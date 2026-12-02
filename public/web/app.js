@@ -4253,7 +4253,7 @@
     return `${head('我的', '', '还没登录')}
       <section class="guest-guide guest-guide-page">
         <div class="guest-guide-main">
-          <span class="guest-guide-ico" data-icon="paw" data-icon-kind="badge" aria-hidden="true"></span>
+          <span class="guest-guide-ico" aria-hidden="true"><img src="/web/icons/lichengbei_rounded_120.png" alt="" width="30" height="30"/></span>
           <div class="guest-guide-copy">
             <b>先逛逛，觉得有用再注册</b>
             <p>这里是两个人一起打卡、攒积分、换愿望的地方。现在看到的是空的样子，注册后就能开始记。</p>
@@ -5386,7 +5386,7 @@
       <div class="auth-wrap">
         <div class="auth-card wood-panel">
           <div class="auth-brand">
-            <span class="brand-mark auth-mark" data-icon="paw" data-icon-kind="badge" aria-hidden="true"></span>
+            <span class="brand-mark auth-mark" aria-hidden="true"><img src="/web/icons/lichengbei_rounded_120.png" alt="" width="34" height="34"/></span>
             <div class="auth-brand-text">
               <b>荔程碑</b>
               <small>两个人一起坚持的地方</small>
@@ -5647,7 +5647,7 @@
     layer.innerHTML = `
       <div class="boot-inner">
         <div class="boot-brand">
-          <span class="boot-mark" data-icon="paw" data-icon-kind="badge" aria-hidden="true"></span>
+          <span class="boot-mark" aria-hidden="true"><img src="/web/icons/lichengbei_rounded_180.png" alt="" width="44" height="44"/></span>
           <span class="boot-word">荔程碑</span>
           <span class="boot-sub">两个人一起坚持的地方</span>
         </div>

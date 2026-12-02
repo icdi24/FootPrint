@@ -21,7 +21,7 @@ const AuthPage = (() => {
     root.innerHTML = `
       <div class="auth-wrap">
         <div class="auth-logo">
-          <div class="logo-paw">🐾</div>
+          <div class="logo-paw"><img src="/assets/icons/lichengbei_rounded_180.png" alt="荔程碑" width="68" height="68"/></div>
           <h1>荔程碑</h1>
           <p class="auth-sub">两个人互相看得见的打卡与目标</p>
         </div>
