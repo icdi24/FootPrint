@@ -415,6 +415,96 @@ CREATE TABLE IF NOT EXISTS zoowy_offers (
   result JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- ===== 小组共同目标：与双人绑定完全并行的多人维度 =====
+-- 小组表显式带 group_id，不加 pair_id、不进 pairTables、不用 fp_set_pair_id 触发器。
+
+-- 小组主表：公开可被搜索申请 / 私有；只标 status，永不物理删
+CREATE TABLE IF NOT EXISTS groups (
+  id SERIAL PRIMARY KEY,
+  owner_id INTEGER NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL,
+  emoji TEXT NOT NULL DEFAULT '🏕️',
+  description TEXT NOT NULL DEFAULT '',
+  is_public INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_groups_status ON groups(status);
+
+-- 成员：多对多（一人多组），区别于 pair_members 的 user_id UNIQUE
+CREATE TABLE IF NOT EXISTS group_members (
+  group_id INTEGER NOT NULL REFERENCES groups(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  role TEXT NOT NULL DEFAULT 'member',
+  status TEXT NOT NULL DEFAULT 'active',
+  joined_at TEXT NOT NULL,
+  PRIMARY KEY (group_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_group_members_user ON group_members(user_id);
+
+-- 加入申请：公开组搜索后申请，组长通过
+CREATE TABLE IF NOT EXISTS group_applications (
+  id SERIAL PRIMARY KEY,
+  group_id INTEGER NOT NULL REFERENCES groups(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  message TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'pending',
+  created_at TEXT NOT NULL,
+  responded_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_group_apps_group ON group_applications(group_id, status);
+CREATE INDEX IF NOT EXISTS idx_group_apps_user ON group_applications(user_id, status);
+
+-- 共同目标：通用可配置计量（count / duration / checkin_days）
+CREATE TABLE IF NOT EXISTS group_goals (
+  id SERIAL PRIMARY KEY,
+  group_id INTEGER NOT NULL REFERENCES groups(id),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  emoji TEXT NOT NULL DEFAULT '🎯',
+  description TEXT NOT NULL DEFAULT '',
+  metric_type TEXT NOT NULL DEFAULT 'count',
+  unit TEXT NOT NULL DEFAULT '次',
+  target_value NUMERIC NOT NULL,
+  start_date TEXT,
+  end_date TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_group_goals_group ON group_goals(group_id, status);
+
+-- 成员打卡贡献：小组专属流水（只增），绝不写 point_ledger
+CREATE TABLE IF NOT EXISTS group_contributions (
+  id SERIAL PRIMARY KEY,
+  group_goal_id INTEGER NOT NULL REFERENCES group_goals(id),
+  group_id INTEGER NOT NULL REFERENCES groups(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  amount NUMERIC NOT NULL,
+  metric_type TEXT NOT NULL,
+  contrib_date TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_group_contrib_goal ON group_contributions(group_goal_id, id);
+CREATE INDEX IF NOT EXISTS idx_group_contrib_group_user ON group_contributions(group_id, user_id);
+-- checkin_days 同日同人同目标唯一（并发去重兜底）
+CREATE UNIQUE INDEX IF NOT EXISTS uq_group_contrib_checkin_day
+  ON group_contributions(group_goal_id, user_id, contrib_date)
+  WHERE metric_type = 'checkin_days';
+
+-- 私密组邀请码：24h 有效、可多人使用（一个码拉一整个班），只标撤销不物理删
+CREATE TABLE IF NOT EXISTS group_invites (
+  code TEXT PRIMARY KEY,
+  group_id INTEGER NOT NULL REFERENCES groups(id),
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_group_invites_group ON group_invites(group_id);
 `;
 
 // 打开连接池并建表（异步）。

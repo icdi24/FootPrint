@@ -817,6 +817,9 @@
         store.bestStreak = AD.num(home.bestStreak, 0);
       }
       if (pairRes) store.pair = pairRes;
+      // 小组（多人小组维度）
+      try { const g = await API.get('/groups/mine'); store.groups = (g && g.groups) || []; }
+      catch (_) { store.groups = []; }
 
       // 目标（日常 + 小目标）
       const allGoals = (goalsRes && goalsRes.goals) || [];
@@ -4338,8 +4341,390 @@
     return () => cancelAnimationFrame(raf);
   }
 
+  /* ═══════════════════════════════════════════════════════
+     小组（多人小组）：我的小组 / 建组 / 搜索 / 共同目标
+     ═══════════════════════════════════════════════════════ */
+  const GROUP_METRIC_LABEL = { count: '累计次数', duration: '累计时长', checkin_days: '打卡天数' };
+
+  function renderGroupsView() {
+    if (isGuest()) return renderGuestGroups();
+    const groups = store.groups || [];
+    const listHtml = groups.length
+      ? groups.map((g) => `
+          <div class="goal-mini group-row">
+            <span class="ge go-emoji">${esc(g.emoji || '🏕️')}</span>
+            <span class="gm"><b>${esc(g.name)}</b>
+              <small>${g.memberCount} 人 · ${g.myRole === 'owner' ? '组长' : '成员'}${g.isPublic ? ' · 公开组' : ' · 私密组'}</small></span>
+            <span class="goal-act"><button class="chip-btn" type="button" data-group-open="${g.id}">进入 →</button></span>
+          </div>`).join('')
+      : emptyBlock('还没加入任何小组。建一个，或搜一个公开组申请加入。', 'flag');
+    return `${head('小组', '和一群人朝同一个目标打卡', `${groups.length} 个小组`)}
+      <section class="wood-panel sub-panel">
+        <div class="panel-head"><h2><span class="wood-tag wood-tag-gold">我的小组</span></h2>
+          <button class="text-btn" type="button" data-group-create>＋ 建小组</button></div>
+        ${listHtml}
+      </section>
+      <section class="wood-panel sub-panel">
+        <div class="panel-head"><h2><span class="wood-tag">搜索公开小组</span></h2></div>
+        <div class="ng-actions">
+          <input id="groupSearchInput" class="fg-input" type="text" placeholder="输入小组名…" maxlength="40" autocomplete="off" />
+          <button class="wood-btn wood-btn-sm" type="button" data-group-search>搜索</button>
+        </div>
+        <div id="groupSearchResults"></div>
+      </section>`;
+  }
+
+  function renderGuestGroups() {
+    return `${head('小组', '登录后加入或创建小组', '')}
+      <section class="wood-panel sub-panel">${emptyBlock('登录后就能和一群人朝同一个目标打卡。', 'flag')}</section>`;
+  }
+
+  function openGroupCreate() {
+    const s = openSheet({
+      title: '建小组', width: 480,
+      body: `<label class="fg-label">组名（1–40 字）</label>
+        <input id="gName" class="fg-input" maxlength="40" placeholder="比如：考研冲刺组" />
+        <label class="fg-label">图标 emoji</label>
+        <input id="gEmoji" class="fg-input" maxlength="8" value="🏕️" />
+        <label class="fg-label">一句话介绍（选填）</label>
+        <textarea id="gDesc" class="fg-input" rows="2" maxlength="500"></textarea>
+        <label class="fg-check"><input type="checkbox" id="gPublic" checked /> 公开（可被搜索申请）</label>`,
+      actions: `<button class="text-btn" type="button" data-cancel>取消</button>
+        <button class="wood-btn" type="button" data-ok>创建</button>`,
+    });
+    $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+    $('[data-ok]', s.el).addEventListener('click', async () => {
+      const name = $('#gName', s.el).value.trim();
+      const emoji = $('#gEmoji', s.el).value.trim() || '🏕️';
+      const description = $('#gDesc', s.el).value.trim();
+      const isPublic = $('#gPublic', s.el).checked;
+      if (!name) { toast('组名不能为空'); return; }
+      try {
+        await API.post('/groups', { name, emoji, description, isPublic });
+        s.close(); toast('小组已创建');
+        await loadAll(); renderView('groups');
+      } catch (e) { toast(e.message || '创建失败'); }
+    });
+  }
+
+  async function groupSearchGo() {
+    const box = $('#groupSearchResults');
+    const input = $('#groupSearchInput');
+    if (!box || !input) return;
+    const q = input.value.trim();
+    if (!q) { box.innerHTML = ''; return; }
+    box.innerHTML = '<p class="sheet-text">搜索中…</p>';
+    let res;
+    try { res = await API.get(`/groups/search?q=${encodeURIComponent(q)}`); }
+    catch (e) { box.innerHTML = `<p class="sheet-text">${esc(e.message || '搜索失败')}</p>`; return; }
+    const list = (res && res.groups) || [];
+    box.innerHTML = list.length
+      ? list.map((g) => `
+          <div class="goal-mini group-row">
+            <span class="ge go-emoji">${esc(g.emoji || '🏕️')}</span>
+            <span class="gm"><b>${esc(g.name)}</b><small>${g.memberCount} 人</small></span>
+            <span class="goal-act"><button class="chip-btn" type="button" data-group-apply="${g.id}">申请加入</button></span>
+          </div>`).join('')
+      : emptyBlock('没有找到匹配的小组。', 'flag');
+    $$('[data-group-apply]', box).forEach((btn) => {
+      btn.addEventListener('click', () => groupApply(Number(btn.dataset.groupApply)));
+    });
+  }
+
+  async function groupApply(groupId) {
+    const s = openSheet({
+      title: '申请加入', width: 420,
+      body: `<label class="fg-label">附言（选填，最多 200 字）</label>
+        <textarea id="gMsg" class="fg-input" rows="2" maxlength="200" placeholder="简单介绍一下自己"></textarea>`,
+      actions: `<button class="text-btn" type="button" data-cancel>取消</button>
+        <button class="wood-btn" type="button" data-ok>提交申请</button>`,
+    });
+    $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+    $('[data-ok]', s.el).addEventListener('click', async () => {
+      try {
+        await API.post(`/groups/${groupId}/apply`, { message: $('#gMsg', s.el).value.trim() });
+        s.close(); toast('申请已提交，等组长通过');
+      } catch (e) { toast(e.message || '申请失败'); }
+    });
+  }
+
+  function openGroupDetail(groupId) {
+    const s = openSheet({
+      title: '小组', width: 640,
+      body: '<p class="sheet-text">加载中…</p>',
+      actions: '<button class="wood-btn" type="button" data-gd-close>关闭</button>',
+    });
+    $('[data-gd-close]', s.el).addEventListener('click', () => s.close());
+    const mountGroupDetail = async () => {
+      let d;
+      try { d = await API.get(`/groups/${groupId}`); }
+      catch (e) { s.body().innerHTML = `<p class="sheet-text">${esc(e.message || '加载失败')}</p>`; return; }
+      s.body().innerHTML = groupDetailHtml(d);
+      paintIcons(s.el);
+      bindGroupDetail(s, d);
+    };
+    mountGroupDetail();
+  }
+
+  function groupDetailHtml(d) {
+    const isOwner = d.myRole === 'owner';
+    const members = (d.members || []).map((m) => `
+      <div class="hall-card">
+        <span class="hall-avatar">${esc(m.avatar || '🙂')}</span>
+        <div class="hall-info"><b>${esc(m.username)}${m.role === 'owner' ? ' 👑' : ''}</b>
+          <small>${m.status === 'active' ? `贡献 ${fmt(m.contribution)}` : '已退出'}</small></div>
+      </div>`).join('');
+    const apps = (isOwner && d.applications && d.applications.length) ? `
+      <div class="panel-head" style="margin-top:14px"><h2><span class="wood-tag wood-tag-berry">待处理申请（${d.applications.length}）</span></h2></div>
+      ${d.applications.map((a) => `
+        <div class="hall-card">
+          <span class="hall-avatar">${esc(a.avatar || '🙂')}</span>
+          <div class="hall-info"><b>${esc(a.username)}</b><small>${esc(a.message || '没有附言')}</small></div>
+          <button class="chip-btn" type="button" data-gd-approve="${a.id}">通过</button>
+          <button class="text-btn" type="button" data-gd-reject="${a.id}">拒绝</button>
+        </div>`).join('')}` : '';
+    const goals = (d.goals || []).map((g) => groupGoalRowHtml(g)).join('') || emptyBlock('还没有共同目标，建一个吧。', 'flag');
+    return `
+      <div class="group-detail-head">
+        <span class="group-detail-emoji">${esc(d.emoji || '🏕️')}</span>
+        <div><b>${esc(d.name)}</b>
+          <small>${d.memberCount} 人 · ${isOwner ? '我是组长' : '我是成员'}${d.isPublic ? ' · 公开组' : ' · 私密组'}</small></div>
+      </div>
+      ${d.description ? `<p class="fg-note">${esc(d.description)}</p>` : ''}
+      <div class="ng-actions" style="margin-top:8px">
+        <button class="chip-btn" type="button" data-gd-group-board>🏆 总贡献榜</button>
+      </div>
+      ${isOwner ? `
+      <div class="panel-head" style="margin-top:10px"><h2><span class="wood-tag wood-tag-gold">邀请码</span></h2></div>
+      <div class="ng-actions">
+        <button class="chip-btn" type="button" data-gd-invite>生成 / 查看邀请码</button>
+        <span id="gd-invite-code" class="chip" style="display:none"></span>
+      </div>` : ''}
+      <div class="panel-head" style="margin-top:10px"><h2><span class="wood-tag">成员</span></h2></div>
+      ${members}
+      ${apps}
+      <div class="panel-head" style="margin-top:14px"><h2><span class="wood-tag">共同目标</span></h2>
+        <button class="text-btn" type="button" data-gd-create-goal>＋ 建目标</button></div>
+      ${goals}
+      <div class="ng-actions" style="margin-top:14px">
+        ${isOwner
+          ? `<button class="wood-btn" type="button" data-gd-edit>编辑小组</button>
+             <button class="wood-btn wood-btn-danger" type="button" data-gd-dissolve>解散小组</button>`
+          : `<button class="wood-btn wood-btn-danger" type="button" data-gd-leave>退出小组</button>`}
+      </div>`;
+  }
+
+  function groupGoalRowHtml(g) {
+    const pct = Math.min(100, Math.round((g.ratio || 0) * 100));
+    const label = GROUP_METRIC_LABEL[g.metricType] || g.metricType;
+    return `<div class="goal-mini group-goal">
+      <span class="ge go-emoji">${esc(g.emoji || '🎯')}</span>
+      <span class="gm"><b>${esc(g.title)}</b>
+        <small>${label} · ${fmt(g.progress)} / ${fmt(g.targetValue)} ${esc(g.unit)} · ${pct}%</small>
+        <span class="rate-bar"><span class="rate-fill me" style="width:${pct}%"></span></span></span>
+      <span class="goal-act">
+        <button class="text-btn" type="button" data-gd-board="${g.id}">榜</button>
+        <button class="chip-btn" type="button" data-gd-contribute="${g.id}">打卡</button>
+      </span>
+    </div>`;
+  }
+
+  function bindGroupDetail(s, d) {
+    const groupId = d.id;
+    const refresh = async () => { await loadAll(); openGroupDetail(groupId); s.close(); };
+
+    $$('[data-gd-contribute]', s.el).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const g = d.goals.find((x) => String(x.id) === String(btn.dataset.gdContribute));
+        if (g) groupContributeSheet(groupId, g, refresh);
+      });
+    });
+    $$('[data-gd-board]', s.el).forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const g = d.goals.find((x) => String(x.id) === String(btn.dataset.gdBoard));
+        if (g) groupLeaderboardSheet(groupId, g);
+      });
+    });
+    $$('[data-gd-approve]', s.el).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try { await API.post(`/groups/applications/${btn.dataset.gdApprove}/approve`); toast('已通过'); await loadAll(); openGroupDetail(groupId); s.close(); }
+        catch (e) { toast(e.message || '操作失败'); }
+      });
+    });
+    $$('[data-gd-reject]', s.el).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try { await API.post(`/groups/applications/${btn.dataset.gdReject}/reject`); toast('已拒绝'); await loadAll(); openGroupDetail(groupId); s.close(); }
+        catch (e) { toast(e.message || '操作失败'); }
+      });
+    });
+    const createGoal = $('[data-gd-create-goal]', s.el);
+    if (createGoal) createGoal.addEventListener('click', () => groupCreateGoalSheet(groupId, refresh));
+    const groupBoard = $('[data-gd-group-board]', s.el);
+    if (groupBoard) groupBoard.addEventListener('click', () => groupGroupLeaderboardSheet(groupId));
+    const inviteBtn = $('[data-gd-invite]', s.el);
+    if (inviteBtn) inviteBtn.addEventListener('click', () => groupInviteSheet(groupId));
+    const editBtn = $('[data-gd-edit]', s.el);
+    if (editBtn) editBtn.addEventListener('click', () => groupEditSheet(groupId, d, refresh));
+    const dissolve = $('[data-gd-dissolve]', s.el);
+    if (dissolve) dissolve.addEventListener('click', async () => {
+      if (!(await confirmSheet({ title: '解散小组', text: '解散后小组不可恢复，历史贡献会保留，确定吗？', confirmText: '解散', danger: true }))) return;
+      try { await API.post(`/groups/${groupId}/dissolve`); s.close(); await loadAll(); renderView('groups'); toast('已解散小组'); }
+      catch (e) { toast(e.message || '操作失败'); }
+    });
+    const leave = $('[data-gd-leave]', s.el);
+    if (leave) leave.addEventListener('click', async () => {
+      if (!(await confirmSheet({ title: '退出小组', text: '退出后不再参与这个小组的打卡，确定吗？', confirmText: '退出', danger: true }))) return;
+      try { await API.post(`/groups/${groupId}/leave`); s.close(); await loadAll(); renderView('groups'); toast('已退出小组'); }
+      catch (e) { toast(e.message || '操作失败'); }
+    });
+  }
+
+  function groupContributeSheet(groupId, g, onDone) {
+    const isDay = g.metricType === 'checkin_days';
+    const s = openSheet({
+      title: '打卡贡献', width: 420,
+      body: isDay
+        ? `<p class="sheet-text">给「${esc(g.title)}」打卡今天（+1 天）</p>`
+        : `<label class="fg-label">本次贡献量（${esc(g.unit)}）</label>
+          <input id="gAmount" class="fg-input" type="number" inputmode="decimal" value="1" />
+          <p class="fg-note">${g.metricType === 'duration' ? '时长按分钟数填写，例如 30.5' : '打卡次数，可大于 1'}</p>`,
+      actions: `<button class="text-btn" type="button" data-cancel>取消</button>
+        <button class="wood-btn" type="button" data-ok>提交</button>`,
+    });
+    $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+    $('[data-ok]', s.el).addEventListener('click', async () => {
+      const payload = {};
+      if (!isDay) payload.amount = Number($('#gAmount', s.el).value);
+      try {
+        await API.post(`/groups/${groupId}/goals/${g.id}/contribute`, payload);
+        s.close(); toast('贡献已记录'); if (onDone) onDone();
+      } catch (e) { toast(e.message || '提交失败'); }
+    });
+  }
+
+  function groupLeaderboardSheet(groupId, g) {
+    API.get(`/groups/${groupId}/goals/${g.id}/leaderboard`)
+      .then((data) => {
+        const list = (data.leaderboard || []).map((r, i) => `
+          <div class="hall-card">
+            <span class="hall-avatar">${esc(r.avatar || '🙂')}</span>
+            <div class="hall-info"><b>${i + 1}. ${esc(r.username)}</b></div>
+            <span class="chip">${fmt(r.total)} ${esc(g.unit)}</span>
+          </div>`).join('');
+        openSheet({ title: '贡献榜', width: 420, body: list || emptyBlock('还没有人贡献。', 'flag'), actions: '<button class="wood-btn" type="button" data-cancel>关闭</button>' });
+        const top = sheetStack[sheetStack.length - 1];
+        $('[data-cancel]', top.el).addEventListener('click', () => top.close());
+      })
+      .catch((e) => toast(e.message || '加载失败'));
+  }
+
+  function fmtGroupMinutes(min) {
+    const n = Math.round(Number(min) || 0);
+    if (n >= 60) {
+      const h = Math.floor(n / 60);
+      const m = n % 60;
+      return m ? `${h} 小时 ${m} 分` : `${h} 小时`;
+    }
+    return `${n} 分钟`;
+  }
+
+  function groupGroupLeaderboardSheet(groupId) {
+    API.get(`/groups/${groupId}/leaderboard`)
+      .then((data) => {
+        const list = (data.leaderboard || []).map((r, i) => `
+          <div class="hall-card">
+            <span class="hall-avatar">${esc(r.avatar || '🙂')}</span>
+            <div class="hall-info"><b>${i + 1}. ${esc(r.username)}</b></div>
+            <span class="chip">${fmtGroupMinutes(r.total)}</span>
+          </div>`).join('');
+        openSheet({ title: '总贡献榜', width: 420, body: list || emptyBlock('还没有人贡献。', 'flag'), actions: '<button class="wood-btn" type="button" data-cancel>关闭</button>' });
+        const top = sheetStack[sheetStack.length - 1];
+        $('[data-cancel]', top.el).addEventListener('click', () => top.close());
+      })
+      .catch((e) => toast(e.message || '加载失败'));
+  }
+
+  function groupInviteSheet(groupId) {
+    API.post(`/groups/${groupId}/invite`)
+      .then((data) => {
+        openSheet({
+          title: '小组邀请码', width: 420,
+          body: `<p class="sheet-text">把这个码发给要加入的人，24 小时有效、可多人使用。</p>
+            <div class="invite-code" style="font-size:24px;letter-spacing:3px;font-weight:bold;text-align:center">${esc(data.code)}</div>
+            <p class="fg-note">有效期至 ${esc(data.expiresAt || '')}</p>`,
+          actions: '<button class="wood-btn" type="button" data-cancel>关闭</button>',
+        });
+        const top = sheetStack[sheetStack.length - 1];
+        $('[data-cancel]', top.el).addEventListener('click', () => top.close());
+      })
+      .catch((e) => toast(e.message || '生成失败'));
+  }
+
+  function groupEditSheet(groupId, d, onDone) {
+    const s = openSheet({
+      title: '编辑小组', width: 480,
+      body: `<label class="fg-label">组名（1–40 字）</label>
+        <input id="egName" class="fg-input" maxlength="40" value="${esc(d.name)}" />
+        <label class="fg-label">图标 emoji</label>
+        <input id="egEmoji" class="fg-input" maxlength="8" value="${esc(d.emoji || '🏕️')}" />
+        <label class="fg-label">一句话介绍（选填）</label>
+        <textarea id="egDesc" class="fg-input" rows="2" maxlength="500">${esc(d.description || '')}</textarea>
+        <label class="fg-check"><input type="checkbox" id="egPublic" ${d.isPublic ? 'checked' : ''} /> 公开（可被搜索申请）</label>`,
+      actions: `<button class="text-btn" type="button" data-cancel>取消</button>
+        <button class="wood-btn" type="button" data-ok>保存</button>`,
+    });
+    $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+    $('[data-ok]', s.el).addEventListener('click', async () => {
+      const name = $('#egName', s.el).value.trim();
+      const emoji = $('#egEmoji', s.el).value.trim() || '🏕️';
+      const description = $('#egDesc', s.el).value.trim();
+      const isPublic = $('#egPublic', s.el).checked;
+      if (!name) { toast('组名不能为空'); return; }
+      try {
+        await API.patch(`/groups/${groupId}`, { name, emoji, description, isPublic });
+        s.close(); toast('已保存'); if (onDone) onDone();
+      } catch (e) { toast(e.message || '保存失败'); }
+    });
+  }
+
+  function groupCreateGoalSheet(groupId, onDone) {
+    const s = openSheet({
+      title: '建共同目标', width: 480,
+      body: `<label class="fg-label">目标标题（1–40 字）</label>
+        <input id="gTitle" class="fg-input" maxlength="40" placeholder="比如：一起跑步 30 公里" />
+        <label class="fg-label">计量方式</label>
+        <select id="gMetric" class="fg-input">
+          <option value="count">累计次数</option>
+          <option value="duration">累计时长（分钟）</option>
+          <option value="checkin_days">打卡天数</option>
+        </select>
+        <label class="fg-label">单位（展示用）</label>
+        <input id="gUnit" class="fg-input" placeholder="次 / 分钟 / 天 / 公里…" />
+        <label class="fg-label">目标值</label>
+        <input id="gTarget" class="fg-input" type="number" inputmode="decimal" placeholder="比如 30" />
+        <label class="fg-label">描述（选填）</label>
+        <textarea id="gGoalDesc" class="fg-input" rows="2" maxlength="500"></textarea>`,
+      actions: `<button class="text-btn" type="button" data-cancel>取消</button>
+        <button class="wood-btn" type="button" data-ok>创建</button>`,
+    });
+    $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+    $('[data-ok]', s.el).addEventListener('click', async () => {
+      const title = $('#gTitle', s.el).value.trim();
+      const metricType = $('#gMetric', s.el).value;
+      let unit = $('#gUnit', s.el).value.trim();
+      const targetValue = Number($('#gTarget', s.el).value);
+      const description = $('#gGoalDesc', s.el).value.trim();
+      if (!title) { toast('标题不能为空'); return; }
+      if (!unit) unit = metricType === 'duration' ? '分钟' : metricType === 'checkin_days' ? '天' : '次';
+      try {
+        await API.post(`/groups/${groupId}/goals`, { title, metricType, unit, targetValue, description });
+        s.close(); toast('目标已创建'); if (onDone) onDone();
+      } catch (e) { toast(e.message || '创建失败'); }
+    });
+  }
+
   function renderView(name) {
-    const map = { goals: renderGoalsView, wish: renderWishView, us: renderUsView, data: renderMeView };
+    const map = { goals: renderGoalsView, wish: renderWishView, groups: renderGroupsView, us: renderUsView, data: renderMeView };
     if (!map[name]) return;
     mount.innerHTML = `<section class="view is-active">${map[name]()}</section>`;
     paintIcons(mount);
@@ -4347,7 +4732,7 @@
   /* ═══════════════════════════════════════════════════════
      事件与启动
      ═══════════════════════════════════════════════════════ */
-  const titles = { today: '今日', goals: '目标', wish: '愿望单', us: '我们', data: '我的' };
+  const titles = { today: '今日', goals: '目标', wish: '愿望单', groups: '小组', us: '我们', data: '我的' };
   const tabs = $$('.tab');
   const tabsEl = $('#tabs');
   const ink = $('#tabInk');
@@ -4569,6 +4954,12 @@
       store.hall.invites = store.hall.invites.filter((x) => x.id !== hc.dataset.hallCancel);
       renderView('us'); toast('已撤回邀请'); return;
     }
+
+    // ── 小组 ──
+    const go = t.closest('[data-group-open]');
+    if (go) { openGroupDetail(go.dataset.groupOpen); return; }
+    if (t.closest('[data-group-create]')) { openGroupCreate(); return; }
+    if (t.closest('[data-group-search]')) { groupSearchGo(); return; }
 
     // ── 日历 ──
     const prevBtn = t.closest('[data-cal-prev]');
