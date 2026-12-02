@@ -6,7 +6,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const TOOLS_FILE = path.join(ROOT, 'app', 'src', 'agent', 'tools.js');
-const DOC_FILE = path.join(ROOT, 'Agent工作流实现文档.md');
+const DOC_FILE = path.join(ROOT, 'docs', '技术方案', 'Agent工作流实现文档.md');
 
 function fail(msg) {
   console.error('[check-agent-doc] ' + msg);

@@ -6,7 +6,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const DB_FILE = path.join(ROOT, 'app', 'src', 'db.js');
-const DOC_FILE = path.join(ROOT, '数据库设计实现文档.md');
+const DOC_FILE = path.join(ROOT, 'docs', '技术方案', '数据库设计实现文档.md');
 
 function fail(msg) {
   console.error('[check-schema-doc] ' + msg);
