@@ -35,6 +35,7 @@ const App = (() => {
     { key: 'home', label: '今天', icon: 'home' },
     { key: 'goals', label: '目标', icon: 'target' },
     { key: 'wish', label: '愿望单', icon: 'gift' },
+    { key: 'groups', label: '小组', icon: 'flag' },
     { key: 'partner', label: '我们', icon: 'us' },
     { key: 'me', label: '我的', icon: 'me' },
   ];

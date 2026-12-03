@@ -34,3 +34,11 @@ deploy/部署操作手册.md
 
 # DSH 历史会话转录（从本机 .dsh 导出，含原始对话与凭据痕迹，永不进 git）
 dsh-sessions/
+
+# 本地参考素材归档（设计稿/截图/原型废稿，不进主分支）
+archive/
+
+# 本地参考素材（已归档到 archive/references，不进主分支）
+UI示例/
+手机实际截图/
+.oil-ui/

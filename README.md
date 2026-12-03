@@ -1,13 +1,15 @@
-# 脚印 · 双人共享监督打卡与积分系统
+# 荔程碑 · 双人共享监督打卡与积分系统
 
 只有两个人用的、彼此看得见的打卡与目标系统。移动端优先的自部署 Web 应用。现有四端共用一套后端：手机 Web、桌面工作台、Android App、**微信小程序「荔程碑」**（开发中，见 [README-miniprogram.md](README-miniprogram.md)）。
 
-- 需求文档：[需求文档.md](需求文档.md)（本仓库即按它实现）
-- AI 工作流决策与验收：[待办计划-AI工作流与双端改造.md](待办计划-AI工作流与双端改造.md)
-- **Agent 工作流实现与技术文档：[Agent工作流实现文档.md](Agent工作流实现文档.md)**（zoowy 实现的事实来源）
+> 文档已按四类归拢在 [`docs/`](docs/README.md)：**产品需求 / 技术方案 / 部署运维 / 设计**。常用几个先列在这里。
+
+- 需求文档：[docs/产品需求/需求文档.md](docs/产品需求/需求文档.md)（本仓库即按它实现）
+- AI 工作流决策与验收：[docs/技术方案/待办计划-AI工作流与双端改造.md](docs/技术方案/待办计划-AI工作流与双端改造.md)
+- **Agent 工作流实现与技术文档：[docs/技术方案/Agent工作流实现文档.md](docs/技术方案/Agent工作流实现文档.md)**（zoowy 实现的事实来源）
 - 协作规则与文档维护：[AGENTS.md](AGENTS.md)（改哪份文档、什么时候改、怎么验收）
-- 本次开发工作文档：[工作文档-zoowy工作流改造.md](工作文档-zoowy工作流改造.md)
-- 设计说明与截图证据：`.oil-ui/部署脚印/`（过程工作区，不进 Git）
+- 本次开发工作文档：[docs/技术方案/工作文档-zoowy工作流改造.md](docs/技术方案/工作文档-zoowy工作流改造.md)
+- 历史设计稿 / 截图 / 原型废稿：[`archive/`](archive/)（本地素材库，不进主分支）
 
 ## 快速开始
 
@@ -35,7 +37,7 @@ npm start              # 默认 http://localhost:3000
 
 注册不再需要邀请码：直接用「用户名 + 密码（≥ 8 位）」注册，注册后是**未配对**状态，功能照常用。到「我的 → 我的搭档」看自己的邀请码发给对方，或输入对方的码、经对方确认后完成配对。会话 30 天。
 
-> 完整设计与改动清单见 [注册与配对改造方案.md](注册与配对改造方案.md)。
+> 完整设计与改动清单见 [注册与配对改造方案.md](docs/技术方案/注册与配对改造方案.md)。
 
 ## 已实现（V0.1 + 目标拆分）
 
@@ -74,7 +76,7 @@ npm start              # 默认 http://localhost:3000
 
 ## 数据库
 
-表结构、启动迁移、组隔离触发器与备份策略见 [数据库设计实现文档.md](数据库设计实现文档.md)。**改库后必须同步更新该文档**，并跑 `cd app && npm run check:schema-doc` 校验表清单一致。
+表结构、启动迁移、组隔离触发器与备份策略见 [数据库设计实现文档.md](docs/技术方案/数据库设计实现文档.md)。**改库后必须同步更新该文档**，并跑 `cd app && npm run check:schema-doc` 校验表清单一致。
 
 ## 运维
 
@@ -95,7 +97,7 @@ curl http://localhost:3000/healthz   # → {"ok":true}
 
 只读手机各 App 使用时长给对方看，**不包含锁机**（锁机是 M2）。App 是新客户端，复用本仓库后端与账号，本仓库的 Web 代码不需改动。
 
-- 方案定稿：`手机版需求文档.md` 第 **15 节**（平台只做 Android / 只用 `UsageStatsManager` / 只在前台上报 / 上报包名 / 真机测试）。
+- 方案定稿：`docs/产品需求/手机版需求文档.md` 第 **15 节**（平台只做 Android / 只用 `UsageStatsManager` / 只在前台上报 / 上报包名 / 真机测试）。
 - 后端待加：`usage_daily` 表 + `app/src/routes/usage.js`（三个接口：`PUT /api/usage/report`、`GET /api/usage/today`、`GET /api/usage/partner`）。
 - 开发机只需 Windows + Android Studio；**不需要 Mac**。
 - 手机联调要点：手机与电脑同一 Wi-Fi，用电脑局域网 IP 访问（不是 `localhost`）；debug 包放行明文 HTTP；**使用时长在模拟器里恒为 0，核心功能必须真机测**。
@@ -123,9 +125,9 @@ Dockerfile / docker-compose.yml
 
 ## Agent 工作流（zoowy v2）
 
-zoowy 是一条**聊天主线**：chat 走 tool-calling loop，`progress` / `daily` 是后台工作流，`planning` 三件套承担规划草案。后端统一调用 **DeepSeek 官方 API**（部署级 `DEEPSEEK_API_KEY`，用户永不填 Key）。用户明确请求的单条写入直接完成；模型主动提议的画像 / 批量改动要先出卡片、由用户点确认才写入。实现细节见 [Agent工作流实现文档.md](Agent工作流实现文档.md)；本次融合的取舍与上线顺序见 [融合计划-zoowy-v2.md](融合计划-zoowy-v2.md)；早期设计决策见 [待办计划-AI工作流与双端改造.md](待办计划-AI工作流与双端改造.md)（部分描述已被 v2.0 取代）。
+zoowy 是一条**聊天主线**：chat 走 tool-calling loop，`progress` / `daily` 是后台工作流，`planning` 三件套承担规划草案。后端统一调用 **DeepSeek 官方 API**（部署级 `DEEPSEEK_API_KEY`，用户永不填 Key）。用户明确请求的单条写入直接完成；模型主动提议的画像 / 批量改动要先出卡片、由用户点确认才写入。实现细节见 [Agent工作流实现文档.md](docs/技术方案/Agent工作流实现文档.md)；本次融合的取舍与上线顺序见 [融合计划-zoowy-v2.md](docs/技术方案/融合计划-zoowy-v2.md)；早期设计决策见 [待办计划-AI工作流与双端改造.md](docs/技术方案/待办计划-AI工作流与双端改造.md)（部分描述已被 v2.0 取代）。
 
-> **维护约定**：任何涉及 agent 工作流的改动 —— 工具注册表、白名单、提示词、输出 schema、loop 参数、触发点、表结构、定时任务、会话 / 可见性、前端与 Android 入口、配置项 —— **必须在同一个提交里同步更新 `Agent工作流实现文档.md`**，并在该文档 §12 追加一行变更记录。完整触发清单与最小动作见文档 §0。改库还要同步 [数据库设计实现文档.md](数据库设计实现文档.md)。
+> **维护约定**：任何涉及 agent 工作流的改动 —— 工具注册表、白名单、提示词、输出 schema、loop 参数、触发点、表结构、定时任务、会话 / 可见性、前端与 Android 入口、配置项 —— **必须在同一个提交里同步更新 `docs/技术方案/Agent工作流实现文档.md`**，并在该文档 §12 追加一行变更记录。完整触发清单与最小动作见文档 §0。改库还要同步 [数据库设计实现文档.md](docs/技术方案/数据库设计实现文档.md)。
 
 自动兜底：改完跑 `node app/scripts/check-agent-doc.js` 和 `cd app && npm run check-schema-doc`；增删 / 改名工具或表却没同步文档时，脚本会非零退出。
 

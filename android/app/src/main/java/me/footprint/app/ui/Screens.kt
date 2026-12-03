@@ -222,7 +222,7 @@ fun AuthScreen(vm: AppViewModel) {
             }
 
             PixelButton(
-                text = if (busy) "稍候…" else if (isRegister) "注册" else "进入脚印",
+                text = if (busy) "稍候…" else if (isRegister) "注册" else "进入荔程碑",
                 onClick = {
                     confirmError = null
                     if (isRegister) {
@@ -617,7 +617,7 @@ private fun NoPermissionCard(onOpenUsageSettings: () -> Unit) {
             Text("还没开启使用情况访问", style = PixelType.Title, color = PixelColors.Ink)
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "开启后脚印才能知道你今天在手机上花了多久，好让 ta 看见。" +
+                text = "开启后荔程碑才能知道你今天在手机上花了多久，好让 ta 看见。" +
                     "只给 ta 看，不发给任何第三方。",
                 style = PixelType.Small,
                 color = PixelColors.Ink2,
@@ -714,7 +714,7 @@ private fun PartnerCard(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "ta 打开脚印手机版并同步后，这里就会出现",
+                    text = "ta 打开荔程碑手机版并同步后，这里就会出现",
                     style = PixelType.Small,
                     color = PixelColors.Ink2,
                 )
