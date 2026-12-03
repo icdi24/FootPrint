@@ -1,0 +1,15 @@
+.page { padding: 32rpx; }
+.g-title { font-size: 36rpx; font-weight: 700; }
+.g-desc { color: #8A7B68; font-size: 26rpx; margin-top: 8rpx; }
+.field-label { font-size: 26rpx; color: #8A7B68; margin: 28rpx 0 10rpx; }
+.field {
+  background: #FAF3E3;
+  border: 4rpx solid #D8C9A6;
+  border-radius: 12rpx;
+  padding: 20rpx 24rpx;
+  font-size: 30rpx;
+}
+.field--area { width: 100%; box-sizing: border-box; height: 140rpx; }
+.preview { margin-top: 28rpx; font-size: 28rpx; }
+.preview__num { color: #3F7C37; font-weight: 700; font-size: 34rpx; }
+.submit { width: 100%; margin-top: 32rpx; }

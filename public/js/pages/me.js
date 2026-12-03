@@ -888,13 +888,13 @@ const MePage = {
               <div class="bk-row">
                 <span>${b.name}</span>
                 <span class="bk-size">${(b.size / 1024).toFixed(1)} KB</span>
-                <a class="mini-btn" href="/api/backups/${b.name}">下载</a>
+                <a class="mini-btn" href="${FP.url('/api/backups/' + b.name)}">下载</a>
               </div>`).join('') : '<div class="ld-empty">还没有快照，启动时会自动生成第一份</div>'}
           </div>
         </div>
         <div class="data-sec">
           <div class="data-sec-title">全量导出（JSON + 各表 CSV，一个 zip）</div>
-          <a class="btn outline block" href="/api/admin/export">管理员全库导出</a>
+          <a class="btn outline block" href="${FP.url('/api/admin/export')}">管理员全库导出</a>
         </div>
         <div class="data-sec">
           <div class="data-sec-title">灾难恢复（三步）</div>

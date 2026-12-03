@@ -406,7 +406,7 @@
   function loadWeekStrip() {
     if (weekLoaded) return;
     weekLoaded = true;
-    fetch('/api/checkins', { credentials: 'same-origin' })
+    fetch(FP.url('/api/checkins'), { credentials: FP.cred })
       .then((r) => r.ok ? r.json() : null)
       .then((j) => {
         if (!j) return;
