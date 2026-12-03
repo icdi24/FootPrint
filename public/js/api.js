@@ -21,14 +21,14 @@ const api = {
     const historyGeneration = this.historyGeneration;
     const controller = new AbortController();
     this.pending.add(controller);
-    const opt = { method, headers: {}, credentials: 'same-origin', signal: controller.signal };
+    const opt = { method, headers: {}, credentials: FP.cred, signal: controller.signal };
     if (body !== undefined) {
       opt.headers['Content-Type'] = 'application/json';
       opt.body = JSON.stringify(body);
     }
     let res;
     try {
-      res = await fetch(url, opt);
+      res = await fetch(FP.url(url), opt);
     } catch (e) {
       this.pending.delete(controller);
       if (generation !== this.generation) throw Object.assign(new Error('登录状态已变化'), { code: 'session_changed' });
@@ -60,10 +60,10 @@ const api = {
     if (!['jpg', 'png', 'webp', 'gif'].includes(ext)) ext = 'jpg';
     let res;
     try {
-      res = await fetch(`/api/uploads?ext=${ext}&kind=${kind || 'evidence'}`, {
+      res = await fetch(FP.url(`/api/uploads?ext=${ext}&kind=${kind || 'evidence'}`), {
         method: 'PUT',
         body: file,
-        credentials: 'same-origin',
+        credentials: FP.cred,
       });
     } catch (e) {
       throw new Error('网络不通，检查服务是否在跑');

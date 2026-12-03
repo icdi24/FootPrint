@@ -7,8 +7,7 @@ const Chat = (() => {
   function connect() {
     if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
     shouldReconnect = true;
-    const proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
-    ws = new WebSocket(proto + location.host + '/ws');
+    ws = new WebSocket(FP.wsUrl('/ws'));
 
     ws.onopen = () => { retry = 0; };
     ws.onmessage = (ev) => {

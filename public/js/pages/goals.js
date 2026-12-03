@@ -496,7 +496,7 @@ const GoalsPage = {
     function renderPhotos() {
       photos.innerHTML = `
         ${evidenceIds.map((id, i) => `
-          <div class="sb-thumb" style="background-image:url('/api/file/${id}')">
+          <div class="sb-thumb" style="background-image:url('${FP.url('/api/file/' + id)}')">
             <button type="button" class="sb-rm" data-i="${i}">${window.icon('close')}</button>
           </div>`).join('')}
         ${evidenceIds.length < 3 ? `<button type="button" class="sb-add" id="sb-add">${window.icon('camera')} 加图</button>` : ''}
