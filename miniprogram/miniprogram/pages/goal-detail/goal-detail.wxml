@@ -1,0 +1,58 @@
+<view class="page" wx:if="{{goal}}">
+  <view class="card">
+    <view class="g-title">{{goal.emoji}} {{goal.title}}</view>
+    <view class="g-desc" wx:if="{{goal.description}}">{{goal.description}}</view>
+    <view class="g-meta">
+      <text class="chip">{{statusLabel}}</text>
+      <text class="chip" wx:if="{{goal.type !== 'stage'}}">{{freqLabel[goal.freq_mode]}}</text>
+      <text class="chip chip--orange">+{{goal.perCheckinPoints}} 分/次</text>
+      <text class="chip chip--red" wx:if="{{goal.streak > 0}}">🔥 {{goal.streak}} 连 · 最佳 {{goal.streak_best}}</text>
+    </view>
+    <view class="g-meta" wx:if="{{goal.type === 'stage'}}">
+      <text class="chip chip--blue">总 {{goal.total_points || 0}} 分</text>
+      <text class="chip" wx:if="{{goal.accept_criteria}}">验收：{{goal.accept_criteria}}</text>
+    </view>
+  </view>
+
+  <!-- 操作区 -->
+  <view class="actions">
+    <button wx:if="{{goal.type !== 'stage' && goal.status === 'active'}}" class="btn" bindtap="goCheckin">打卡</button>
+    <button wx:if="{{goal.status === 'draft'}}" class="btn" bindtap="start">开始</button>
+    <button wx:if="{{goal.type === 'stage' && goal.status === 'active'}}" class="btn" bindtap="goStage">提交验收</button>
+    <button wx:if="{{goal.status === 'active' || goal.status === 'draft'}}" class="btn btn--danger" bindtap="abandon">放弃</button>
+    <button wx:if="{{goal.status === 'active' || goal.status === 'draft' || goal.status === 'reviewing'}}" class="btn btn--ghost" bindtap="openEdit">编辑</button>
+  </view>
+
+  <!-- 本月打卡 -->
+  <view class="section-title">本月打卡（{{monthCheckins.length}}）</view>
+  <view wx:if="{{monthCheckins.length === 0}}" class="empty">本月还没有打卡记录</view>
+  <view wx:for="{{monthCheckins}}" wx:key="id" class="card ci">
+    <view class="ci__date">{{item.check_date}}</view>
+    <view class="ci__right">
+      <text class="ci__points">+{{item.points}} 分</text>
+      <text class="ci__dur">{{item.duration_min}} 分钟</text>
+    </view>
+  </view>
+
+  <!-- 编辑弹层 -->
+  <view wx:if="{{showEdit}}" class="mask" bindtap="closeEdit">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet__title">编辑目标</view>
+      <input class="field" value="{{form.title}}" data-field="title" bindinput="onField" placeholder="名称" />
+      <input class="field" value="{{form.emoji}}" data-field="emoji" bindinput="onField" placeholder="emoji" />
+      <textarea class="field field--area" value="{{form.description}}" data-field="description" bindinput="onField" placeholder="描述" maxlength="200" />
+      <input class="field" type="number" value="{{form.duration_min}}" data-field="duration_min" bindinput="onField" placeholder="单次时长（分钟）" />
+      <input class="field" type="number" value="{{form.difficulty}}" data-field="difficulty" bindinput="onField" placeholder="难度 1–5" />
+      <block wx:if="{{goal.type === 'stage'}}">
+        <input class="field" type="number" value="{{form.est_total_min}}" data-field="est_total_min" bindinput="onField" placeholder="预估总时长（分钟）" />
+        <textarea class="field field--area" value="{{form.accept_criteria}}" data-field="accept_criteria" bindinput="onField" placeholder="验收标准" maxlength="500" />
+      </block>
+      <view wx:if="{{error}}" class="form__error">{{error}}</view>
+      <view class="sheet__actions">
+        <button class="btn btn--ghost" bindtap="closeEdit">取消</button>
+        <button class="btn" bindtap="saveEdit" disabled="{{saving}}">保存</button>
+      </view>
+    </view>
+  </view>
+</view>
+<view wx:elif="{{loading}}" class="empty">加载中…</view>

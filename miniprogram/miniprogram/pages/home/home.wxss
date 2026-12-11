@@ -1,0 +1,39 @@
+.page { padding: 32rpx; padding-bottom: 60rpx; }
+
+.overview {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 32rpx;
+}
+.ov-item { flex: 1; text-align: center; }
+.ov-num { font-size: 40rpx; font-weight: 700; color: #3F7C37; }
+.ov-label { font-size: 24rpx; color: #8A7B68; margin-top: 4rpx; }
+
+.section-title {
+  font-size: 30rpx;
+  font-weight: 700;
+  margin: 32rpx 0 16rpx;
+}
+
+.todo {
+  display: flex;
+  align-items: center;
+  margin-bottom: 20rpx;
+}
+.todo__main { flex: 1; }
+.todo__top { display: flex; align-items: center; }
+.todo__emoji { font-size: 40rpx; margin-right: 12rpx; }
+.todo__title { font-size: 32rpx; font-weight: 600; }
+.todo__meta { margin-top: 12rpx; display: flex; gap: 12rpx; }
+.todo__btn {
+  background: #3F7C37;
+  color: #FFFDF6;
+  border: 4rpx solid #2E6228;
+  border-radius: 12rpx;
+  padding: 14rpx 28rpx;
+  font-size: 28rpx;
+  font-weight: 600;
+}
+.todo__btn:active { opacity: 0.85; }
+.todo--done { opacity: 0.7; }
+.todo--partner { opacity: 0.85; }

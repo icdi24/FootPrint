@@ -1,0 +1,9 @@
+.page { padding: 32rpx; padding-bottom: 60rpx; }
+.section-title { font-size: 30rpx; font-weight: 700; margin: 28rpx 0 16rpx; }
+.notice {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 16rpx;
+}
+.notice__title { font-size: 30rpx; font-weight: 600; }
+.notice__sub { color: #8A7B68; font-size: 24rpx; margin-top: 6rpx; }
+.notice__arrow { font-size: 44rpx; color: #B9AC96; }

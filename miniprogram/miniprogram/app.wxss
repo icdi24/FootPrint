@@ -1,0 +1,60 @@
+/* 荔程碑全局样式：与移动端 Web 一致的像素风色板 */
+page {
+  background: #FAF3E3;
+  color: #46382B;
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 28rpx;
+  line-height: 1.5;
+}
+
+/* 通用卡片 */
+.card {
+  background: #FFFDF6;
+  border: 4rpx solid #3B2E22;
+  border-radius: 16rpx;
+  padding: 24rpx;
+  box-shadow: 6rpx 6rpx 0 rgba(59, 46, 34, 0.08);
+}
+
+/* 主按钮 */
+.btn {
+  background: #3F7C37;
+  color: #FFFDF6;
+  border: 4rpx solid #2E6228;
+  border-radius: 14rpx;
+  padding: 20rpx 32rpx;
+  font-size: 30rpx;
+  font-weight: 600;
+  text-align: center;
+}
+.btn:active { opacity: 0.85; }
+.btn--ghost {
+  background: #FFFDF6;
+  color: #3F7C37;
+  border-color: #3F7C37;
+}
+.btn--danger {
+  background: #B44A40;
+  border-color: #93342B;
+}
+
+/* 徽章/标签 */
+.chip {
+  display: inline-block;
+  background: #E2EFDA;
+  color: #2E6228;
+  border-radius: 8rpx;
+  padding: 4rpx 14rpx;
+  font-size: 22rpx;
+}
+.chip--orange { background: #FBEDD5; color: #8A4E0F; }
+.chip--red { background: #F7E3DE; color: #93342B; }
+.chip--blue { background: #E0EAF6; color: #35608F; }
+
+/* 空状态 */
+.empty {
+  padding: 80rpx 40rpx;
+  text-align: center;
+  color: #8A7B68;
+  font-size: 26rpx;
+}

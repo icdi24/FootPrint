@@ -4,7 +4,7 @@
    约定：所有请求带 cookie 会话；失败抛 ApiError
    ═══════════════════════════════════════════════════════ */
 (() => {
-  const BASE = '/api';
+  const BASE = FP.url('/api');
   let generation = 0;
   let historyGeneration = 0;
   const pending = new Set();
@@ -38,7 +38,7 @@
     pending.add(controller);
     const init = {
       method,
-      credentials: 'same-origin',
+      credentials: FP.cred,
       headers: {},
       signal: controller.signal,
     };

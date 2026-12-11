@@ -1,0 +1,67 @@
+<view class="page">
+  <view class="toolbar">
+    <view class="balance card">
+      <view class="balance__num">{{balance}}</view>
+      <view class="balance__label">可用积分</view>
+    </view>
+    <view class="toolbar__btn" bindtap="openForm">＋ 新愿望</view>
+  </view>
+
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+
+  <block wx:else>
+    <view class="section-title">愿望单</view>
+    <view wx:if="{{items.length === 0}}" class="empty">还没有愿望，加一个想换的东西吧</view>
+    <view wx:for="{{items}}" wx:key="id" class="card wish">
+      <view class="wish__top">
+        <text class="wish__emoji">{{item.emoji}}</text>
+        <view class="wish__body">
+          <view class="wish__title">{{item.title}}</view>
+          <view class="wish__desc" wx:if="{{item.description}}">{{item.description}}</view>
+        </view>
+      </view>
+      <view class="wish__meta">
+        <text class="chip chip--orange">{{item.points_cost}} 分</text>
+        <text class="chip">{{item.price_cny}} 元</text>
+        <text wx:if="{{item.cooldownMsg}}" class="chip chip--red">{{item.cooldownMsg}}</text>
+      </view>
+      <view wx:if="{{item.redeemable}}" class="wish__btn" bindtap="redeem" data-id="{{item.id}}">兑换</view>
+      <view wx:else class="wish__btn wish__btn--off">不可兑换</view>
+    </view>
+
+    <view class="section-title">兑换记录</view>
+    <view wx:if="{{redemptions.length === 0}}" class="empty">还没有兑换记录</view>
+    <view wx:for="{{redemptions}}" wx:key="id" class="card red">
+      <view class="red__top">
+        <text class="red__title">{{item.item_emoji}} {{item.item_title}}</text>
+        <text class="chip">{{item.statusLabel}}</text>
+      </view>
+      <view class="red__meta">
+        <text class="chip chip--orange">−{{item.points_locked}} 分</text>
+        <text class="red__time">{{item.applied_at}}</text>
+      </view>
+      <view class="red__actions">
+        <view wx:if="{{item.status === 'confirmed'}}" class="red__link" bindtap="cancelRed" data-id="{{item.id}}">撤回</view>
+        <view wx:if="{{item.status === 'confirmed'}}" class="red__link" bindtap="doneRed" data-id="{{item.id}}">已收到</view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 新建愿望 -->
+  <view wx:if="{{showForm}}" class="mask" bindtap="closeForm">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet__title">新愿望</view>
+      <input class="field" placeholder="名称（1–30 字）" value="{{form.title}}" data-field="title" bindinput="onField" />
+      <input class="field" placeholder="emoji（如 🎧）" value="{{form.emoji}}" data-field="emoji" bindinput="onField" />
+      <input class="field" type="digit" placeholder="参考价（元）" value="{{form.price_cny}}" data-field="price_cny" bindinput="onField" />
+      <input class="field" type="number" placeholder="积分价（默认 = 参考价×10）" value="{{form.points_cost}}" data-field="points_cost" bindinput="onField" />
+      <input class="field" type="number" placeholder="冷却天数（0 = 无）" value="{{form.cooldown_days}}" data-field="cooldown_days" bindinput="onField" />
+      <textarea class="field field--area" placeholder="描述（可选）" value="{{form.description}}" data-field="description" bindinput="onField" maxlength="300" />
+      <view wx:if="{{error}}" class="form__error">{{error}}</view>
+      <view class="sheet__actions">
+        <button class="btn btn--ghost" bindtap="closeForm">取消</button>
+        <button class="btn" bindtap="save" disabled="{{saving}}">上架</button>
+      </view>
+    </view>
+  </view>
+</view>

@@ -10,6 +10,9 @@ start-pg.bat
 .shots/
 .env
 
+# Qoder Sites 部署产物与边缘函数（函数源码含真实服务器地址，公开仓库不要提交）
+sites/
+
 # Android（M1 App）：构建产物与机器相关配置
 android/.gradle/
 android/.idea/
@@ -29,10 +32,13 @@ migration/
 部署交接清单-给协作者.md
 deploy/部署操作手册.md
 
-# ���زο��زĹ鵵����Ƹ�/��ͼ/ԭ�ͷϸ壬��������֧��
+# DSH 历史会话转录（从本机 .dsh 导出，含原始对话与凭据痕迹，永不进 git）
+dsh-sessions/
+
+# 本地参考素材归档（设计稿/截图/原型废稿，不进主分支）
 archive/
 
-# ���زο��زģ��ѹ鵵�� archive/references����������֧��
-UIʾ��/
-�ֻ�ʵ�ʽ�ͼ/
+# 本地参考素材（已归档到 archive/references，不进主分支）
+UI示例/
+手机实际截图/
 .oil-ui/

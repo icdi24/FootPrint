@@ -1,0 +1,52 @@
+.page { padding: 32rpx; padding-bottom: 60rpx; }
+.toolbar { display: flex; align-items: center; gap: 20rpx; margin-bottom: 24rpx; }
+.balance { flex: 1; text-align: center; padding: 20rpx; }
+.balance__num { font-size: 44rpx; font-weight: 700; color: #3F7C37; }
+.balance__label { font-size: 24rpx; color: #8A7B68; }
+.toolbar__btn {
+  background: #3F7C37; color: #FFFDF6;
+  border: 4rpx solid #2E6228; border-radius: 12rpx;
+  padding: 20rpx 32rpx; font-size: 28rpx; font-weight: 600;
+}
+
+.section-title { font-size: 30rpx; font-weight: 700; margin: 28rpx 0 16rpx; }
+.wish { margin-bottom: 20rpx; }
+.wish__top { display: flex; }
+.wish__emoji { font-size: 44rpx; margin-right: 14rpx; }
+.wish__body { flex: 1; }
+.wish__title { font-size: 32rpx; font-weight: 600; }
+.wish__desc { color: #8A7B68; font-size: 24rpx; margin-top: 6rpx; }
+.wish__meta { margin-top: 12rpx; display: flex; flex-wrap: wrap; gap: 12rpx; }
+.wish__btn {
+  margin-top: 16rpx; text-align: center;
+  background: #3F7C37; color: #FFFDF6;
+  border: 4rpx solid #2E6228; border-radius: 12rpx;
+  padding: 14rpx 0; font-size: 28rpx; font-weight: 600;
+}
+.wish__btn--off { background: #E9DFC7; color: #8A7B68; border-color: #D8C9A6; }
+
+.red { margin-bottom: 16rpx; }
+.red__top { display: flex; justify-content: space-between; align-items: center; }
+.red__title { font-size: 30rpx; font-weight: 600; }
+.red__meta { margin-top: 10rpx; display: flex; align-items: center; gap: 16rpx; }
+.red__time { color: #B9AC96; font-size: 22rpx; }
+.red__actions { display: flex; gap: 32rpx; margin-top: 12rpx; }
+.red__link { color: #35608F; font-size: 26rpx; }
+
+/* 弹层 */
+.mask { position: fixed; inset: 0; background: rgba(59, 46, 34, 0.45); z-index: 50; display: flex; align-items: flex-end; }
+.sheet {
+  width: 100%; background: #FFFDF6;
+  border-top: 6rpx solid #3B2E22; border-radius: 32rpx 32rpx 0 0;
+  padding: 32rpx; box-sizing: border-box; max-height: 86vh; overflow-y: auto;
+}
+.sheet__title { font-size: 34rpx; font-weight: 700; margin-bottom: 24rpx; }
+.field {
+  width: 100%; box-sizing: border-box;
+  background: #FAF3E3; border: 4rpx solid #D8C9A6; border-radius: 12rpx;
+  padding: 18rpx 22rpx; font-size: 28rpx; margin-bottom: 18rpx;
+}
+.field--area { height: 120rpx; }
+.form__error { color: #93342B; font-size: 26rpx; margin-bottom: 12rpx; }
+.sheet__actions { display: flex; gap: 20rpx; margin-top: 8rpx; }
+.sheet__actions .btn { flex: 1; }

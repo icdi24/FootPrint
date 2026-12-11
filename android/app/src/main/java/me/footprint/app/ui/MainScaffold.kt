@@ -28,11 +28,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.footprint.app.ui.theme.PixelColors
 import me.footprint.app.ui.theme.PixelType
 
-/** 底部 5 个 Tab，与 Web 版底部导航一一对应 */
+/** 底部 6 个 Tab，与 Web 版底部导航一一对应（小组插在「愿望单」和「我们」之间） */
 enum class MainTab(val label: String, val icon: String) {
     Home("今天", "🏠"),
     Goals("目标", "◎"),
     Wish("愿望单", "🎁"),
+    Groups("小组", "🏕️"),
     Partner("我们", "👫"),
     Me("我的", "👤"),
 }
@@ -62,6 +63,7 @@ fun MainScaffold(
                     )
                     MainTab.Goals -> GoalsScreen(vm = vm)
                     MainTab.Wish -> WishScreen(vm = vm)
+                    MainTab.Groups -> GroupsScreen(vm = vm)
                     MainTab.Partner -> PartnerScreen(
                         vm = vm,
                         onOpenUsageSettings = onOpenUsageSettings,

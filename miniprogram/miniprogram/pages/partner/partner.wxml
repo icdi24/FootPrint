@@ -1,0 +1,91 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+
+  <!-- 未配对 -->
+  <block wx:elif="{{status && !status.paired}}">
+    <view class="card">
+      <view class="g-title">还没有搭档</view>
+      <view class="g-desc">两个人互相看得见，才能真的坚持。把你或对方的邀请码发给对方。</view>
+    </view>
+
+    <view class="card">
+      <view class="section-title">我的邀请码</view>
+      <view class="code-row">
+        <text class="code">{{status.myCode.code}}</text>
+        <view class="code-actions">
+          <view class="code-btn" bindtap="copyCode">复制</view>
+          <view class="code-btn" bindtap="refreshCode">换一个</view>
+        </view>
+      </view>
+      <view class="g-desc">对方填入这个码 → 你在这里同意 → 配对完成</view>
+    </view>
+
+    <view class="card">
+      <view class="section-title">输入对方的邀请码</view>
+      <input class="field" value="{{joinCode}}" bindinput="onJoinCode" placeholder="对方的码" />
+      <button class="btn join-btn" bindtap="join" disabled="{{busy}}">申请配对</button>
+    </view>
+
+    <view wx:if="{{status.pendingRequest}}" class="card">
+      <view class="section-title">有人申请和你配对</view>
+      <view class="g-desc">{{status.pendingRequest.requester.username}} 想和你搭档</view>
+      <view class="row-actions">
+        <button class="btn btn--ghost" bindtap="reject" data-id="{{status.pendingRequest.id}}">拒绝</button>
+        <button class="btn" bindtap="approve" data-id="{{status.pendingRequest.id}}">同意</button>
+      </view>
+    </view>
+
+    <view wx:if="{{status.myRequest}}" class="card">
+      <view class="g-desc">你已申请与 {{status.myRequest.owner.username}} 配对，等对方同意</view>
+      <view class="row-actions">
+        <button class="btn btn--ghost" bindtap="cancelRequest" data-id="{{status.myRequest.id}}">撤回申请</button>
+      </view>
+    </view>
+  </block>
+
+  <!-- 已配对 -->
+  <block wx:elif="{{status && status.paired && partnerData && partnerData.partner}}">
+    <view class="card">
+      <view class="g-title">{{partnerData.partner.avatar}} 我的搭档：{{partnerData.partner.username}}</view>
+    </view>
+
+    <view class="card compare">
+      <view class="cmp-col">
+        <view class="cmp-name">我</view>
+        <view class="cmp-num">{{partnerData.myStats.balance}}</view>
+        <view class="cmp-label">余额</view>
+        <view class="cmp-num">🔥 {{partnerData.myStats.currentStreak}}</view>
+        <view class="cmp-label">连续</view>
+        <view class="cmp-num">{{partnerData.myStats.monthPoints}}</view>
+        <view class="cmp-label">本月</view>
+      </view>
+      <view class="cmp-divider"></view>
+      <view class="cmp-col">
+        <view class="cmp-name">{{partnerData.partner.username}}</view>
+        <view class="cmp-num">{{partnerData.partnerStats.balance}}</view>
+        <view class="cmp-label">余额</view>
+        <view class="cmp-num">🔥 {{partnerData.partnerStats.currentStreak}}</view>
+        <view class="cmp-label">连续</view>
+        <view class="cmp-num">{{partnerData.partnerStats.monthPoints}}</view>
+        <view class="cmp-label">本月</view>
+      </view>
+    </view>
+
+    <view class="section-title">对方今日打卡（{{partnerData.today.checked}}/{{partnerData.today.expected}}）</view>
+    <view wx:if="{{partnerData.partnerToday.length === 0}}" class="empty">今天还没打卡</view>
+    <view wx:for="{{partnerData.partnerToday}}" wx:key="id" class="card v">
+      <view class="v__top">
+        <text class="v__emoji">{{item.goalEmoji}}</text>
+        <text class="v__title">{{item.goalTitle}}</text>
+      </view>
+      <view class="v__meta"><text class="chip">+{{item.points}} 分 · {{item.durationMin}} 分钟</text></view>
+    </view>
+
+    <view class="card danger-zone">
+      <view class="g-desc">解除配对后双方退出，在途事项会作废/退分</view>
+      <button class="btn btn--danger" bindtap="unbind">解除配对</button>
+    </view>
+  </block>
+
+  <view wx:else class="empty">加载失败</view>
+</view>

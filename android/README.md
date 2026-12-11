@@ -26,7 +26,7 @@
 3. `File → Open` 选本目录 `android/`（**不要**选仓库根目录）。
 4. 第一次打开会自动下载 Gradle 9.6.0 + AGP（走你的代理，约几百 MB，耐心等）。
 
-> ⚠️ 仓库里**故意没有 `gradle-wrapper.jar`**（二进制文件无法可靠地用文本方式生成），由 Android Studio 自动补。
+> ✅ 仓库已带 `gradle-wrapper.jar` 与 `gradlew`，可以直接 `./gradlew assembleDebug`；Android Studio 打开时也会用这份 wrapper。
 > `local.properties` 本机已按实际环境生成了一份（含 `sdk.dir` 和 `backendUrl`）。
 >
 > **API 37 的硬性要求**：AGP 9.4.1 + Gradle ≥ 9.6.0（实测得到，不是网传的 9.3.1）。AGP 9 起 Kotlin 编译内置，**不要再加 `kotlin-android` 插件**（会冲突）；`kotlinOptions` 已废弃，改用顶层 `kotlin { compilerOptions { } }`（必须在 `android { }` 外面）。

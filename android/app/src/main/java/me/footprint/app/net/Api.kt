@@ -918,6 +918,99 @@ object Api {
         fromHeader?.takeIf { it.isNotBlank() }?.let(onToken)
         return json.decodeFromString(LoginResponse.serializer(), text)
     }
+
+    // ---------------- 小组共同目标（对齐后端 /api/groups/*）----------------
+
+    /** GET /api/groups/mine —— 我加入的小组 */
+    suspend fun myGroups(token: String): List<GroupBrief> {
+        val text = send("GET", "api/groups/mine", null, token)
+        return json.decodeFromString(GroupMineResponse.serializer(), text).groups
+    }
+
+    /** GET /api/groups/search?q= —— 搜索公开小组 */
+    suspend fun searchGroups(token: String, q: String): List<GroupBrief> {
+        val query = java.net.URLEncoder.encode(q, "UTF-8")
+        val text = send("GET", "api/groups/search?q=$query", null, token)
+        return json.decodeFromString(GroupSearchResponse.serializer(), text).groups
+    }
+
+    /** POST /api/groups —— 建组 */
+    suspend fun createGroup(token: String, body: GroupCreatePayload): GroupBrief {
+        val text = send("POST", "api/groups", json.encodeToString(GroupCreatePayload.serializer(), body), token)
+        return json.decodeFromString(GroupBrief.serializer(), text)
+    }
+
+    /** GET /api/groups/:id —— 组详情 */
+    suspend fun getGroup(token: String, groupId: Long): GroupDetail {
+        val text = send("GET", "api/groups/$groupId", null, token)
+        return json.decodeFromString(GroupDetail.serializer(), text)
+    }
+
+    /** PATCH /api/groups/:id —— 编辑小组 */
+    suspend fun updateGroup(token: String, groupId: Long, body: GroupCreatePayload): GroupBrief {
+        val text = send("PATCH", "api/groups/$groupId", json.encodeToString(GroupCreatePayload.serializer(), body), token)
+        return json.decodeFromString(GroupBrief.serializer(), text)
+    }
+
+    /** POST /api/groups/:id/apply —— 申请加入 */
+    suspend fun applyGroup(token: String, groupId: Long, message: String) {
+        send("POST", "api/groups/$groupId/apply", json.encodeToString(GroupApplyPayload.serializer(), GroupApplyPayload(message)), token)
+    }
+
+    /** POST /api/groups/join —— 邀请码加入 */
+    suspend fun joinGroup(token: String, code: String) {
+        send("POST", "api/groups/join", json.encodeToString(GroupJoinPayload.serializer(), GroupJoinPayload(code)), token)
+    }
+
+    /** POST /api/groups/applications/:id/approve —— 通过申请 */
+    suspend fun approveGroupApplication(token: String, appId: Long) {
+        send("POST", "api/groups/applications/$appId/approve", "{}", token)
+    }
+
+    /** POST /api/groups/applications/:id/reject —— 拒绝申请 */
+    suspend fun rejectGroupApplication(token: String, appId: Long) {
+        send("POST", "api/groups/applications/$appId/reject", "{}", token)
+    }
+
+    /** POST /api/groups/:id/goals —— 建共同目标 */
+    suspend fun createGroupGoal(token: String, groupId: Long, body: GroupGoalCreatePayload): GroupGoal {
+        val text = send("POST", "api/groups/$groupId/goals", json.encodeToString(GroupGoalCreatePayload.serializer(), body), token)
+        return json.decodeFromString(GroupGoal.serializer(), text)
+    }
+
+    /** POST /api/groups/:id/goals/:goalId/contribute —— 打卡贡献 */
+    suspend fun contributeGroupGoal(token: String, groupId: Long, goalId: Long, body: GroupContributePayload): GroupContributeResult {
+        val text = send("POST", "api/groups/$groupId/goals/$goalId/contribute", json.encodeToString(GroupContributePayload.serializer(), body), token)
+        return json.decodeFromString(GroupContributeResult.serializer(), text)
+    }
+
+    /** GET /api/groups/:id/goals/:goalId/leaderboard —— 单目标贡献榜 */
+    suspend fun goalLeaderboard(token: String, groupId: Long, goalId: Long): List<GroupLeaderRow> {
+        val text = send("GET", "api/groups/$groupId/goals/$goalId/leaderboard", null, token)
+        return json.decodeFromString(GoalLeaderboardResponse.serializer(), text).leaderboard
+    }
+
+    /** GET /api/groups/:id/leaderboard —— 组级总贡献榜 */
+    suspend fun groupLeaderboard(token: String, groupId: Long): GroupLeaderboardResponse {
+        val text = send("GET", "api/groups/$groupId/leaderboard", null, token)
+        return json.decodeFromString(GroupLeaderboardResponse.serializer(), text)
+    }
+
+    /** POST /api/groups/:id/invite —— 生成邀请码 */
+    suspend fun createGroupInvite(token: String, groupId: Long): GroupInviteResult {
+        val text = send("POST", "api/groups/$groupId/invite", "{}", token)
+        return json.decodeFromString(GroupInviteResult.serializer(), text)
+    }
+
+    /** POST /api/groups/:id/leave —— 退出小组 */
+    suspend fun leaveGroup(token: String, groupId: Long) {
+        send("POST", "api/groups/$groupId/leave", "{}", token)
+    }
+
+    /** POST /api/groups/:id/dissolve —— 解散小组 */
+    suspend fun dissolveGroup(token: String, groupId: Long) {
+        send("POST", "api/groups/$groupId/dissolve", "{}", token)
+    }
 }
 
 @Serializable
@@ -1888,3 +1981,144 @@ data class DiaryEditResponse(val diary: DiaryDto = DiaryDto())
 
 @Serializable
 data class DiarySharePayload(val shared: Boolean)
+
+// ---------------- 小组共同目标（对齐后端 /api/groups/*）----------------
+
+@Serializable
+data class GroupBrief(
+    val id: Long = 0,
+    val name: String = "",
+    val emoji: String = "🏕️",
+    val description: String = "",
+    @SerialName("isPublic") val isPublic: Boolean = false,
+    val status: String = "active",
+    val memberCount: Int = 0,
+    val myRole: String = "member",
+    val createdAt: String = "",
+)
+
+@Serializable
+data class GroupMineResponse(val groups: List<GroupBrief> = emptyList())
+
+@Serializable
+data class GroupSearchResponse(val groups: List<GroupBrief> = emptyList())
+
+@Serializable
+data class GroupMember(
+    val id: Long = 0,
+    val username: String = "",
+    val avatar: String? = null,
+    val role: String = "member",
+    val status: String = "active",
+    val joinedAt: String = "",
+    val contribution: Double = 0.0,
+)
+
+@Serializable
+data class GroupApplication(
+    val id: Long = 0,
+    val userId: Long = 0,
+    val username: String = "",
+    val avatar: String? = null,
+    val message: String = "",
+    val createdAt: String = "",
+)
+
+@Serializable
+data class GroupGoal(
+    val id: Long = 0,
+    val groupId: Long = 0,
+    val createdBy: Long = 0,
+    val title: String = "",
+    val emoji: String = "🎯",
+    val description: String = "",
+    val metricType: String = "count",
+    val unit: String = "次",
+    val targetValue: Double = 0.0,
+    val startDate: String? = null,
+    val endDate: String? = null,
+    val status: String = "active",
+    val progress: Double = 0.0,
+    val ratio: Double = 0.0,
+    val createdAt: String = "",
+    val updatedAt: String = "",
+)
+
+@Serializable
+data class GroupDetail(
+    val id: Long = 0,
+    val name: String = "",
+    val emoji: String = "🏕️",
+    val description: String = "",
+    @SerialName("isPublic") val isPublic: Boolean = false,
+    val status: String = "active",
+    val memberCount: Int = 0,
+    val myRole: String = "member",
+    val createdAt: String = "",
+    val ownerId: Long = 0,
+    val members: List<GroupMember> = emptyList(),
+    val goals: List<GroupGoal> = emptyList(),
+    val applications: List<GroupApplication> = emptyList(),
+)
+
+@Serializable
+data class GroupLeaderRow(
+    val userId: Long = 0,
+    val username: String = "",
+    val avatar: String? = null,
+    val total: Double = 0.0,
+)
+
+@Serializable
+data class GroupLeaderboardResponse(
+    val unit: String = "minutes",
+    val leaderboard: List<GroupLeaderRow> = emptyList(),
+)
+
+@Serializable
+data class GoalLeaderboardResponse(val leaderboard: List<GroupLeaderRow> = emptyList())
+
+@Serializable
+data class GroupCreatePayload(
+    val name: String,
+    val emoji: String = "🏕️",
+    val description: String = "",
+    val isPublic: Boolean = false,
+)
+
+@Serializable
+data class GroupGoalCreatePayload(
+    val title: String,
+    val metricType: String,
+    val unit: String,
+    val targetValue: Double,
+    val description: String = "",
+)
+
+@Serializable
+data class GroupContributePayload(
+    val amount: Double? = null,
+    @SerialName("contrib_date") val contribDate: String? = null,
+    val note: String = "",
+)
+
+@Serializable
+data class GroupContributeResult(
+    val ok: Boolean = false,
+    val contributionId: Long = 0,
+    val progress: Double = 0.0,
+    val ratio: Double = 0.0,
+    val achieved: Boolean = false,
+)
+
+@Serializable
+data class GroupInviteResult(val code: String = "", val expiresAt: String = "")
+
+@Serializable
+data class GroupInviteState(val invite: GroupInviteResult? = null)
+
+@Serializable
+data class GroupApplyPayload(val message: String = "")
+
+@Serializable
+data class GroupJoinPayload(val code: String)

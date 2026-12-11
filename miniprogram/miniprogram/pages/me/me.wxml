@@ -1,0 +1,60 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+
+  <block wx:else>
+    <view class="card me">
+      <view class="me__avatar">{{user.avatar}}</view>
+      <view class="me__name">{{user.username}}</view>
+    </view>
+
+    <view class="overview card" wx:if="{{stats}}">
+      <view class="ov-item">
+        <view class="ov-num">{{stats.balance}}</view>
+        <view class="ov-label">余额</view>
+      </view>
+      <view class="ov-item">
+        <view class="ov-num">{{stats.monthPoints}}</view>
+        <view class="ov-label">本月得分</view>
+      </view>
+      <view class="ov-item">
+        <view class="ov-num">🔥 {{stats.currentStreak}}</view>
+        <view class="ov-label">当前连续</view>
+      </view>
+      <view class="ov-item">
+        <view class="ov-num">{{stats.bestStreak}}</view>
+        <view class="ov-label">最长连续</view>
+      </view>
+    </view>
+
+    <view class="menu card">
+      <view class="menu__item" bindtap="goPartner">👥 我的搭档</view>
+      <view class="menu__item" bindtap="goNotices">🔔 通知</view>
+      <view class="menu__item" bindtap="openRename">✏️ 改昵称</view>
+      <view class="menu__item menu__item--danger" bindtap="logout">退出登录</view>
+    </view>
+
+    <view class="section-title">积分流水</view>
+    <view wx:if="{{ledger.length === 0}}" class="empty">还没有流水</view>
+    <view wx:for="{{ledger}}" wx:key="id" class="card lg">
+      <view class="lg__left">
+        <view class="lg__type">{{item.typeLabel}}</view>
+        <view class="lg__note" wx:if="{{item.note}}">{{item.note}}</view>
+      </view>
+      <view class="lg__delta {{item.delta >= 0 ? 'lg__delta--in' : 'lg__delta--out'}}">
+        {{item.delta >= 0 ? '+' : ''}}{{item.delta}}
+      </view>
+    </view>
+  </block>
+
+  <!-- 改昵称 -->
+  <view wx:if="{{showRename}}" class="mask" bindtap="closeRename">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet__title">改昵称</view>
+      <input class="field" value="{{newName}}" bindinput="onName" placeholder="新昵称（1–30 字）" maxlength="30" />
+      <view class="sheet__actions">
+        <button class="btn btn--ghost" bindtap="closeRename">取消</button>
+        <button class="btn" bindtap="rename" disabled="{{busy}}">保存</button>
+      </view>
+    </view>
+  </view>
+</view>

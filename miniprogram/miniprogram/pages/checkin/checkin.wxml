@@ -1,0 +1,22 @@
+<view class="page" wx:if="{{goal}}">
+  <view class="card">
+    <view class="g-title">{{goal.emoji}} {{goal.title}}</view>
+    <view class="g-desc" wx:if="{{goal.description}}">{{goal.description}}</view>
+
+    <view class="field-label">实际时长（分钟）</view>
+    <input class="field" type="number" value="{{duration}}" bindinput="onDuration" />
+
+    <view class="field-label">证据（可选，文字）</view>
+    <textarea class="field field--area" value="{{evidenceText}}" bindinput="onEvidence"
+              placeholder="今天做得怎么样？一句也行" maxlength="500" />
+
+    <view class="preview">
+      预计得分 <text class="preview__num">+{{previewPoints}}</text> 分
+    </view>
+  </view>
+
+  <button class="btn submit" bindtap="submit" disabled="{{submitting}}">
+    {{submitting ? '提交中…' : '打卡'}}
+  </button>
+</view>
+<view wx:elif="{{loading}}" class="empty">加载中…</view>
