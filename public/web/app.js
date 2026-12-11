@@ -4847,14 +4847,14 @@
   /* ═══════════════════════════════════════════════════════
      事件与启动
      ═══════════════════════════════════════════════════════ */
-  const titles = { today: '今日', goals: '目标', wish: '愿望单', groups: '小组', us: '我们', data: '我的' };
+  const titles = { today: '首页', goals: '目标', wish: '愿望单', groups: '小组', us: '我们', data: '我的' };
   const tabs = $$('.tab');
   const tabsEl = $('#tabs');
   const ink = $('#tabInk');
   const mount = $('#viewMount');
 
   /* 滑块用 transform 位移。几何每次实时读取活动 tab 的真实盒子：
-     tab 上角标数字（如「今日」待办数）出现/消失或位数变化时宽度会变，
+     tab 上角标数字（如「首页」待办数）出现/消失或位数变化时宽度会变，
      一次性缓存会过期导致滑块框对不齐，所以活动 tab 不再用缓存。 */
   const tabMetrics = new Map();
   function measureTabs() {

@@ -10,7 +10,10 @@
    桌面端 styles.css 缺这些变量，在此补齐，保证两端一致呈现。
    未显式桥接的 --ink/--ink-2/--ink-3/--line/--line-strong/--bg/--bg-2
    两端均已有定义，直接沿用。 */
-.sch-layout, .sch-grid-wrap, .sch-body, .sch-pool, .qb-wrap, #schBoard {
+/* 轴宽变量：紧凑 46px / 放大 52px（放大档要显示 15 分钟刻度，需要更宽）。
+   注意桌面端 --outline 未定义，这里逐个 fallback 到 DESIGN.md 的令牌值。 */
+.sch-layout, .sch-grid-wrap, .sch-body, .sch-pool, .qb-wrap, #schBoard, .sch-week, .sch-pool-drawer {
+  --sch-axis-w: 46px;
   --ol: var(--outline, #3B2E22);
   --crd: var(--card, #FFFDF6);
   --grn: var(--green, #3F7C37);
@@ -81,30 +84,54 @@
 .sch-actions .btn { padding: 5px 10px; font-size: 12px; }
 
 /* ── 2. 时间轴主体：羊皮纸 + 栅格 ─────────────────────────── */
-.sch-body { position: relative; }
+.sch-body {
+  position: relative;
+  /* 紧凑档：07:00–22:00 × 36px/h = 540px（+ 容器上下各 12px 内边距 = 564px），
+     恰好一屏零滚动；仅当块越出 07:00–22:00 自动扩窗时才出现滚动条 */
+  max-height: 564px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
 .sch-grid-wrap {
   position: relative;
+  /* 轴 / 车道 / 块都以 box-sizing:border-box 相对 padding box 定位；
+     这里上下各留 12px，让 07:00 与 22:00 的刻度不被边框裁掉 */
+  box-sizing: border-box;
+  padding: 12px 0;
   background-color: var(--bg);
-  background-image: radial-gradient(rgba(201,168,117,.55) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(201,168,117,.32) 1px, transparent 1px);
   background-size: 9px 9px;
+  background-attachment: local;
   border: 2px solid var(--ol);
   box-shadow: 0 3px 0 var(--ol);
   overflow: hidden;
   touch-action: pan-y;
   -webkit-user-select: none; user-select: none;
+  transition: height .16s steps(4), padding-top .16s steps(4);
 }
+/* 放大档：轴变宽以容纳 15 分钟刻度 */
+.sch-grid-wrap[data-density="zoom"] { --sch-axis-w: 52px; }
 .sch-axis {
-  position: absolute; left: 0; top: 0; width: 46px;
+  position: absolute; left: 0; top: 0; bottom: 0; width: var(--sch-axis-w);
   z-index: 2; pointer-events: none;
-  background: linear-gradient(90deg, rgba(250,243,227,.96) 0, rgba(250,243,227,.96) 46px, rgba(250,243,227,0) 46px);
+  background: linear-gradient(90deg, rgba(250,243,227,.96) 0, rgba(250,243,227,.96) var(--sch-axis-w), rgba(250,243,227,0) var(--sch-axis-w));
   border-right: 1px solid var(--line-strong);
 }
 .sch-axis-tick {
-  position: absolute; left: 0; width: 46px;
+  position: absolute; left: 0; width: var(--sch-axis-w);
   font-family: var(--fmono); font-size: 10px; color: var(--ink-2);
   text-align: right; padding-right: 4px;
   transform: translateY(-50%);
   line-height: 1.2;
+  white-space: nowrap;
+}
+/* 首尾两个刻度改为向内对齐，避免半行被容器裁切 */
+.sch-axis-tick.edge-top { transform: translateY(0); }
+.sch-axis-tick.edge-bot { transform: translateY(-100%); }
+/* 放大档的 15 分钟小刻度：更淡更小，只做参考 */
+.sch-grid-wrap[data-density="zoom"] .sch-axis-tick.sch-tick-minor {
+  font-size: 9px; color: var(--ink-3, #8A7A62); opacity: .78;
 }
 .sch-lanes { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .sch-lane-line {
@@ -112,16 +139,20 @@
   border-top: 1px dashed var(--line-strong);
   opacity: .75;
 }
-.sch-lane-line.half {
-  border-top-style: dotted;
-  opacity: .45;
+/* 紧凑档不画 30 分线（36px/h 下 18px 一根太密），只留整点 */
+.sch-lane-line.half { display: none; }
+/* 放大档每 15 分钟一条淡虚线 */
+.sch-lane-line.minor {
+  border-top: 1px dotted var(--line-strong);
+  opacity: .32;
+  left: var(--sch-axis-w);
 }
-/* 当前时间线：草绿脉冲 + 像素光标 */
+/* 当前时间线：草绿脉冲 + 像素光标（z-index 31，压在所有块与放大层之上） */
 .sch-now {
-  position: absolute; left: 46px; right: 0; height: 2px;
+  position: absolute; left: var(--sch-axis-w); right: 0; height: 2px;
   background: var(--grn);
   box-shadow: 0 0 8px rgba(63,124,55,.65);
-  z-index: 30; pointer-events: none;
+  z-index: 31; pointer-events: none;
   animation: sch-now-pulse 2s steps(4) infinite;
 }
 .sch-now::before {
@@ -137,18 +168,25 @@
 /* ── 3. 时间块卡牌：三色 + 像素硬投影 ────────────────────────── */
 .sch-block {
   position: absolute;
-  left: 46px; right: 6px;
+  left: var(--sch-axis-w); right: 6px;
   box-sizing: border-box;
-  padding: 3px 26px 3px 8px;
+  padding: 2px 26px 2px 8px;
   background: var(--crd);
-  border: 2px solid var(--ol);
+  /* 紧凑档只留左侧色条（9px 高的块放 2px 上下边框会只剩 5px 内容） */
+  border: 0;
   border-left: 4px solid var(--grn);
-  box-shadow: var(--px-shadow);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 2px 0 rgba(59,46,34,.22);
   cursor: grab;
   overflow: hidden;
   z-index: 10;
   touch-action: none;
-  transition: transform 60ms linear, box-shadow 60ms linear;
+  transition: transform 60ms linear, box-shadow 60ms linear, height .14s steps(3);
+}
+/* 放大档：恢复完整像素卡边框（28px 的 15 分钟格放得下） */
+.sch-grid-wrap[data-density="zoom"] .sch-block {
+  border: 2px solid var(--ol);
+  border-left-width: 4px;
+  box-shadow: var(--px-shadow);
 }
 .sch-block:hover { box-shadow: 0 5px 0 rgba(59,46,34,.30); z-index: 12; }
 .sch-block:active { cursor: grabbing; }
@@ -171,15 +209,19 @@
   background: transparent; pointer-events: none;
 }
 .sb-title {
-  font-size: 11px; line-height: 1.35; color: var(--ink);
+  font-size: 11px; line-height: 14px; color: var(--ink);
   font-weight: 700;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+/* 紧凑档：块内单行（emoji + 标题），line-height 12px，超出省略 */
+.sch-grid-wrap[data-density="compact"] .sb-title { line-height: 12px; font-size: 11px; }
 .sb-time {
   font-family: var(--fmono); font-size: 10px; line-height: 1.3;
   color: var(--ink-2, #6E5C46);
   white-space: nowrap;
+  display: none;                     /* 紧凑档只显示标题，悬停看时间胶囊 */
 }
+.sch-grid-wrap[data-density="zoom"] .sb-time { display: block; }
 .sch-block.done .sb-title { text-decoration: line-through; opacity: .8; }
 .sb-check {
   position: absolute; right: 4px; top: 4px;
@@ -188,26 +230,122 @@
   border: 2px solid var(--ol);
   font-size: 9px; line-height: 1;
 }
-/* 顶层把手：底边拖拽改时长（顶边由卡牌上方留白承担） */
+/* 拉伸把手：命中区 22px、视觉条 6px —— 用 ::before 扩大热区不改视觉，
+   手机上 7px 的热区根本抓不住（低于 44px 可点标准）。 */
 .sch-block .sch-handle {
-  position: absolute; left: 0; right: 0; height: 7px;
-  cursor: ns-resize; z-index: 2;
+  position: absolute; left: 0; right: 0; height: 22px;
+  cursor: ns-resize; z-index: 3;
 }
-.sch-block .sch-handle.top { top: -1px; }
-.sch-block .sch-handle.bot { bottom: -1px; }
+.sch-block .sch-handle.top { top: -8px; }
+.sch-block .sch-handle.bot { bottom: -8px; }
+.sch-block .sch-handle::before {
+  content: ''; position: absolute; left: 0; right: 0; height: 6px;
+  background: transparent; transition: background .1s linear;
+}
+.sch-block .sch-handle.top::before { top: 8px; }
+.sch-block .sch-handle.bot::before { bottom: 8px; }
+.sch-block:hover .sch-handle::before { background: rgba(59,46,34,.28); }
+/* 超短块把手收窄，避免两个把手互相重叠吃掉整个块 */
+.sch-block.tiny .sch-handle { height: 12px; }
+.sch-block.tiny .sch-handle.top { top: -4px; }
+.sch-block.tiny .sch-handle.bot { bottom: -4px; }
+.sch-block.tiny .sch-handle::before { display: none; }
 /* 短块：隐藏时间行，避免拥挤 */
 .sch-block.short { padding-top: 2px; padding-bottom: 2px; }
 .sch-block.short .sb-time { display: none; }
-.sch-block.short .sb-title { font-size: 10px; }
+.sch-block.short .sb-title { font-size: 10px; line-height: 12px; }
+/* 超短块（紧凑档 15 分钟 = 9px）：退化成纯色条，文字完全不显示，
+   靠 hover 的时间胶囊（data-label）补全信息 */
+.sch-block.tiny { padding: 0; border-left-width: 6px; }
+.sch-block.tiny .sb-title,
+.sch-block.tiny .sb-time,
+.sch-block.tiny .sb-check { display: none; }
+.sch-block.tiny:hover { filter: brightness(1.05); }
+/* 悬停时间胶囊：短块/超短块在块右侧浮出，不遮挡本体 */
+.sch-block.short::after,
+.sch-block.tiny::after {
+  content: attr(data-tip); position: absolute; left: 100%; top: 0;
+  margin-left: 6px; padding: 1px 6px;
+  background: var(--ink, #46382B); color: var(--crd);
+  font: 10px/1.3 var(--fmono);
+  border: 2px solid var(--ol); white-space: nowrap;
+  opacity: 0; pointer-events: none; z-index: 60;
+  transition: opacity .1s linear;
+}
+.sch-block.short:hover::after,
+.sch-block.tiny:hover::after { opacity: 1; }
+.sch-block.short:hover,
+.sch-block.tiny:hover { z-index: 60; }
 
-/* ── 4. 拖拽幽灵 / 拉伸提示 ─────────────────────────────────── */
+/* ── 4a. 折叠条：放大态的「其余时段」占位（28px，可点击展开，不可落位） ── */
+.sch-fold-layer {
+  position: absolute; inset: 0; z-index: 20; pointer-events: none;
+}
+.sch-fold-bar {
+  position: absolute; left: 0; right: 0;
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 10px 0 calc(var(--sch-axis-w) + 8px);
+  box-sizing: border-box;
+  background:
+    repeating-linear-gradient(90deg, rgba(78,50,32,.10) 0 4px, transparent 4px 9px),
+    linear-gradient(178deg, #E4D3AF 0%, #CDB489 100%);
+  border-top: 2px solid var(--ol);
+  border-bottom: 2px solid var(--ol);
+  font-family: var(--fmono); font-size: 10px; color: var(--ol);
+  cursor: pointer; pointer-events: auto;
+  white-space: nowrap; overflow: hidden;
+  transition: background .1s linear;
+}
+.sch-fold-bar:hover { background: var(--org-s); }
+.sch-fold-bar .sfb-ico { flex: none; font-size: 9px; }
+.sch-fold-bar .sfb-text { flex: none; font-weight: 700; }
+.sch-fold-bar .sfb-count {
+  flex: none; padding: 0 5px;
+  background: var(--crd); border: 2px solid var(--ol);
+}
+.sch-fold-bar .sfb-hint {
+  margin-left: auto; flex: none; opacity: .72; font-size: 9px;
+}
+/* 拖拽进行中：折叠条明确显示「松开无效」 */
+body.sch-dragging .sch-fold-bar {
+  background: repeating-linear-gradient(45deg, rgba(180,74,64,.18) 0 6px, transparent 6px 12px);
+  cursor: not-allowed;
+}
+
+/* ── 4b. 拖拽幽灵 / 落点预览 / 空态引导 ──────────────────────── */
 .sch-block.dragging + .sch-snap-preview,
 .sch-snap-preview {
-  position: absolute; left: 46px; right: 6px;
+  position: absolute; left: var(--sch-axis-w); right: 6px;
   border: 2px dashed var(--grn);
   background: rgba(63,124,55,.08);
-  z-index: 4; pointer-events: none;
+  z-index: 40; pointer-events: none;
   animation: sch-snap-pulse .4s steps(2) infinite;
+}
+/* 落点预览上的时间读数：拖拽时始终可见 */
+.sch-snap-preview::after {
+  content: attr(data-label);
+  position: absolute; left: 8px; top: 0;
+  font: 10px/1.4 var(--fmono); color: var(--grn-d);
+  background: rgba(255,253,246,.94);
+  padding: 0 5px; border: 1px solid var(--grn);
+  white-space: nowrap;
+}
+/* 空态：窗口内没有块时在 09:00 位置显示像素虚线框 + 引导，steps(2) 闪烁 */
+.sch-empty-hint {
+  position: absolute; left: calc(var(--sch-axis-w) + 12px); right: 14px;
+  transform: translateY(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 8px 6px;
+  border: 2px dashed var(--line-strong, #D8C9A6);
+  background: rgba(255,253,246,.72);
+  font-family: var(--fmono); font-size: 11px; color: var(--ink-3, #8A7A62);
+  pointer-events: none; z-index: 3;
+  animation: sch-empty-blink 1.4s steps(2) infinite;
+}
+.sch-empty-hint .seh-sub { font-size: 9px; opacity: .8; }
+@keyframes sch-empty-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .62; }
 }
 @keyframes sch-snap-pulse {
   0%, 100% { opacity: 1; }
@@ -263,19 +401,234 @@ i.fp-burst {
   display: flex; flex-direction: column; gap: 6px;
   overflow-y: auto; min-height: 0;
 }
+/* ── 5a. 「打牌式」手牌：Hover 上浮弹出（像准备打出） ─────────── */
 .sch-pool-card {
+  position: relative;
   background: var(--crd);
   border: 2px solid var(--ol);
+  border-left: 4px solid var(--gld);
   box-shadow: 0 2px 0 var(--ol);
-  padding: 6px 8px;
+  padding: 6px 8px 6px 10px;
   cursor: grab;
-  transition: transform 60ms linear, box-shadow 60ms linear;
+  touch-action: none;                 /* 手牌上不滚页，交给拖拽引擎 */
+  -webkit-user-select: none; user-select: none;
+  z-index: 1;
+  transition: transform .16s cubic-bezier(.2,.8,.3,1),
+              box-shadow .16s linear,
+              border-color .12s linear,
+              border-left-width .12s linear,
+              background .12s linear;
 }
-.sch-pool-card:hover { background: var(--org-s); box-shadow: 0 4px 0 var(--ol); }
-.sch-pool-card:active { transform: translateY(2px); box-shadow: 0 0 0 var(--ol); cursor: grabbing; }
+/* 触摸设备没有 hover → 用 :active 给按下反馈，避免「点一下就卡在抬起态」 */
+.sch-pool-card:active {
+  transform: translateY(2px) scale(.995);
+  box-shadow: 0 0 0 var(--ol);
+  cursor: grabbing;
+}
+/* 仅在真·指针设备上启用抬起弹出：-6px 上浮 + 微放大 + 微倾 + 硬投影加深 + 金边 */
+@media (hover: hover) and (pointer: fine) {
+  .sch-pool-card:hover {
+    transform: translateY(-6px) scale(1.025) rotate(-1.2deg);
+    border-color: var(--gld);
+    box-shadow:
+      0 8px 0 rgba(59,46,34,.22),
+      0 12px 16px rgba(0,0,0,.14),
+      0 0 0 2px var(--ol),
+      inset 0 0 0 2px rgba(242,184,75,.55);
+    border-left-width: 8px;
+    background: var(--org-s);
+    z-index: 20;
+  }
+}
+/* 选中态（点一下 / 开始拖）：常驻抬起 + 草绿边，表示「已选，可拖」 */
+.sch-pool-card.is-selected {
+  transform: translateY(-4px);
+  border-color: var(--grn);
+  border-left-color: var(--grn);
+  box-shadow: 0 5px 0 rgba(63,124,55,.28), 0 0 0 2px var(--grn);
+  z-index: 19;
+  background: var(--grn-s);
+}
+/* 作为拖拽源时：原卡半透明降调，幽灵卡跟随指针 */
+.sch-pool-card.is-dragging-src {
+  opacity: .42;
+  filter: grayscale(.4);
+  transform: none;
+  box-shadow: 0 0 0 var(--ol);
+}
+.sch-pool-card .pc-title {
+  font-size: 12px; line-height: 14px; font-weight: 700; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sch-pool-card .pc-meta {
+  font-family: var(--fmono); font-size: 10px; line-height: 13px;
+  color: var(--ink-2, #6E5C46); margin-top: 1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 卡面右上角的「抓牌」小点：暗示可拖 */
+.sch-pool-card::after {
+  content: '⋮⋮'; position: absolute; right: 4px; top: 2px;
+  font-size: 9px; line-height: 1; color: var(--ink-3, #8A7A62);
+  letter-spacing: -2px; opacity: .55; pointer-events: none;
+}
+
+/* 拖拽中的幽灵卡：脱离文档流，跟随指针，略倾斜带硬投影 */
+.sch-ghost {
+  position: fixed; z-index: 9998; pointer-events: none;
+  margin: 0;
+  transform: rotate(-2deg) scale(1.04);
+  box-shadow: 0 10px 0 rgba(59,46,34,.28), 0 16px 22px rgba(0,0,0,.2) !important;
+  border-color: var(--gld) !important;
+  background: var(--crd) !important;
+  opacity: .96;
+}
+body.sch-dragging { cursor: grabbing; }
+body.sch-dragging .sch-pool-card { cursor: grabbing; }
 .sch-pool-empty {
   font-size: 11px; color: var(--ink-3, #8A7A62);
   text-align: center; padding: 14px 6px; line-height: 1.7;
+}
+
+/* ── 5b. 手机端手牌底部抽屉（sticky，不脱离文档流，避免与 tabbar 打架） ──
+   收起态 88px（首屏可见把手 + 横向卡槽）；展开态 280px。
+   z-index 40 < tabbar 的 50。 */
+@media (max-width: 959px) {
+  .sch-pool.sch-pool-drawer {
+    position: sticky; bottom: 0; z-index: 40;
+    max-height: none;
+    padding: 0;
+    background: var(--bg-2, #F3E9D2);
+    box-shadow: 0 -3px 0 var(--ol), 0 -8px 14px rgba(0,0,0,.1);
+  }
+  .sch-pool-drawer .sch-pool-head {
+    padding: 6px 10px; margin-bottom: 0;
+    cursor: pointer;
+    border-bottom: 2px solid var(--ol);
+    background:
+      repeating-linear-gradient(93deg, rgba(78,50,32,.06) 0 2px, transparent 2px 11px),
+      linear-gradient(178deg, #E8C89A 0%, #D6B680 100%);
+  }
+  .sch-pool-drawer .sch-pool-head .dp-caret { transition: transform .16s steps(3); }
+  .sch-pool-drawer.is-open .sch-pool-head .dp-caret { transform: rotate(180deg); }
+  .sch-pool-drawer .sch-pool-list {
+    flex-direction: row; gap: 8px;
+    overflow-x: auto; overflow-y: hidden;
+    padding: 8px 10px;
+    scroll-snap-type: x mandatory;
+    max-height: 64px;
+  }
+  .sch-pool-drawer.is-open .sch-pool-list {
+    flex-wrap: wrap; overflow-x: hidden; overflow-y: auto;
+    max-height: 236px;
+  }
+  /* 手机横滑卡槽：卡宽 92px、高 56px、scroll-snap */
+  .sch-pool-drawer .sch-pool-card {
+    flex: none; width: 104px; height: 56px;
+    padding: 4px 6px 4px 8px;
+    scroll-snap-align: start;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .sch-pool-drawer.is-open .sch-pool-card { width: calc(50% - 4px); }
+  .sch-pool-drawer .sch-pool-card::after { display: none; }
+}
+
+/* ── 5c. 手机端「日 / 周」像素分段开关 ─────────────────────────── */
+.sch-view-seg {
+  display: inline-flex; flex: none;
+  border: 2px solid var(--ol);
+  box-shadow: 0 2px 0 var(--ol);
+  background: var(--crd);
+}
+.sch-view-seg button {
+  font-family: var(--fmono); font-size: 11px; line-height: 1;
+  padding: 5px 9px;
+  background: transparent; color: var(--ink-2, #6E5C46);
+  border: 0; cursor: pointer;
+  transition: background .1s linear, color .1s linear;
+}
+.sch-view-seg button + button { border-left: 2px solid var(--ol); }
+.sch-view-seg button.on { background: var(--grn); color: var(--crd); font-weight: 700; }
+.sch-view-seg button:not(.on):hover { background: var(--org-s); }
+/* 桌面端不做周视图（P2），分段开关隐藏 */
+@media (min-width: 960px) {
+  .sch-view-seg { display: none; }
+}
+
+/* ── 5d. 手机端整周迷你栅格（7 列 × 14h × 20px/h） ──────────────── */
+.sch-week {
+  border: 2px solid var(--ol);
+  box-shadow: 0 3px 0 var(--ol);
+  background-color: var(--bg);
+  background-image: radial-gradient(rgba(201,168,117,.26) 1px, transparent 1px);
+  background-size: 9px 9px;
+  padding: 6px 6px 4px;
+  min-width: 0;
+}
+.sch-week-top {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 6px; padding: 2px 2px 6px;
+  font-family: var(--fmono); font-size: 10px; color: var(--ink-2, #6E5C46);
+}
+.sch-week-top .sw-title { font-weight: 700; color: var(--ol); }
+.sch-week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0;
+  border-top: 2px solid var(--ol);
+}
+.sch-week-col {
+  position: relative; min-width: 0;
+  border-right: 2px solid var(--line-strong, #D8C9A6);
+  cursor: pointer;
+  transition: background .1s linear;
+}
+.sch-week-col:last-child { border-right: 0; }
+.sch-week-col:hover { background: rgba(242,184,75,.14); }
+.sch-week-col.is-today { box-shadow: inset 0 0 0 2px var(--org); }
+.sch-week-head {
+  height: 32px; padding: 2px 0 0;
+  text-align: center; font-family: var(--fmono);
+  border-bottom: 2px solid var(--ol);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  line-height: 1.15;
+}
+.sch-week-head b { font-size: 11px; color: var(--ol); }
+.sch-week-col.is-today .sch-week-head b { color: var(--org-d, #8A4E0F); }
+.sch-week-head small { font-size: 9px; color: var(--ink-3, #8A7A62); }
+.sch-week-body {
+  position: relative; height: 280px;      /* 14h × 20px/h */
+  overflow: hidden;
+}
+/* 每列内的块：4px 左侧色条 + 半透明底，只画不拖 */
+.sch-week-block {
+  position: absolute; left: 2px; right: 2px;
+  border-left: 4px solid var(--grn);
+  background: rgba(63,124,55,.22);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.sch-week-block[data-st="mini"] { border-left-color: var(--org); background: rgba(232,149,60,.24); }
+.sch-week-block[data-st="todo"] { border-left-color: var(--gld); background: rgba(242,184,75,.26); }
+.sch-week-block[data-st="custom"] { border-left-color: var(--ink-3, #8A7A62); background: rgba(138,122,98,.22); }
+.sch-week-block.done { opacity: .55; }
+.sch-week-axis {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-top: 2px solid var(--ol);
+  font-family: var(--fmono); font-size: 9px; color: var(--ink-3, #8A7A62);
+  padding-top: 2px;
+}
+.sch-week-axis span { text-align: center; }
+.sch-week-axis span:nth-child(1) { text-align: left; }
+.sch-week-axis span:nth-child(7) { text-align: right; }
+.sch-week-empty {
+  padding: 22px 8px; text-align: center;
+  font-size: 11px; color: var(--ink-3, #8A7A62);
+}
+
+/* 屏幕阅读器专用播报节点（放大/回缩状态） */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
 /* ── 6. 详情浮层（复盘卡） ──────────────────────────────────── */
@@ -444,6 +797,8 @@ i.fp-burst {
     align-items: stretch;
   }
   .sch-pool { max-height: none; }
+  /* 桌面端手牌卡槽：竖排 100% 宽，gap 10px（拉开间距，抬起时不被邻居压住） */
+  .sch-pool-list { gap: 10px; }
   .qb-cols { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .qb-quick input { padding: 7px 10px; }
   /* 桌面端卡牌更紧凑 */
@@ -462,16 +817,32 @@ i.fp-burst {
    ═══════════════════════════════════════════════════════════════ */
 @media (prefers-reduced-motion: reduce) {
   .sch-now,
-  .sch-snap-preview {
+  .sch-snap-preview,
+  .sch-empty-hint {
     animation: none !important;
   }
   .sch-block,
   .sch-pool-card,
   .qb-card,
   .qc-mini-btn,
-  .sch-date-nav .nav-btn {
+  .sch-date-nav .nav-btn,
+  .sch-grid-wrap,
+  .sch-fold-bar {
     transition: none !important;
   }
   .sch-block.dragging { transform: none; }
   .qb-card, .sch-block { animation: none !important; opacity: 1; }
+  /* 手牌 Hover：取消位移与倾斜，只保留金边高亮 + 投影加深（层级仍清晰） */
+  @media (hover: hover) and (pointer: fine) {
+    .sch-pool-card:hover {
+      transform: none;
+      border-color: var(--gld);
+      border-left-width: 8px;
+      box-shadow: 0 4px 0 rgba(59,46,34,.3), 0 0 0 2px var(--ol);
+      background: var(--org-s);
+      z-index: 20;
+    }
+  }
+  .sch-pool-card.is-selected { transform: none; }
+  .sch-ghost { transform: none; }
 }

@@ -11,6 +11,8 @@
   const fmtDateShort = (s) => { if (!s) return ''; const [, m, d] = s.split('-'); return `${Number(m)}/${Number(d)}`; };
 
   const state = { date: null, blocks: [], pool: [] };
+  let timeline = null;      // 时间轴实例（Dwell-Zoom + 边缘跟滚都在里面）
+  let handDrag = null;      // 手牌 → 时间轴拖拽
 
   function today() {
     const E = window.SCH_ENGINE; return E ? E.todayStr() : (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
@@ -39,15 +41,32 @@
     const label = $('#schDateLabel');
     if (label) label.textContent = `${E.fmtDateCN(state.date)} 周${E.wdayCN(state.date)}`;
     const grid = $('#schGrid'); const wrap = $('#schScrollWrap');
+    const keepZoom = !!(timeline && timeline.segstate && timeline.segstate.zoomed);
+    const zoomCenter = keepZoom ? timeline.segstate.zoomCenter : null;
     if (grid && window.SCH_TIMELINE) {
-      SCH_TIMELINE.mount(grid, {
+      timeline = SCH_TIMELINE.mount(grid, {
         date: state.date, blocks: state.blocks, api: makeApi(),
         scrollParent: wrap, onChange: () => refresh(),
         onTap: (b) => openDetail(b),
+        onDrop: (todoId, start, dur) => placeAt(todoId, start, dur),
       });
+      // 松手放置后保持放大（老板规则 3），重绘后还原放大视野
+      if (keepZoom && zoomCenter != null) timeline.zoomAt(zoomCenter);
     }
     renderPool();
     bindButtons();
+  }
+
+  /* 点击日程面板空白处 → 平滑回缩到紧凑总览（老板规则 3） */
+  function bindBlankClick() {
+    const board = $('#schBoard');
+    if (!board || board.dataset.blankBound) return;
+    board.dataset.blankBound = '1';
+    board.addEventListener('pointerdown', (ev) => {
+      if (!timeline || !timeline.segstate || !timeline.segstate.zoomed) return;
+      if (ev.target.closest('#schGrid') || ev.target.closest('.sch-pool-card')) return;
+      timeline.clearZoom(true);
+    });
   }
 
   function makeApi() {
@@ -63,15 +82,43 @@
     const list = $('#schPoolList'); const cnt = $('#schPoolCount');
     if (cnt) cnt.textContent = `${state.pool.length} 项`;
     if (!list) return;
-    if (!state.pool.length) { list.innerHTML = '<div class="sch-pool-empty">待办都排好了</div>'; return; }
+    if (!state.pool.length) { list.innerHTML = '<div class="sch-pool-empty">手牌都打出去了</div>'; if (handDrag) { handDrag.destroy(); handDrag = null; } return; }
     list.innerHTML = state.pool.map((t) => `
-      <div class="sch-pool-card" data-id="${t.id}">
+      <div class="sch-pool-card" data-id="${t.id}" role="button" tabindex="0"
+           aria-label="待办 ${esc(t.title)}，点击排入日程，或拖到时间轴落位">
         <div class="pc-title">${esc(t.title)}</div>
         <div class="pc-meta">${t.estimatedMinutes ? t.estimatedMinutes + '′' : '待办'}${t.dueDate ? ' · 截 ' + fmtDateShort(t.dueDate) : ''}</div>
       </div>`).join('');
     list.querySelectorAll('.sch-pool-card').forEach((card) => {
       card.addEventListener('click', () => quickPlace(Number(card.dataset.id)));
+      card.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); quickPlace(Number(card.dataset.id)); }
+      });
     });
+    // 手牌 → 时间轴真跨区拖拽（桌面右侧手牌栏）
+    if (handDrag) { handDrag.destroy(); handDrag = null; }
+    if (timeline && window.SCH_TIMELINE.makeHandDrag) {
+      handDrag = window.SCH_TIMELINE.makeHandDrag({
+        handRoot: list,
+        timeline,
+        durationOf: (id) => { const t = state.pool.find((x) => x.id === id); return Math.max(15, (t && t.estimatedMinutes) || 30); },
+        onDrop: (todoId, start, dur) => placeAt(todoId, start, dur),
+      });
+    }
+  }
+
+  /* 拖拽落位：按指针分钟创建时间块 */
+  async function placeAt(todoId, startMin, durMin) {
+    const E = window.SCH_ENGINE; const A = window.FP_API;
+    const t = state.pool.find((x) => x.id === todoId);
+    const dur = Math.max(15, durMin || 30);
+    const start = Math.max(0, Math.min(1440 - dur, E.snapMin(startMin)));
+    try {
+      await A.createBlock({ block_date: state.date, start_min: start, duration_min: dur, source_type: 'todo', source_id: todoId, title: (t && t.title) || '待办' });
+      E.dust(window.innerWidth / 2, window.innerHeight / 2, { count: 8 });
+      toast(`已放 ${E.minToHHMM(start)}–${E.minToHHMM(start + dur)}`);
+      await refresh();
+    } catch (e) { toast(e.message || '落位失败', true); }
   }
 
   async function quickPlace(todoId) {
@@ -94,6 +141,7 @@
 
   let bound = false;
   function bindButtons() {
+    bindBlankClick();
     if (bound) return; bound = true;
     const E = window.SCH_ENGINE;
     $('#schPrev')?.addEventListener('click', () => { state.date = E.addDaysStr(state.date, -1); refresh(); });
