@@ -541,7 +541,9 @@
     chatReadAt: 0, // 我上次看到的时间点（用于红点）
     usTab: 'more', // （旧）保留兼容
     usDrawers: { review: true, compare: false, plan: false, shared: false }, // 「我们」页四个抽屉的展开态
-    goalsTab: 'daily', // 「目标」页右栏子 tab：daily 日常 / stage 小目标 / big 大目标
+    goalsTab: 'daily', // @deprecated Tab2 去重后已不再使用；详情层状态改走 goalsPane
+    goalsPane: null,   // Tab2 第二层：null = 像素 RPG 总览板；commission / daily / bounty / mainline = 全屏详情
+    goalsTodoFilter: 'open', // 自由委托详情：open 待办 / done 已完成
     meTab: 'account',  // 「我的」页子 tab：account 账号 / record 记录 / setting 设置
     goalsRange: 'month', // 目标页左栏：week 周视图 / month 月视图
     weekStart: '',       // 当前周视图的周一
@@ -3246,177 +3248,364 @@
       </section>`;
   }
 
+  /* ═══════════════════════════════════════════════════════════
+     Tab2「目标」· 两层架构（与手机端同构，去重后只剩一套入口）
+       第一层：像素 RPG 总览板（唯一入口，四区）
+       第二层：点区域标题 / 查看全部 → 全屏详情视图（顶部「← 返回总览」）
+     旧「日常/小目标/大目标/任务板」四个并列子 Tab 已删除。
+     红线：待办打勾不写积分；小目标详情永不出现「通过」按钮。
+     ═══════════════════════════════════════════════════════════ */
+  let _qbData = null;   // { todos, daily, stage, big, checks }
+  let _qbLoading = false;
+
+  async function ensureQuestData(force) {
+    if (_qbData && !force) return _qbData;
+    if (_qbLoading) return _qbData;
+    _qbLoading = true;
+    try {
+      const r = await API.todos(true);
+      _qbData = (_qbData || {});
+      _qbData.todos = (r && r.todos) || [];
+    } catch (_) {
+      _qbData = _qbData || {};
+      _qbData.todos = _qbData.todos || [];
+    } finally { _qbLoading = false; }
+    return _qbData;
+  }
+
+  function questSnapshot(uid) {
+    const t = _qbData || {};
+    return {
+      todos: t.todos || [],
+      daily: store.goals.filter((g) => g.ownerId === uid && g.type === 'daily' && g.status === 'active'),
+      stage: store.goals.filter((g) => g.ownerId === uid && g.type === 'stage'),
+      big: store.biggoals || [],
+      checks: store.checks || [],
+    };
+  }
+
   function renderGoalsView() {
     const uid = store.currentUser;
     if (isGuest()) return renderGuestGoals();
+    const pane = store.goalsPane;
+    if (pane) return renderGoalsPane(pane, uid);
+    return renderGoalsBoard(uid);
+  }
 
+  /* ── 第一层：像素 RPG 总览板 ─────────────────────────────── */
+  function renderGoalsBoard(uid) {
+    const Q = window.SCH_QB;
     const mine = store.goals.filter((g) => g.ownerId === uid && g.status !== 'abandoned');
-    const cursor = store.calCursor || todayKey().slice(0, 7);
-    const selDay = store.selDay || todayKey();
-
-    // 右栏三个 tab：日常 / 小目标 / 大目标，一次只显示一块，避免互相挤走
-    const tab = store.goalsTab || 'daily';
-    const dailyCount = store.goals.filter((g) => g.ownerId === uid && g.type === 'daily' && g.status === 'active').length;
-    const stageCount = store.goals.filter((g) => g.ownerId === uid && g.type === 'stage' && g.status !== 'abandoned').length;
-    const bigCount = (store.biggoals || []).length;
-
-    const subtabs = `
-      <div class="goals-subtabs">
-        <button class="goals-subtab${tab === 'daily' ? ' is-on' : ''}" type="button" data-goals-tab="daily">
-          日常${dailyCount ? `<i class="gs-badge">${dailyCount}</i>` : ''}
-        </button>
-        <button class="goals-subtab${tab === 'stage' ? ' is-on' : ''}" type="button" data-goals-tab="stage">
-          小目标${stageCount ? `<i class="gs-badge">${stageCount}</i>` : ''}
-        </button>
-        <button class="goals-subtab${tab === 'big' ? ' is-on' : ''}" type="button" data-goals-tab="big">
-          大目标${bigCount ? `<i class="gs-badge">${bigCount}</i>` : ''}
-        </button>
-        <button class="goals-subtab${tab === 'quest' ? ' is-on' : ''}" type="button" data-goals-tab="quest">
-          任务板
-        </button>
-      </div>`;
-
-    const pane = tab === 'daily' ? renderDailyPanel(uid, selDay)
-      : tab === 'stage' ? renderStagePanel(uid)
-      : tab === 'big' ? renderBigGoals(uid)
-      : renderQuestBoard(uid);
-
-    // 周 / 月 切换：周视图看「这周坚持得怎么样」，月视图看「整个月」
-    const rangeMode = store.goalsRange || 'month';
-    const weekStart = store.weekStart || weekStartOf(todayKey());
-    const rangeSwitch = `
-      <div class="range-switch">
-        <button class="range-btn${rangeMode === 'week' ? ' is-on' : ''}" type="button" data-goals-range="week">周</button>
-        <button class="range-btn${rangeMode === 'month' ? ' is-on' : ''}" type="button" data-goals-range="month">月</button>
-      </div>`;
-
-    const leftPane = rangeMode === 'week' ? renderWeekGrid(uid, weekStart) : renderCalendar(uid, cursor);
-
-    return `${head('目标', '', `进行中 ${mine.filter((g) => g.status === 'active').length} 个 · 本月完成 ${monthChecks(uid)} 次`)}
-      <div class="goals-layout">
-        <div class="goals-left">
-          ${rangeSwitch}
-          ${leftPane}
-        </div>
-        <div class="goals-right">
-          ${subtabs}
-          <div class="goals-pane">${pane}</div>
-        </div>
-      </div>`;
-  }
-
-  function renderGuestGoals() {
-    return `${head('目标', '', '还没登录')}
-      <section class="wood-panel sub-panel">
-        <p class="task-empty">登录后这里会有月历、今日目标和长期规划的拆解。</p>
-        <div class="ng-actions"><button class="wood-btn" type="button" data-open-register>建个账号</button></div>
-      </section>`;
-  }
-
-  /* ── Plan B：像素 RPG 四栏任务板（桌面端） ──────────────────
-     自由委托(todos) / 每日修行(daily) / 阶段悬赏(stage) / 长期主线(big)
-     todos 不在 store，首次进入异步拉取并补渲染。 */
-  let _questTodos = null;
-  async function ensureQuestTodos() {
-    if (_questTodos) return _questTodos;
-    try { const r = await API.todos(); _questTodos = (r.todos || []).filter((t) => !t.done); }
-    catch (_) { _questTodos = []; }
-    return _questTodos;
-  }
-  function renderQuestBoard(uid) {
-    const daily = store.goals.filter((g) => g.ownerId === uid && g.type === 'daily' && g.status === 'active');
-    const stage = store.goals.filter((g) => g.ownerId === uid && g.type === 'stage' && (g.status === 'active' || g.status === 'draft'));
-    const big = store.biggoals || [];
-    // todos 异步补
-    ensureQuestTodos().then((todos) => {
-      const col = document.querySelector('[data-quest-col="commission"]');
-      if (col) { col.innerHTML = questCardsHtml(todos, 'todo') || '<div class="qb-empty">空空如也</div>'; }
-      const cnt = document.querySelector('[data-quest-count="commission"]');
-      if (cnt) cnt.textContent = todos.length;
-    });
-    return `
-      <div class="qb-wrap">
-        <div class="qb-quick">
-          <input id="qbInput" maxlength="60" placeholder="随手记一条自由委托…（回车建待办）">
-          <button class="wood-btn" type="button" id="qbAdd">＋ 建待办</button>
-        </div>
+    const snap = questSnapshot(uid);
+    // todos 不在 store：首次进入异步补一块「自由委托」
+    if (!_qbData) {
+      ensureQuestData().then(() => {
+        const col = document.querySelector('.qb-col[data-kind="commission"]');
+        if (!col || !window.SCH_QB) return;
+        const body = col.querySelector('.qb-col-body');
+        const cnt = col.querySelector('.qb-count');
+        const list = ((_qbData && _qbData.todos) || []).filter((x) => !x.done);
+        if (body) body.innerHTML = list.length ? list.slice(0, 4).map((it, i) => Q.card(Q.normItem(it, 'todo'), i + 1)).join('') : '';
+        if (cnt) cnt.textContent = list.length;
+        paintIcons(col);
+      }).catch(() => {});
+    }
+    return `${head('冒险公告板', '', `进行中 ${mine.filter((g) => g.status === 'active').length} 个 · 本月完成 ${monthChecks(uid)} 次`)}
+      <div class="qb-wrap qb-wrap-board">
+        <div class="qb-bunting" aria-hidden="true"></div>
+        ${Q.statsBar(Q.summarize(snap))}
         <div class="qb-cols">
-          ${questCol('commission', '自由委托', 'edit', '加载中…', '—')}
-          ${questCol('daily', '每日修行', 'flame', questCardsHtml(daily, 'daily'), daily.length)}
-          ${questCol('bounty', '阶段悬赏', 'target', questCardsHtml(stage, 'mini'), stage.length)}
-          ${questCol('mainline', '长期主线', 'flag', questCardsHtml(big, 'big'), big.length)}
+          ${Q.zoneColumn('commission', snap.todos.filter((x) => !x.done), { limit: 4 })}
+          ${Q.zoneColumn('daily', snap.daily, { limit: 4 })}
+          ${Q.zoneColumn('bounty', snap.stage.filter((g) => g.status === 'active' || g.status === 'draft' || g.status === 'reviewing'), { limit: 4 })}
+          ${Q.zoneColumn('mainline', snap.big, { limit: 4 })}
         </div>
       </div>`;
-  }
-  function questCol(kind, title, ico, cardsHtml, count) {
-    const icoHtml = monoIcon(ico);
-    return `<div class="qb-col" data-kind="${kind}">
-      <div class="qb-col-head"><span class="qb-ico">${icoHtml}</span>${title}<span class="qb-count" data-quest-count="${kind}">${count}</span></div>
-      <div class="qb-col-body" data-quest-col="${kind}">${cardsHtml || '<div class="qb-empty">空空如也</div>'}</div>
-    </div>`;
-  }
-  function questCardsHtml(list, kind) {
-    if (!list || !list.length) return '';
-    return list.map((item, i) => {
-      let title, meta, emoji = '';
-      if (kind === 'todo') { title = item.title; meta = [item.estimatedMinutes ? item.estimatedMinutes + '′' : '', item.dueDate ? '截 ' + fmtMD(item.dueDate) : ''].filter(Boolean).join(' · '); }
-      else if (kind === 'daily') { title = item.title; meta = [item.windowStart ? item.windowStart + '–' + item.windowEnd : '全天', '难度 ' + item.difficulty].join(' · '); emoji = item.emoji || '🔥'; }
-      else if (kind === 'mini') { title = item.title; meta = [item.endDate ? '截止 ' + fmtMD(item.endDate) : '', (item.estTotalMin || 0) + '′'].filter(Boolean).join(' · '); emoji = item.emoji || '🎯'; }
-      else { title = item.title; meta = (item.done || 0) + '/' + (item.total || 0) + ' 小目标'; emoji = item.emoji || '🏔️'; }
-      const doneBtn = kind === 'todo' ? `<button class="qc-mini-btn primary" data-quest-act="done">完成</button>` : '';
-      return `<div class="qb-card" data-id="${item.id}" data-kind="${kind}" data-title="${esc(title)}" style="--qb-i:${i}">
-        <div class="qc-title">${emoji ? '<span class="qc-emoji">' + esc(emoji) + '</span>' : ''}${esc(title)}</div>
-        ${meta ? '<div class="qc-meta">' + meta + '</div>' : ''}
-        <div class="qc-actions">
-          <button class="qc-mini-btn" data-quest-act="schedule">排入日程</button>
-          ${doneBtn}
-        </div>
-      </div>`;
-    }).join('');
   }
 
-  /* 任务板：排入日程（创建时间块到今天） */
-  async function questSchedule(id, kind, title) {
+  /* ── 第二层：全屏详情视图 ─────────────────────────────────── */
+  function renderGoalsPane(pane, uid) {
+    const Q = window.SCH_QB;
+    const snap = questSnapshot(uid);
+    if (!_qbData && pane === 'commission') {
+      ensureQuestData().then(() => renderView('goals')).catch(() => {});
+    }
+    const shell = (opts) => `${head('', '', '')}<div class="qb-wrap">${Q.paneShell(opts)}</div>`;
+
+    if (pane === 'commission') {
+      const st = store.goalsTodoFilter || 'open';
+      const all = (snap.todos || []).map((x) => Q.normItem(x, 'todo'));
+      const open = all.filter((x) => !x.done);
+      const done = all.filter((x) => x.done);
+      const list = st === 'done' ? done : open;
+      const bigName = (id) => { const b = (snap.big || []).find((x) => Number(x.id) === Number(id)); return b ? b.title : ''; };
+      const rows = list.length ? list.map((it, i) => {
+        const raw = (snap.todos || []).find((x) => Number(x.id) === it.id) || {};
+        return `<article class="qb-card qb-row${it.done ? ' is-done' : ''}" data-kind="todo" data-id="${it.id}" data-title="${esc(it.title)}">
+          <span class="qb-idx" aria-hidden="true">${i + 1}</span>
+          <div class="qc-title"><span class="qc-emoji">${esc(it.emoji)}</span><span class="qc-name">${esc(it.title)}</span></div>
+          <div class="qc-meta">${it.estimatedMinutes}′ · ${it.dueDate ? '截止 ' + isoFmtMD(it.dueDate) : '随时'}${it.bigGoalId ? ' · 主线：' + esc(bigName(it.bigGoalId)) : ''}${it.done && raw.doneAt ? ' · 完成于 ' + timeAgo(raw.doneAt) : ''}</div>
+          ${it.note ? `<div class="qc-note">${esc(it.note)}</div>` : ''}
+          <div class="qc-actions">
+            ${it.done ? '<button type="button" class="qc-mini-btn" data-act="undo">放回待办</button>' : '<button type="button" class="qc-mini-btn primary" data-act="done">✓ 完成</button>'}
+            <button type="button" class="qc-mini-btn" data-act="edit">编辑</button>
+            <button type="button" class="qc-mini-btn" data-act="schedule">排入日程</button>
+            <button type="button" class="qc-mini-btn danger" data-act="del">删除</button>
+          </div>
+        </article>`;
+      }).join('') : Q.emptyBox(st === 'done' ? '还没有完成的委托' : '公告板空着', '点右上角「＋ 新委托」贴一张');
+
+      return shell({
+        zone: 'commission',
+        lead: `${Q.ZONES.commission.hint} · ${Q.ZONES.commission.board}`,
+        topActions: '<button type="button" class="qc-mini-btn primary" data-act="new">＋ 新委托</button>',
+        body: `
+          ${Q.ruleStrip('这些是随时能做的杂事：<b>打勾只标记完成，不计积分</b>，也不进验收。想攒分请用「每日修行」打卡。', 'gold')}
+          <div class="qb-toolbar">${Q.segFilter([{ v: 'open', label: '待办', n: open.length }, { v: 'done', label: '已完成', n: done.length }], st, 'todo-filter')}</div>
+          <section class="qb-sheet">
+            <header class="qb-sheet-head"><span>${monoIcon('doc')}</span><b>${st === 'done' ? '已完成' : '待办'}（${list.length}）</b></header>
+            <div class="qb-list">${rows}</div>
+          </section>`,
+      });
+    }
+
+    if (pane === 'daily') {
+      const list = snap.daily.map((g) => adaptGoalLocal(g));
+      const rows = list.length ? list.map((g, i) => `<article class="qb-card" data-kind="daily" data-id="${g.id}" data-title="${esc(g.title)}" tabindex="0" role="button">
+        <span class="qb-idx" aria-hidden="true">${i + 1}</span>
+        <span class="qb-pin" aria-hidden="true"></span>
+        <div class="qc-title"><span class="qc-emoji">${esc(g.emoji || '🔥')}</span><span class="qc-name">${esc(g.title)}</span>${g.streak >= 3 ? `<i class="qc-tag fire">连 ${g.streak}</i>` : ''}</div>
+        <div class="qc-meta">${g.windowStart ? g.windowStart + '–' + g.windowEnd : '全天'} · 难度 ${g.difficulty} · +${g.pointsPer || g.durationMin}</div>
+        <div class="qc-actions">
+          <button type="button" class="qc-mini-btn primary" data-check="${g.id}">打卡</button>
+          <button type="button" class="qc-mini-btn" data-edit="${g.id}">编辑</button>
+          <button type="button" class="qc-mini-btn" data-qb-schedule="${g.id}" data-kind="daily">排入日程</button>
+        </div>
+      </article>`).join('') : Q.emptyBox('还没有日常修行', '点右上角「＋ 新修行」，先定一个每天能做的');
+
+      const rangeSwitch = `
+        <div class="range-switch">
+          <button class="range-btn${(store.goalsRange || 'month') === 'week' ? ' is-on' : ''}" type="button" data-goals-range="week">周</button>
+          <button class="range-btn${(store.goalsRange || 'month') === 'month' ? ' is-on' : ''}" type="button" data-goals-range="month">月</button>
+        </div>`;
+      const cursor = store.calCursor || todayKey().slice(0, 7);
+      const weekStart = store.weekStart || weekStartOf(todayKey());
+      const grid = (store.goalsRange || 'month') === 'week' ? renderWeekGrid(uid, weekStart) : renderCalendar(uid, cursor);
+
+      return shell({
+        zone: 'daily',
+        lead: `${Q.ZONES.daily.hint} · ${Q.ZONES.daily.board}`,
+        topActions: '<button type="button" class="qc-mini-btn primary" data-new-goal="daily">＋ 新修行</button>',
+        body: `
+          ${Q.ruleStrip('日常目标是<b>唯一能自己打卡得分</b>的入口：窗口内 ×1.1、窗外 ×0.8，积分由服务端入账。', 'grn')}
+          <section class="qb-sheet">
+            <header class="qb-sheet-head"><span>${monoIcon('flame')}</span><b>修炼清单（${list.length}）</b></header>
+            <div class="qb-cols qb-cols-2">${rows}</div>
+          </section>
+          <section class="qb-sheet">
+            <header class="qb-sheet-head"><span>${monoIcon('calendar')}</span><b>打卡记录（周 / 月 · 月历）</b></header>
+            <div class="qb-sheet-body">${rangeSwitch}${grid}</div>
+          </section>`,
+      });
+    }
+
+    if (pane === 'bounty') {
+      const all = snap.stage.map((g) => adaptGoalLocal(g));
+      const st = store.goalsMiniFilter || 'all';
+      const keep = (g) => st === 'all' ? g.status !== 'abandoned'
+        : st === 'active' ? g.status === 'active'
+          : st === 'wait' ? g.status === 'reviewing'
+            : g.status === 'achieved';
+      const list = all.filter(keep);
+      const waitN = all.filter((g) => g.status === 'reviewing').length;
+      const rows = list.length ? list.map((g, i) => {
+        const badge = { draft: '草稿', active: '进行中', reviewing: '待验收', achieved: '已达成', abandoned: '已放弃' }[g.status] || '';
+        const cls = { achieved: 'ok', reviewing: 'wait', draft: 'gray' }[g.status] || '';
+        let act = '';
+        if (g.status === 'active') act = `<button type="button" class="qc-mini-btn primary" data-submit="${g.id}">提交审核</button><button type="button" class="qc-mini-btn" data-edit="${g.id}">编辑</button><button type="button" class="qc-mini-btn danger" data-row-menu="${g.id}">放弃</button>`;
+        else if (g.status === 'draft') act = `<button type="button" class="qc-mini-btn primary" data-start="${g.id}">开始</button><button type="button" class="qc-mini-btn" data-edit="${g.id}">编辑</button><button type="button" class="qc-mini-btn danger" data-row-menu="${g.id}">放弃</button>`;
+        else if (g.status === 'reviewing') act = '<span class="qc-mini-btn disabled">等对方验收</span>';
+        else if (g.status === 'achieved') act = `<span class="qc-mini-btn ok">+${stagePoints(g)} 分已入账</span>`;
+        else act = '<span class="qc-mini-btn disabled">已放弃</span>';
+        return `<article class="qb-card" data-kind="mini" data-id="${g.id}" data-title="${esc(g.title)}">
+          <span class="qb-idx" aria-hidden="true">${i + 1}</span>
+          <span class="qb-pin" aria-hidden="true"></span>
+          <div class="qc-title"><span class="qc-emoji">${esc(g.emoji || '🎯')}</span><span class="qc-name">${esc(g.title)}</span>${badge ? `<i class="qc-tag ${cls}">${badge}</i>` : ''}</div>
+          <div class="qc-meta">${g.endDate ? '截止 ' + isoFmtMD(g.endDate) : '长期'} · 难度 ${g.difficulty || 3} · +${stagePoints(g)} 分</div>
+          ${g.criteria ? `<div class="qc-note">${esc(g.criteria)}</div>` : ''}
+          <div class="qc-actions">${act}<button type="button" class="qc-mini-btn" data-row-menu="${g.id}">详情</button></div>
+        </article>`;
+      }).join('') : Q.emptyBox('这里还空着', '点右上角「＋ 挂悬赏」，定一件阶段成果');
+
+      return shell({
+        zone: 'bounty',
+        lead: `${Q.ZONES.bounty.hint} · ${Q.ZONES.bounty.board}`,
+        topActions: '<button type="button" class="qc-mini-btn primary" data-new-goal="stage">＋ 挂悬赏</button>',
+        body: `
+          ${Q.ruleStrip(`验收结论<b>只能由对方在「我们」页给出</b>，这里永远没有「通过」按钮（红线 2）。${waitN ? ` 现有 <b>${waitN}</b> 件等你搭档验收。` : ''}`, 'org')}
+          <div class="qb-toolbar">${Q.segFilter([
+    { v: 'all', label: '全部', n: all.filter((g) => g.status !== 'abandoned').length },
+    { v: 'active', label: '进行中', n: all.filter((g) => g.status === 'active').length },
+    { v: 'wait', label: '待验收', n: waitN },
+    { v: 'done', label: '已达成', n: all.filter((g) => g.status === 'achieved').length },
+  ], st, 'mini-filter')}</div>
+          <section class="qb-sheet">
+            <header class="qb-sheet-head"><span>${monoIcon('target')}</span><b>悬赏清单（${list.length}）</b></header>
+            <div class="qb-list">${rows}</div>
+          </section>`,
+      });
+    }
+
+    // mainline
+    const list = snap.big;
+    const cards = list.length ? list.map((b, i) => {
+      const pct = b.total ? Math.round((b.done / b.total) * 100) : Math.max(0, Math.min(100, Number(b.progress) || 0));
+      return `<article class="qb-card" data-kind="big" data-id="${b.id}" data-title="${esc(b.title)}" tabindex="0" role="button">
+        <span class="qb-idx" aria-hidden="true">${i + 1}</span>
+        <span class="qb-pin" aria-hidden="true"></span>
+        <div class="qc-title"><span class="qc-emoji">${esc(b.emoji || '🏔️')}</span><span class="qc-name">${esc(b.title)}</span></div>
+        ${b.note ? `<div class="qc-note">${esc(b.note)}</div>` : ''}
+        ${Q.progressbar({ doneCount: b.done, total: b.total, progress: pct }, false)}
+        <div class="qc-meta">客观 ${b.done || 0}/${b.total || 0} 个小目标达成 · ${pct}%</div>
+        <div class="qc-actions">
+          <button type="button" class="qc-mini-btn primary" data-big-open="${b.id}">看路线 / 拆解</button>
+          <button type="button" class="qc-mini-btn" data-qb-schedule="${b.id}" data-kind="big">排入日程</button>
+          <button type="button" class="qc-mini-btn" data-big-menu="${b.id}">编辑</button>
+        </div>
+      </article>`;
+    }).join('') : Q.emptyBox('还没有大目标', '大目标是长远方向，不能被打卡，只能靠路线上的小目标推进');
+
+    return shell({
+      zone: 'mainline',
+      lead: `${Q.ZONES.mainline.hint} · ${Q.ZONES.mainline.board}`,
+      topActions: '<button type="button" class="qc-mini-btn primary" data-new-biggoal>＋ 立主线</button>',
+      body: `
+        ${Q.ruleStrip('主线本身不计分，积分来自挂在路线上的小目标。<b>整体顺延 / 加链 / 移出</b>都在「看路线」里。', 'gum')}
+        <section class="qb-sheet">
+          <header class="qb-sheet-head"><span>${monoIcon('flag')}</span><b>主线任务（${list.length}）</b></header>
+          <div class="qb-cols qb-cols-1">${cards}</div>
+        </section>`,
+    });
+  }
+
+  // 桌面 store.goals 已是 camelCase，这里补几个详情层要用的派生字段
+  function adaptGoalLocal(g) {
+    return {
+      ...g,
+      criteria: g.criteria || '',
+      streak: Number(g.streak) || 0,
+      pointsPer: Number(g.pointsPer) || 0,
+    };
+  }
+  // 兼容 ISO 时间串 / YYYY-MM-DD（旧 const fmtMD 只吃 YYYY-MM-DD，这里统一走 isoFmtMD）
+  function isoFmtMD(d) { return d ? `${Number(String(d).slice(5, 7))}/${Number(String(d).slice(8, 10))}` : ''; }
+
+  /* 详情层：待办完整字段编辑（A7） */
+  function openTodoForm(raw) {
+    const editing = !!raw;
+    const t = raw || { title: '', note: '', dateTag: 'anytime', dueDate: null, estimatedMinutes: 30, bigGoalId: null };
+    const bigs = store.biggoals || [];
+    const s = openSheet({
+      title: editing ? '编辑委托' : '贴一张自由委托',
+      width: 420,
+      body: `
+        <label class="fg-field">要做的事
+          <input id="tdTitle" type="text" maxlength="60" value="${esc(t.title || '')}" placeholder="比如：把周报写完"/>
+        </label>
+        <p class="fg-label">时间安排</p>
+        <div class="fg-chips" id="tdTag">
+          <button class="chip-btn${(t.dateTag || 'anytime') === 'anytime' ? ' is-on' : ''}" type="button" data-tag="anytime">随时</button>
+          <button class="chip-btn${t.dateTag === 'today' ? ' is-on' : ''}" type="button" data-tag="today">今天</button>
+          <button class="chip-btn${t.dateTag === 'date' ? ' is-on' : ''}" type="button" data-tag="date">指定日期</button>
+        </div>
+        <label class="fg-field" id="tdDueWrap" ${t.dateTag === 'date' ? '' : 'hidden'}>截止日期
+          <input id="tdDue" type="date" value="${t.dueDate || ''}"/>
+        </label>
+        <label class="fg-field">预计时长（分钟）
+          <input id="tdDur" type="number" min="1" max="1440" value="${t.estimatedMinutes || 30}"/>
+        </label>
+        <label class="fg-field">关联主线（可选）
+          <select id="tdBig" class="qb-select">
+            <option value="">不关联</option>
+            ${bigs.map((b) => `<option value="${b.id}" ${Number(t.bigGoalId) === Number(b.id) ? 'selected' : ''}>${esc(b.emoji || '🏔️')} ${esc(b.title)}</option>`).join('')}
+          </select>
+        </label>
+        <label class="fg-field">备注（可选）
+          <textarea id="tdNote" rows="2" maxlength="1000">${esc(t.note || '')}</textarea>
+        </label>`,
+      actions: `<button class="text-btn" type="button" data-cancel>取消</button>
+        <button class="wood-btn" type="button" data-ok>${editing ? '保存' : '贴上去'}</button>`,
+    });
+    const tagRow = $('#tdTag', s.el);
+    tagRow.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-tag]');
+      if (!b) return;
+      $$('[data-tag]', tagRow).forEach((x) => x.classList.toggle('is-on', x === b));
+      $('#tdDueWrap', s.el).hidden = b.dataset.tag !== 'date';
+    });
+    $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+    $('[data-ok]', s.el).addEventListener('click', async () => {
+      const title = ($('#tdTitle', s.el).value || '').trim();
+      if (!title) { toast('先写清要做的事'); return; }
+      const tag = ($('#tdTag .is-on', s.el) || {}).dataset ? $('#tdTag .is-on', s.el).dataset.tag : 'anytime';
+      const due = ($('#tdDue', s.el).value || '').trim();
+      if (tag === 'date' && !due) { toast('选了指定日期就填个日期'); return; }
+      const payload = {
+        title,
+        note: ($('#tdNote', s.el).value || '').trim(),
+        estimated_minutes: Number($('#tdDur', s.el).value) || 30,
+        big_goal_id: $('#tdBig', s.el).value ? Number($('#tdBig', s.el).value) : null,
+      };
+      if (tag === 'date') { payload.date_tag = 'date'; payload.due_date = due; } else payload.date_tag = tag;
+      try {
+        if (editing) await API.updateTodo(raw.id, payload);
+        else await API.createTodo(payload);
+        s.close();
+        await ensureQuestData(true);
+        toast(editing ? '已保存' : '已贴上公告板');
+        renderAll();
+      } catch (e) { toast(e.message || '保存失败'); }
+    });
+  }
+
+  /* 总览板 + 详情层共用的排入日程（与手机同一套规则） */
+  async function questScheduleFrom(kind, id, title) {
     const E = window.SCH_ENGINE; if (!E) return;
-    const today = E.todayStr();
     let start = E.snapMin(E.nowMin());
     let dur = 30;
     if (kind === 'todo') {
-      try { const r = await API.todos(); const t = (r.todos || []).find((x) => x.id === id); if (t && t.estimatedMinutes) dur = Math.max(15, t.estimatedMinutes); } catch (_) {}
+      const t = ((_qbData && _qbData.todos) || []).find((x) => Number(x.id) === Number(id));
+      if (t && t.estimatedMinutes) dur = Math.max(15, t.estimatedMinutes);
     } else if (kind === 'daily') {
-      const g = store.goals.find((x) => x.id === id);
+      const g = store.goals.find((x) => Number(x.id) === Number(id));
       if (g) { if (g.windowStart) start = E.hhmmToMin(g.windowStart); if (g.durationMin) dur = g.durationMin; }
     }
     const srcMap = { todo: 'todo', daily: 'daily', mini: 'mini', big: 'custom' };
     try {
-      await API.createBlock({ block_date: today, start_min: start, duration_min: dur, source_type: srcMap[kind] || 'custom', source_id: id, title });
+      await API.createBlock({ block_date: E.todayStr(), start_min: start, duration_min: dur, source_type: srcMap[kind] || 'custom', source_id: id, title });
       if (window.FP_MOTION) FP_MOTION.burst({ x: window.innerWidth / 2, y: window.innerHeight / 2 }, { count: 8 });
       toast(`已排入今天 ${E.minToHHMM(start)}`);
     } catch (e) { toast(e.message || '排入失败'); }
   }
 
-  /* 任务板：点卡牌 → 详情/打开既有弹层 */
-  function questOpen(id, kind) {
-    if (kind === 'todo') {
-      openSheet({
-        title: '待办详情', width: 380,
-        body: `<p class="sheet-text">自由委托，排入日程或标记完成。</p>`,
-        actions: `<button class="text-btn" type="button" data-cancel>关闭</button>
-          <button class="wood-btn wood-btn-danger" type="button" data-del>删除</button>`,
-      });
-      const s = sheetStack[sheetStack.length - 1];
-      $('[data-cancel]', s.el).addEventListener('click', () => s.close());
-      $('[data-del]', s.el).addEventListener('click', () => {
-        API.removeTodo(id).then(() => { s.close(); _questTodos = null; toast('已删除'); renderView('goals'); })
-          .catch((e) => toast(e.message || '删除失败'));
-      });
-    } else if (kind === 'daily' || kind === 'mini') {
-      const g = store.goals.find((x) => x.id === id);
-      if (g) openGoalForm(id, g.type);
-    } else if (kind === 'big') {
-      openBigGoalForm(id);
-    }
+  async function questToggleTodo(id, done) {
+    try {
+      await API.updateTodo(Number(id), { done: !!done });
+      await ensureQuestData(true);
+      toast(done ? '已完成 ✓' : '已放回待办');
+      renderAll();
+    } catch (e) { toast(e.message || '操作失败'); }
   }
+
+  async function questDeleteTodo(id) {
+    try {
+      await API.removeTodo(Number(id));
+      await ensureQuestData(true);
+      toast('已删除');
+      renderAll();
+    } catch (e) { toast(e.message || '删除失败'); }
+  }
+
 
   function renderWishView() {
     const uid = store.currentUser;
@@ -4968,13 +5157,16 @@
   /* 视图内事件委托 */
   /* 愿望卡片支持键盘：聚焦后按回车/空格也打开编辑 */
   mount.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target.closest && e.target.closest('#qbInput')) {
+    // 总览板 / 详情层的卡片：Enter / Space 等同点击主操作
+    const kbCard = e.target.closest && e.target.closest('.qb-card');
+    if (kbCard && (e.key === 'Enter' || e.key === ' ')) {
       e.preventDefault();
-      const v = ($('#qbInput').value || '').trim();
-      if (!v) return;
-      API.createTodo({ title: v, date_tag: 'anytime' }).then(() => {
-        _questTodos = null; toast('已加入自由委托'); renderView('goals');
-      }).catch((er) => toast(er.message || '创建失败'));
+      const kind = kbCard.dataset.kind;
+      const id = Number(kbCard.dataset.id);
+      if (kind === 'big') openBigDetail(id);
+      else if (kind === 'daily') openGoalForm(id);
+      else if (kind === 'mini') { store.goalsPane = 'bounty'; renderView('goals'); }
+      else if (kind === 'todo') openTodoForm(((_qbData && _qbData.todos) || []).find((x) => Number(x.id) === id));
       return;
     }
     if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -5013,37 +5205,87 @@
     }
     const meTabBtn = t.closest('[data-me-tab]');
     if (meTabBtn) { store.meTab = meTabBtn.dataset.meTab; renderView('data'); return; }
-    const goalsTabBtn = t.closest('[data-goals-tab]');
-    if (goalsTabBtn) { store.goalsTab = goalsTabBtn.dataset.goalsTab; renderView('goals'); return; }
-
-    // ── Plan B 任务板交互：快建待办 / 排入日程 / 完成 ──
-    if (t.closest('#qbAdd')) {
-      const input = $('#qbInput'); if (!input) return;
-      const v = (input.value || '').trim();
-      if (!v) return;
-      API.createTodo({ title: v, date_tag: 'anytime' }).then(() => {
-        _questTodos = null; toast('已加入自由委托'); renderView('goals');
-      }).catch((e) => toast(e.message || '创建失败'));
+    /* ── Tab2 两层架构：总览板 → 全屏详情 ── */
+    if (t.closest('[data-goals-back]')) { store.goalsPane = null; renderView('goals'); return; }
+    const zoneHead = t.closest('.qb-col-head');
+    if (zoneHead) {
+      const col = zoneHead.closest('.qb-col');
+      if (col && col.dataset.kind) { store.goalsPane = col.dataset.kind; renderView('goals'); return; }
+    }
+    const zoneMore = t.closest('.qb-more');
+    if (zoneMore) { store.goalsPane = zoneMore.dataset.zone; renderView('goals'); return; }
+    const zoneCreate = t.closest('[data-zone][data-create]');
+    if (zoneCreate) {
+      const z = zoneCreate.dataset.zone;
+      if (z === 'commission') { openTodoForm(null); return; }
+      if (z === 'daily') { openGoalForm(null, 'daily'); return; }
+      if (z === 'bounty') { openGoalForm(null, 'stage'); return; }
+      const s = openSheet({ title: '新建大目标', width: 320, body: '<p class="fg-note">先写清想做成什么，建好后再往里拆小目标。</p>', actions: '<button class="text-btn" type="button" data-cancel>取消</button><button class="wood-btn" type="button" data-go>去建</button>' });
+      $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+      $('[data-go]', s.el).addEventListener('click', () => { s.close(); openBigGoalForm(null); });
       return;
     }
-    const schBtn = t.closest('[data-quest-act="schedule"]');
-    if (schBtn) {
-      const card = schBtn.closest('.qb-card');
-      questSchedule(Number(card.dataset.id), card.dataset.kind, card.dataset.title);
+    const todoFilterBtn = t.closest('[data-todo-filter]');
+    if (todoFilterBtn) { store.goalsTodoFilter = todoFilterBtn.dataset.todoFilter; renderView('goals'); return; }
+    const miniFilterBtn = t.closest('[data-mini-filter]');
+    if (miniFilterBtn) { store.goalsMiniFilter = miniFilterBtn.dataset.miniFilter; renderView('goals'); return; }
+    const paneSchBtn = t.closest('[data-qb-schedule]');
+    if (paneSchBtn) {
+      const card = paneSchBtn.closest('.qb-card');
+      questScheduleFrom(paneSchBtn.dataset.kind || (card && card.dataset.kind), Number(paneSchBtn.dataset.qbSchedule), card ? card.dataset.title : '');
       return;
     }
-    const doneBtn = t.closest('[data-quest-act="done"]');
-    if (doneBtn) {
-      const card = doneBtn.closest('.qb-card');
-      API.updateTodo(Number(card.dataset.id), { done: true }).then(() => {
-        _questTodos = null; toast('已完成'); renderView('goals');
-      }).catch((e) => toast(e.message || '失败'));
-      return;
+    if (t.closest('[data-act="new-todo"]')) { openTodoForm(null); return; }
+    // 自由委托详情行的操作
+    const todoRow = t.closest('.qb-row');
+    if (todoRow) {
+      const tb = t.closest('[data-act]');
+      const id = Number(todoRow.dataset.id);
+      if (tb) {
+        const a = tb.dataset.act;
+        const raw = ((_qbData && _qbData.todos) || []).find((x) => Number(x.id) === id);
+        if (a === 'done') { questToggleTodo(id, true); return; }
+        if (a === 'undo') { questToggleTodo(id, false); return; }
+        if (a === 'edit') { openTodoForm(raw); return; }
+        if (a === 'schedule') { questScheduleFrom('todo', id, todoRow.dataset.title); return; }
+        if (a === 'del') { questDeleteTodo(id); return; }
+      }
+      if (t === todoRow || t.closest('.qc-title, .qc-meta, .qc-note')) {
+        openTodoForm(((_qbData && _qbData.todos) || []).find((x) => Number(x.id) === id));
+        return;
+      }
     }
-    const qbCard = t.closest('.qb-card');
-    if (qbCard && store.goalsTab === 'quest') {
-      questOpen(Number(qbCard.dataset.id), qbCard.dataset.kind);
-      return;
+    // 总览板 / 详情层的卡片级按钮
+    const miniBtn = t.closest('.qc-mini-btn[data-act]');
+    if (miniBtn && miniBtn.closest('.qb-card')) {
+      const card = miniBtn.closest('.qb-card');
+      const id = Number(card.dataset.id);
+      const kind = card.dataset.kind;
+      const a = miniBtn.dataset.act;
+      if (a === 'done') { questToggleTodo(id, true); return; }
+      if (a === 'schedule') { questScheduleFrom(kind, id, card.dataset.title); return; }
+      if (a === 'checkin') { openCheckin(id); return; }
+      if (a === 'submit') { openSubmitVerify(id); return; }
+      if (a === 'start') {
+        API.startGoal(id).then(async () => { await loadAll(); renderAll(); toast('已开始，加油 🌱'); })
+          .catch((e) => toast(e.message || '开始失败'));
+        return;
+      }
+      if (a === 'open' || a === 'detail') {
+        if (kind === 'big') { openBigDetail(id); return; }
+        if (kind === 'mini') { store.goalsPane = 'bounty'; renderView('goals'); return; }
+        if (kind === 'daily') { openGoalForm(id); return; }
+        store.goalsPane = 'commission'; renderView('goals'); return;
+      }
+    }
+    const qbCardEl = t.closest('.qb-card');
+    if (qbCardEl) {
+      const kind = qbCardEl.dataset.kind;
+      const id = Number(qbCardEl.dataset.id);
+      if (kind === 'big') { openBigDetail(id); return; }
+      if (kind === 'daily') { openGoalForm(id); return; }
+      if (kind === 'mini') { openRowMenu(qbCardEl, [{ label: '编辑', onClick: () => openGoalForm(id) }, { label: '详情', onClick: () => { store.goalsPane = 'bounty'; renderView('goals'); } }]); return; }
+      store.goalsPane = 'commission'; renderView('goals'); return;
     }
     const usTabBtn = t.closest('[data-us-tab]');
     if (usTabBtn) { store.usTab = usTabBtn.dataset.usTab; renderView('us'); return; }

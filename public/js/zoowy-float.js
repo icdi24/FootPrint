@@ -49,9 +49,14 @@ const ZoowyFloat = (() => {
   function applyPos() {
     const p = readPos();
     if (!p) return;
-    const w = dock.offsetWidth || 58, h = dock.offsetHeight || 90;
-    dock.style.left = clamp(p.x * innerWidth, 0, Math.max(0, innerWidth - w)) + 'px';
-    dock.style.top = clamp(p.y * innerHeight, 0, Math.max(0, innerHeight - h)) + 'px';
+    // 宽度要按真实盒子算：dock 的 offsetWidth 在 display:none / 未布局时是 0，
+    // 兜底 58 会让「拖到屏幕最右」的位置在窄屏上溢出视口、撑出横向滚动条。
+    const boxW = Math.max(dock.offsetWidth || 0, fab ? fab.offsetWidth : 0, 58);
+    const boxH = Math.max(dock.offsetHeight || 0, fab ? fab.offsetHeight : 0, 62);
+    const vw = document.documentElement.clientWidth || innerWidth;
+    const vh = window.innerHeight;
+    dock.style.left = clamp(p.x * vw, 0, Math.max(0, vw - boxW)) + 'px';
+    dock.style.top = clamp(p.y * vh, 0, Math.max(0, vh - boxH)) + 'px';
     dock.style.right = 'auto';
     dock.classList.add('is-dragged');
   }
