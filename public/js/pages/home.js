@@ -1,11 +1,12 @@
 // 首页（Tab1）：像素拖拽日程表 + 问候横幅 + 打牌式手牌抽屉。
 // 红线：时间块只改排程/完成态，不写积分；日常打卡走 goals 既有链路。
-// Phase A：默认紧凑窗口 07:00–22:00（36px/h 一屏零滚动）+ Dwell-Zoom
+// Phase A：默认紧凑窗口 07:00–24:00（17h × 32px/h 一屏零滚动）+ Dwell-Zoom
 // 拖拽悬停 380ms 局部放大 ±2h 到 112px/h + 手牌真跨区拖拽 + 手机「日↔周」切换。
 // Phase A-2（手机首页瘦身，老板目视审查后拍板）：
 //   ① 删掉手机首页顶部大绿「可用积分」卡，顶部问候与两行木栏合并成一条 ≤56px 像素顶栏；
-//   ② 日历窗口在手机上按首屏剩余高度自适应算 px/h（夹在 34–40），07:00–22:00 零截断；
-//   ③ 周视图去掉底部横排刻度，改最左侧竖排 07/10/13/16/19/22 时间轴 + 每小时水平虚线。
+//   ② 日历窗口在手机上按首屏剩余高度自适应算 px/h（夹在 30–32），07:00–24:00 一屏零截断；
+//   ③ 周视图去掉底部横排刻度，改最左侧竖排 07/10/13/16/19/22/24 时间轴 + 每小时水平虚线。
+// Phase A-3（老板微调）：默认一整块 07:00–24:00 首屏完整显示，半格细节交给 380ms 悬停放大。
 const HomePage = {
   state: {
     date: null,
@@ -163,18 +164,18 @@ const HomePage = {
   },
 
   /* 手机首屏剩余高度 → 日视图每小时像素。
-     基准：首屏 844 - 顶栏(≤56) - 手牌细条(≈44) - 6-Tab 导航(64) - 页内上下留白(≈30) ≈ 650px，
-     再减容器上下 padding 24px，15 小时窗口 → 约 41.7px/h；夹在 34–40，保证 07:00–22:00 零截断，
-     最小 34px/h 下整表 534px，仍是「一眼看完全天」的紧凑总览。桌面端固定保持 36px/h。 */
+     基准：首屏 844 - 顶栏(≈64 含外边距) - 手牌细条(≈50) - 6-Tab 导航(64 + 底部留白 12) - 页内留白(≈14) ≈ 640px，
+     再减容器上下 padding 24px，17 小时窗口 → 约 36px/h；夹在 30–32，保证 07:00–24:00 一屏零截断且留余量，
+     32px/h 下整表 544px，仍有余量不顶满。桌面端由 schedule-panel.js 按 900 高视口算（同样 30–34）。 */
   timelinePxPerHour() {
     const isMobile = !window.matchMedia || window.matchMedia('(max-width: 959px)').matches;
-    if (!isMobile) return 36;
+    const E = window.SCH_ENGINE;
+    if (!isMobile) return E.timelinePxPerHourFor();
     const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 844;
     // 移动浏览器按 390×844 设计；地址栏收缩后的更矮视口按 844 基准算，避免表格被压得过扁
     const base = Math.max(vh, 780);
-    const avail = base - 56 - 44 - 64 - 30;
-    const px = (avail - 24) / 15;
-    return Math.max(34, Math.min(40, Math.floor(px)));
+    const avail = base - 56 - 50 - 76 - 14;
+    return Math.max(30, Math.min(32, Math.floor(E.compactPxPerHour(avail))));
   },
 
   renderTimeline() {
@@ -199,8 +200,8 @@ const HomePage = {
     });
     this._timeline = tl;
     // 首屏可用高度 = 视口 - 顶栏 - 手牌抽屉 - Tab 导航：直接锁在 .sch-body 上，
-    // 让「07:00–22:00 一整段」严格落在一屏内，只有块越出默认窗口扩窗时才允许滚动。
-    if (wrap && pxH && pxH !== window.SCH_ENGINE.DENSITY.compact) {
+    // 让「07:00–24:00 一整段」严格落在一屏内，只有块越到 07:00 之前扩窗时才允许滚动。
+    if (wrap && pxH) {
       const win = (tl.segstate && tl.segstate.win) || window.SCH_ENGINE.windowFor(this.state.blocks);
       const bar = this._root.querySelector('.sch-topbar');
       const barH = bar ? bar.getBoundingClientRect().height : 52;
@@ -209,9 +210,10 @@ const HomePage = {
       const avail = vh - barH - 56 - 64 - 12;
       const need = ((win.to - win.from) / 60) * pxH + 24;
       // 默认窗口刚好收成一屏（need ≤ avail）：地址栏收缩等导致 avail 变小时，
-      // 窗口外扩等导致 need 变大时才允许滚动，绝不把 07:00–22:00 截成需要滚动才看得到
+      // 窗口外扩等导致 need 变大时才允许滚动，绝不把 07:00–24:00 截成需要滚动才看得到
       wrap.style.maxHeight = Math.round(need) + 'px';
       wrap.dataset.avail = String(Math.round(avail));
+      wrap.dataset.pxHour = String(pxH);
     }
     // 手牌 → 时间轴真跨区拖拽
     const hand = this._root.querySelector('#pool-list');
@@ -240,9 +242,9 @@ const HomePage = {
     }
   },
 
-  /* 手机端整周栅格：左侧竖排时间刻度栏 + 周一~周日 7 列（与日视图同一套 07:00–22:00 窗口），
+  /* 手机端整周栅格：左侧竖排时间刻度栏 + 周一~周日 7 列（与日视图同一套 07:00–24:00 窗口），
      只画块不编辑；点击某列 → 切到该日精细编辑。
-     老板指令：时间刻度必须竖排在最左侧、底部不许再出现横排的 08:00/14:00/22:00；
+     老板指令：时间刻度必须竖排在最左侧、底部不许再出现横排刻度、默认完整到 24:00；
      每小时淡虚线由 CSS 在每列背景上画，因此块与刻度天然同高对齐。 */
   renderWeek() {
     const E = window.SCH_ENGINE;
@@ -253,7 +255,7 @@ const HomePage = {
     const w1 = E.WEEK_WINDOW.end;
     const pxH = E.DENSITY.week;
     const bodyH = Math.round(((w1 - w0) / 60) * pxH);
-    const RAIL_LABELS = [7, 10, 13, 16, 19, 22];   // 每 3 小时一档
+    const RAIL_LABELS = [7, 10, 13, 16, 19, 22, 24];   // 每 3 小时一档，末尾明确标 24:00
     const today = E.todayStr();
     const days = [];
     for (let i = 0; i < 7; i++) days.push(E.addDaysStr(start, i));
@@ -264,12 +266,12 @@ const HomePage = {
     }
     const has = this.state.weekDays.length > 0;
 
-    // 左侧时间刻度：07:00 顶对齐、22:00 底对齐，其余居中压在对应的小时线上
+    // 左侧时间刻度：07:00 顶对齐、24:00 底对齐，其余居中压在对应的小时线上
     let rail = '<div class="swr-ticks">';
     for (const h of RAIL_LABELS) {
       const y = Math.round(((h * 60 - w0) / 60) * pxH);
       const cls = h * 60 === w0 ? ' is-top' : (h * 60 === w1 ? ' is-bot' : '');
-      rail += `<span class="swr-tick${cls}" data-min="${h * 60}" style="top:${y}px">${E.minToHHMM(h * 60)}</span>`;
+      rail += `<span class="swr-tick${cls}" data-min="${h * 60}" style="top:${y}px">${h === 24 ? '24:00' : E.minToHHMM(h * 60)}</span>`;
     }
     rail += '</div>';
     // 每小时水平参考线（覆盖刻度栏右侧 7 列，块与刻度靠它肉眼对齐）
@@ -310,7 +312,7 @@ const HomePage = {
       }
       html += `</div></div>`;
     });
-    // 空周提示压在表体正中（不额外撑高一屏，保证整周 07:00–22:00 落在一屏内）
+    // 空周提示压在表体正中（不额外撑高一屏，保证整周 07:00–24:00 落在一屏内）
     html += `${has ? '' : `<div class="sch-week-empty" style="top:${32 + bodyH / 2}px">这一周还没排时间块，点某天进去排一下</div>`}
       </div>
     </div>`;

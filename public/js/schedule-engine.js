@@ -4,11 +4,14 @@
    红线：时间块只改排程落点/完成态，绝不写 point_ledger；
         日常目标打卡走 goals 既有链路（含积分）。
    本轮（Phase A）新增：
-     ① 分段密度时间轴 SEGMENTS：minToY / yToMin 双向映射，默认 07:00–22:00 × 36px/h；
+     ① 分段密度时间轴 SEGMENTS：minToY / yToMin 双向映射，默认 07:00–24:00（17h）× 32px/h；
      ② Dwell-Zoom：拖拽停留在时间轴 380ms → 指针前后 ±2h 平滑放大到 112px/h（15′ 刻度），
         锚点补偿保证指针下的时间点零漂移；边缘自动跟滚；松手保持放大、调时长免二次放大；
      ③ 手牌 → 时间轴真跨区拖拽（makeHandDrag），点击快排（quickPlace）保留为无障碍兜底；
      ④ 30 分 / 15 分双档渲染密度。
+   老板微调（默认一整块 07:00–24:00 首屏完整可见，细节交给 Dwell-Zoom 放大去调）：
+     默认窗口 07:00–24:00（17 小时），紧凑 ~32px/h（随首屏余量自适应 30–34），
+     底部 22:00–24:00 夜间折叠条取消；只有块越到 07:00 之前才出现顶部凌晨折叠条。
    导出：window.SCH_ENGINE / window.SCH_TIMELINE
    ═══════════════════════════════════════════════════════════════ */
 (() => {
@@ -24,20 +27,23 @@
   const EDGE_SCROLL_SPEED = 6;     // px / frame（基础速度）
 
   // 三档密度：compact 一屏总览 / zoom 局部精修 / week 手机整周
-  // compact 只是「默认值」：手机首页会按首屏剩余高度传入 34–40 的自适应值（见 mount 的 pxPerHour），
+  // compact 只是「默认值」：两端都会按首屏剩余高度传入 30–34 的自适应值（见 mount 的 pxPerHour），
   // 所以窗口内每一段都以「该段自己的 pxPerHour」判定档位，绝不拿常量去比。
   const DENSITY = {
-    compact: 36,                   // px / 小时（默认值） → 15h × 36 = 540px（零滚动）
+    compact: 32,                   // px / 小时（默认值） → 17h × 32 = 544px（07:00–24:00 零滚动）
     zoom: 112,                     // px / 小时 → ±2h 共 4h × 112 = 448px
-    week: 20,                      // px / 小时 → 15h × 20 = 300px（手机整周栅格）
-    foldH: 28,                     // 折叠条高度（可点击展开，拖拽时不可落位）
+    week: 30,                      // px / 小时 → 17h × 30 = 510px（手机整周栅格）
+    foldH: 21,                     // 凌晨折叠条高度（条内文字 10px，21px 放得下）（可点击展开，拖拽时不可落位；尽量紧凑）
   };
   // 判定阈值集中在两个函数里，任何自适应密度都不会被误判成「放大档」或「不插整点线」
   const isZoomDensity = (px) => px >= DENSITY.zoom;
   const isCompactDensity = (px) => px > 0 && px < DENSITY.zoom && px >= 20;
-  const WINDOW = { defStart: 7 * 60, defEnd: 22 * 60 };   // 默认窗口 07:00–22:00
-  // 手机整周栅格窗口：与日视图同一套 07:00–22:00，纵轴=时间、横轴=周一到周日
-  const WEEK_WINDOW = { start: 7 * 60, end: 22 * 60 };
+  // 老板拍板：默认一整块 07:00–24:00（17 小时，早 7 点到晚 12 点），细调交给 Dwell-Zoom
+  const WINDOW = { defStart: 7 * 60, defEnd: 24 * 60 };
+  // 手机整周栅格窗口：与日视图同一套 07:00–24:00，纵轴=时间、横轴=周一到周日
+  const WEEK_WINDOW = { start: 7 * 60, end: 24 * 60 };
+  // 紧凑档刻度：每 2 小时一档，且最后一档必须落在窗口末尾（24:00）
+  const AXIS_STEP_MIN = 120;
   const PAD_Y = 12;               // 时间轴容器上下内边距（吸附后与 CSS padding 保持一致）
   const ZOOM = {
     dwellMs: 380,                  // 停留触发时长（老板拍板 0.38s）
@@ -51,7 +57,7 @@
 
   /* ── 二、时间换算 ───────────────────────────────────────── */
   const pad = (n) => String(n).padStart(2, '0');
-  function hourLabel(h) { return (h === 24 ? '24' : pad(h)) + ':00'; }
+  function hourLabel(h) { return (h >= 24 ? '24' : pad(h)) + ':00'; }
   function minToHHMM(m) {
     m = Math.max(0, Math.min(1439, Math.round(m)));
     return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
@@ -96,7 +102,21 @@
   }
 
   /* ── 三、分段密度：窗口与双向映射 ⭐核心 ────────────────── */
-  // 计算当天默认窗口：默认 07:00–22:00；有块越界则向下/向上取整到整点扩窗
+  /* 首屏剩余高度 → 紧凑态 px/h（两端共用同一套公式，避免手机/桌面各算一套）。
+     默认窗口 07:00–24:00 = 17h；clamp 在 30–34，保证首屏完整落在可视区并留余量。 */
+  function compactPxPerHour(availPx, hours) {
+    const hh = hours || (WINDOW.defEnd - WINDOW.defStart) / 60;
+    const px = ((Number(availPx) || 0) - PAD_Y * 2) / hh;
+    return Math.max(30, Math.min(34, Math.floor(px)));
+  }
+  /* 桌面工作台：1280×900 首屏 → 7:00–24:00 一整块（30–34px/h） */
+  function timelinePxPerHourFor(availPx) {
+    const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 900;
+    const avail = Number(availPx) > 0 ? Number(availPx) : vh - 96;
+    return compactPxPerHour(avail);
+  }
+  // 计算当天默认窗口：默认 07:00–24:00；有块越界则向下/向上取整到整点扩窗
+  // （白天块不再触发扩窗，只有 07:00 之前的凌晨块才会展开顶部折叠条）
   function windowFor(blocks) {
     let from = WINDOW.defStart;
     let to = WINDOW.defEnd;
@@ -189,9 +209,11 @@
   function segmentsHeight(segments) {
     return segments.reduce((a, s) => a + s.h, 0);
   }
-  /* 生成「放大态」四段：上折叠条 / ±2h 放大段 / 下折叠条
+  /* 生成「放大态」：凌晨折叠条（如有）/ ±2h 放大段 / 其余时段折叠条
      边界处理：放大中心 T 距窗口两端不足 2h 时，放大段夹到窗口边界（不越界）；
-     窗口本身 < 4h 时整体放大，不做折叠。 */
+     窗口本身 < 4h 时整体放大，不做折叠。
+     ⚠ 只有「真的存在」的时段才生成折叠条：默认窗口 07:00–24:00 本身就是一整块，
+     放大 07:xx 时上方只剩一条（00:00 起才有）凌晨条，放大 23:xx 时下方不再出现空折叠条。 */
   function buildZoomSegments(centerMin, win) {
     const from = win.from;
     const to = win.to;
@@ -205,11 +227,11 @@
       if (zFrom === from) zTo = Math.min(to, zFrom + ZOOM.halfSpan);
       else zFrom = Math.max(from, zTo - ZOOM.halfSpan);
     }
-    return buildSegments([
-      { from, to: zFrom, pxPerHour: DENSITY.compact, collapsed: true },
-      { from: zFrom, to: zTo, pxPerHour: DENSITY.zoom, collapsed: false },
-      { from: zTo, to, pxPerHour: DENSITY.compact, collapsed: true },
-    ]);
+    const specs = [];
+    if (zFrom > from) specs.push({ from, to: zFrom, pxPerHour: DENSITY.compact, collapsed: true });
+    specs.push({ from: zFrom, to: zTo, pxPerHour: DENSITY.zoom, collapsed: false });
+    if (to > zTo) specs.push({ from: zTo, to, pxPerHour: DENSITY.compact, collapsed: true });
+    return buildSegments(specs);
   }
 
   /* ── 四、重叠块并排布局：区间分组分列 ─────────────────── */
@@ -311,6 +333,7 @@
     minToHHMM, hhmmToMin, todayStr, addDaysStr, wdayCN, fmtDateCN, mondayOf, dateStrOf,
     nowMin, snapMin, layoutColumns, groupOverlaps, dust, staggerIn,
     windowFor, compactSegments, buildSegments, minToY, yToMin, strictToMin, segmentsHeight, buildZoomSegments,
+    compactPxPerHour, timelinePxPerHourFor, AXIS_STEP_MIN,
     totalHeightPx: () => (WINDOW.defEnd - WINDOW.defStart) / 60 * DENSITY.compact,
     scheduleFrom, reducedMotion,
   };
@@ -334,7 +357,7 @@
     const blocks = opts.blocks || [];
     const scrollParent = opts.scrollParent || container.parentElement;
     const win = opts.window || E.windowFor(blocks);
-    // 紧凑档密度可由调用方指定（手机首页按首屏剩余高度自适应 34–40px/h）；缺省仍是 36
+    // 紧凑档密度可由调用方指定（两端按首屏剩余高度自适应 30–34px/h）；缺省 32
     const pxCompact = (Number(opts.pxPerHour) > 0 ? Number(opts.pxPerHour) : DENSITY.compact);
     const instance = {
       container, scrollParent, blocks,
@@ -423,25 +446,32 @@
     const axis = document.createElement('div');
     axis.className = 'sch-axis';
     const zoomed = inst.segstate.zoomed;
+    const lastTo = segs[segs.length - 1].to;
     for (const s of segs) {
       if (s.collapsed) continue;
-      // 紧凑档每 2 小时标一次（07/09/…/21），放大档每小时标一次
-      const stepH = isZoomDensity(s.pxPerHour) ? 1 : (isCompactDensity(s.pxPerHour) ? 2 : 1);
+      const zoom = isZoomDensity(s.pxPerHour);
+      // 紧凑档每 2 小时标一次（07/09/…/21），但窗口末尾（24:00）必须明确标出；
+      // 放大档每小时标一次
+      const stepH = zoom ? 1 : (isCompactDensity(s.pxPerHour) ? AXIS_STEP_MIN / 60 : 1);
       const startH = Math.ceil(s.from / 60);
+      const hrs = [];
       for (let h = startH; h * 60 <= s.to; h += stepH) {
-        if (h * 60 === s.to && s.to !== 1440) continue;
+        if (h * 60 === s.to && (s.to !== 1440 || h * 60 !== lastTo)) continue;
+        hrs.push(h);
+      }
+      // 窗口末端补一个整点刻度（17h 窗口 07→23 步进 2 停在 21，这里补 24:00）
+      if (s.to === lastTo && hrs[hrs.length - 1] * 60 !== s.to) hrs.push(s.to / 60);
+      for (const h of hrs) {
         const tick = document.createElement('div');
         tick.className = 'sch-axis-tick';
-        tick.textContent = hourLabel(h % 24);
+        tick.textContent = hourLabel(h % 24 === 0 && h > 0 ? 24 : h);
         tick.style.top = E.minToY(h * 60, segs) + 'px';
-        // 首尾刻度改为向内对齐，防止被容器上下边缘裁掉半行。
-        // 紧凑档只标偶数小时（07/09/…/21），所以末尾靠 22:00 最近的刻度是 21:00，
-        // 用「落在最后 1 小时内」判定尾部刻度。
+        // 首尾刻度改为向内对齐，防止被容器上下边缘裁掉半行（24:00 标在 tb-bot 边界上）。
         if (h * 60 === segs[0].from) tick.classList.add('edge-top');
-        if (h * 60 + 60 >= segs[segs.length - 1].to) tick.classList.add('edge-bot');
+        else if (h * 60 === s.to) tick.classList.add('edge-bot');
         axis.appendChild(tick);
       }
-      if (zoomed && isZoomDensity(s.pxPerHour)) {
+      if (zoomed && zoom) {
         for (let m = s.from; m <= s.to; m += 15) {
           if (m % 60 === 0) continue;
           const tk = document.createElement('div');
@@ -463,9 +493,11 @@
     for (const s of segs) {
       if (s.collapsed) continue;
       const zoomed = isZoomDensity(s.pxPerHour);
-      const stepMin = zoomed ? 15 : 60;      // 紧凑档（34–40px/h）下只留整点线，30 分线太密
+      const stepMin = zoomed ? 15 : 60;      // 紧凑档（30–34px/h）下只留整点线，30 分线太密
+      const lastSeg = s === segs[segs.length - 1];
       for (let m = Math.ceil(s.from / stepMin) * stepMin; m <= s.to; m += stepMin) {
-        if (m === s.to && s.to !== 1440) continue;
+        // 末段的收尾线（24:00）要画出来，作为整块日程的下边界
+        if (m === s.to && !(lastSeg && s.to === 1440)) continue;
         const line = document.createElement('div');
         const hour = m % 60 === 0;
         line.className = 'sch-lane-line' + (hour ? '' : zoomed ? ' minor' : ' half');
@@ -477,7 +509,8 @@
     inst.container.appendChild(lanes);
   }
 
-  // 折叠条：显示「▲ 07:00–09:00 共 N 项」，点击把放大中心移过去
+  // 折叠条：显示「▲ 05:00–07:00 共 N 项」，点击把放大中心移过去
+  // （只在凌晨块把窗口扩出 07:00 之前时出现；默认 07:00–24:00 一整块不产生折叠条）
   function buildFoldBars(inst, segs) {
     inst.foldBars = [];
     if (!inst.segstate.zoomed) return;
@@ -534,7 +567,7 @@
     const hint = document.createElement('div');
     hint.className = 'sch-empty-hint';
     hint.style.top = (E.minToY(9 * 60, inst.segstate.segs)) + 'px';
-    hint.innerHTML = '<span>🃏 拖一张手牌上来</span><span class="seh-sub">停留 0.4 秒会自动放大</span>';
+    hint.innerHTML = '<span>🃏 拖一张手牌上来</span><span class="seh-sub">停留 0.38 秒自动放大</span>';
     inst.container.appendChild(hint);
   }
 

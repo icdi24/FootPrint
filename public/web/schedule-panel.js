@@ -43,18 +43,54 @@
     const grid = $('#schGrid'); const wrap = $('#schScrollWrap');
     const keepZoom = !!(timeline && timeline.segstate && timeline.segstate.zoomed);
     const zoomCenter = keepZoom ? timeline.segstate.zoomCenter : null;
+    // 桌面工作台：默认窗口 07:00–24:00（17h），按 1280×900 首屏余量自适应 30–34px/h 一整块完整可见
+    const pxH = fitPxPerHour(wrap);
     if (grid && window.SCH_TIMELINE) {
       timeline = SCH_TIMELINE.mount(grid, {
         date: state.date, blocks: state.blocks, api: makeApi(),
-        scrollParent: wrap, onChange: () => refresh(),
+        scrollParent: wrap, pxPerHour: pxH, onChange: () => refresh(),
         onTap: (b) => openDetail(b),
         onDrop: (todoId, start, dur) => placeAt(todoId, start, dur),
       });
+      lockHeight(wrap, timeline, pxH);
       // 松手放置后保持放大（老板规则 3），重绘后还原放大视野
       if (keepZoom && zoomCenter != null) timeline.zoomAt(zoomCenter);
     }
+    centerBoard(wrap);
     renderPool();
     bindButtons();
+  }
+
+  /* 桌面端每小时像素：按「视口 - 面板顶端 - 面板头 - 底部留白」的余高平分 17 小时，夹在 30–34。 */
+  function fitPxPerHour(wrap) {
+    const E = window.SCH_ENGINE;
+    const board = wrap && (wrap.closest('.board') || wrap.parentElement);
+    if (!board) return E.timelinePxPerHourFor();
+    const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 900;
+    // 面板头（约 44px）+ 容器边框 / 标题行：先从余高里扣掉，再按 17h 分
+    const chrome = Math.max(0, wrap.getBoundingClientRect().height - (parseFloat(wrap.style.maxHeight) || 0));
+    return E.compactPxPerHour(vh - board.getBoundingClientRect().top - chrome - 16);
+  }
+
+  /* 桌面站是「今日待办 + 日程表」的顺序长页：若日程表落在首屏之外，把页面滚到刚好显示整块
+     07:00–24:00（不动用户已手动滚动的位置）。 */
+  function centerBoard(wrap) {
+    const board = wrap && (wrap.closest('.board') || wrap.parentElement);
+    if (!board) return;
+    const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 900;
+    const r = board.getBoundingClientRect();
+    if (r.top >= 0 && r.bottom <= vh - 8) return;              // 已经整块可见
+    const target = Math.max(0, window.scrollY + r.top - 16);
+    window.scrollTo(0, Math.round(target));
+  }
+
+  /* 让「07:00–24:00 一整块」严格落在一屏内：只有块越到 07:00 之前扩窗时才允许滚动 */
+  function lockHeight(wrap, tl, pxH) {
+    if (!wrap || !tl || !tl.segstate) return;
+    const win = tl.segstate.win || window.SCH_ENGINE.windowFor(state.blocks);
+    const need = ((win.to - win.from) / 60) * pxH + 24;
+    wrap.style.maxHeight = Math.round(need) + 'px';
+    wrap.dataset.pxHour = String(pxH);
   }
 
   /* 点击日程面板空白处 → 平滑回缩到紧凑总览（老板规则 3） */

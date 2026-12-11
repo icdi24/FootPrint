@@ -140,9 +140,9 @@
 /* ── 2. 时间轴主体：羊皮纸 + 栅格 ─────────────────────────── */
 .sch-body {
   position: relative;
-  /* 手机端由 home.js 按「首屏剩余高度」把 07:00–22:00 精确收成一屏（MAX 内联），
-     这里只给宽屏兜底：15h × 36px/h + 上下各 12px = 564px */
-  max-height: 564px;
+  /* 两端都由 JS 按「首屏剩余高度」把 07:00–24:00（17h）精确收成一屏（内联 max-height），
+     这里只给兜底：17h × 32px/h + 上下各 12px = 568px */
+  max-height: 568px;
   overflow: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -150,7 +150,7 @@
 .sch-grid-wrap {
   position: relative;
   /* 轴 / 车道 / 块都以 box-sizing:border-box 相对 padding box 定位；
-     这里上下各留 12px，让 07:00 与 22:00 的刻度不被边框裁掉 */
+     这里上下各留 12px，让 07:00 与 24:00 的刻度不被边框裁掉 */
   box-sizing: border-box;
   padding: 12px 0;
   background-color: var(--bg);
@@ -193,7 +193,7 @@
   border-top: 1px dashed var(--line-strong);
   opacity: .75;
 }
-/* 紧凑档不画 30 分线（36px/h 下 18px 一根太密），只留整点 */
+/* 紧凑档不画 30 分线（32px/h 下 16px 一根太密），只留整点 */
 .sch-lane-line.half { display: none; }
 /* 放大档每 15 分钟一条淡虚线 */
 .sch-lane-line.minor {
@@ -308,8 +308,8 @@
 .sch-block.short { padding-top: 2px; padding-bottom: 2px; }
 .sch-block.short .sb-time { display: none; }
 .sch-block.short .sb-title { font-size: 10px; line-height: 12px; }
-/* 超短块（紧凑档 15 分钟 = 9px）：退化成纯色条，文字完全不显示，
-   靠 hover 的时间胶囊（data-label）补全信息 */
+/* 32px/h 的紧凑档也保留卡面：30 分钟块 = 16px，单行标题 12px 行高塞得下，不溢出；
+   只有 15 分钟（≈8px）超短块退化成纯色条，靠 hover 的时间胶囊补全信息 */
 .sch-block.tiny { padding: 0; border-left-width: 6px; }
 .sch-block.tiny .sb-title,
 .sch-block.tiny .sb-time,
@@ -331,7 +331,8 @@
 .sch-block.short:hover,
 .sch-block.tiny:hover { z-index: 60; }
 
-/* ── 4a. 折叠条：放大态的「其余时段」占位（28px，可点击展开，不可落位） ── */
+/* ── 4a. 折叠条：放大态的「其余时段」占位（21px，可点击展开，不可落位）──
+   默认窗口 07:00–24:00 本身是一整块，只有凌晨块把窗口扩到 07:00 之前才会出现顶部折叠条 */
 .sch-fold-layer {
   position: absolute; inset: 0; z-index: 20; pointer-events: none;
 }
@@ -357,9 +358,10 @@
   flex: none; padding: 0 5px;
   background: var(--crd); border: 2px solid var(--ol);
 }
-.sch-fold-bar .sfb-hint {
-  margin-left: auto; flex: none; opacity: .72; font-size: 9px;
-}
+/* 紧凑条（21px）里「共 N 项 / 点这里展开」放不下，统一隐藏，只留时段 */
+.sch-fold-bar .sfb-count,
+.sch-fold-bar .sfb-hint { display: none; }
+.sch-fold-bar .sfb-text { font-size: 10px; line-height: 1; }
 /* 拖拽进行中：折叠条明确显示「松开无效」 */
 body.sch-dragging .sch-fold-bar {
   background: repeating-linear-gradient(45deg, rgba(180,74,64,.18) 0 6px, transparent 6px 12px);
@@ -568,7 +570,7 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
   .sch-pool-drawer .sch-pool-head .dp-caret { transition: transform .16s steps(3); }
   .sch-pool-drawer.is-open .sch-pool-head .dp-caret { transform: rotate(180deg); }
   .sch-pool-drawer .sch-pool-list {
-    display: none;                 /* 收起态只露把手：首屏把高度全留给 07:00–22:00 */
+    display: none;                 /* 收起态只露把手：首屏把高度全留给 07:00–24:00 */
   }
   .sch-pool-drawer.is-open .sch-pool-list {
     display: flex;
@@ -615,8 +617,8 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
   .sch-view-seg { display: none; }
 }
 
-/* ── 5d. 手机端整周栅格：最左竖排时间轴 + 周一~周日 7 列（15h × 20px/h = 300px）
-   纵轴=时间、横轴=星期，和日视图同一套 07:00–22:00 窗口；底部不再有任何横排刻度。 */
+/* ── 5d. 手机端整周栅格：最左竖排时间轴 + 周一~周日 7 列（17h × 30px/h = 510px）
+   纵轴=时间、横轴=星期，和日视图同一套 07:00–24:00 窗口；底部不再有任何横排刻度。 */
 .sch-week {
   border: 2px solid var(--ol);
   box-shadow: 0 3px 0 var(--ol);
