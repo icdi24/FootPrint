@@ -315,16 +315,22 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('is-on'), handler ? 5200 : 2600);
   }
+  let walletFrame = 0;
+  function stopWalletAnimation() {
+    cancelAnimationFrame(walletFrame);
+    walletFrame = 0;
+  }
+
   function rollNumber(el, from, to, ms = 420) {
+    stopWalletAnimation();
     const start = performance.now();
     const frame = (now) => {
       const p = Math.min(1, (now - start) / ms);
       const v = Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3)));
       el.textContent = fmt(v);
-      if (p < 1) requestAnimationFrame(frame);
-      else el.textContent = fmt(to);
+      walletFrame = p < 1 ? requestAnimationFrame(frame) : 0;
     };
-    requestAnimationFrame(frame);
+    walletFrame = requestAnimationFrame(frame);
   }
 
   /* ═══════════════════════════════════════════════════════
@@ -959,25 +965,12 @@
 
       // 聊天（/api/chat 结构：{ partner, unread, messages: [{ id, senderId, content, createdAt, readAt }] }）
       const rawMsgs = (chatRes && (chatRes.messages || chatRes.items)) || [];
-      store.chat = rawMsgs.map((m) => ({
-        id: m.id,
-        from: m.senderId ?? m.sender_id ?? m.from,
-        text: m.content || m.text || '',
-        at: m.createdAt ? new Date(m.createdAt).getTime() : (m.created_at ? new Date(m.created_at).getTime() : Date.now()),
-        read: !!(m.readAt || m.read_at),
-      }));
+      store.chat = rawMsgs.map(chatMessage);
       // 未读数：后端 /api/chat 直接给
       const pidForChat = store.partnerUser ? store.partnerUser.id : null;
       store.chatUnread = (chatRes && typeof chatRes.unread === 'number')
         ? chatRes.unread
         : store.chat.filter((m) => pidForChat && String(m.from) === String(pidForChat) && !m.read).length;
-      // 调试：记录原始数据
-      if (window.__debugChat) {
-        console.log('[chat] 总消息', store.chat.length, '搭档ID', pidForChat,
-          '对方发的', store.chat.filter((m) => String(m.from) === String(pidForChat)).length,
-          '未读', store.chatUnread);
-        console.log('[chat] 原始', rawMsgs.slice(0, 3));
-      }
       store.chatReadAt = Date.now();
 
       // 日记
@@ -1536,7 +1529,7 @@
     if (numEl) {
       const prev = Number(numEl.textContent.replace(/,/g, '')) || 0;
       if (prev !== bal) rollNumber(numEl, prev, bal);
-      else numEl.textContent = fmt(bal);
+      else { stopWalletAnimation(); numEl.textContent = fmt(bal); }
     }
     const subEl = $('#walletSub');
     if (subEl) subEl.textContent = `≈ ¥${(bal / 10).toFixed(1)}`;
@@ -1569,6 +1562,7 @@
 
   /* 访客右栏：不显示任何演示数据 */
   function renderGuestRail() {
+    stopWalletAnimation();
     const set = (sel, fn) => { const el = $(sel); if (el) fn(el); };
     set('#walletNum', (el) => { el.textContent = '0'; });
     set('#walletSub', (el) => { el.textContent = '≈ ¥0.0'; });
@@ -2763,6 +2757,20 @@
   let zoowyStatus = '';
   let zoowyHistoryGeneration = 0;
   window.addEventListener('footprint:auth-change', (event) => {
+    stopWalletAnimation();
+    Object.assign(store, {
+      me: null, partnerUser: null, pair: null, stats: null, partnerStats: null, partnerToday: null,
+      balance: 0, monthPoints: 0, currentStreak: 0, bestStreak: 0, wishBalance: 0, loaded: false,
+      goals: [], partnerGoals: [], biggoals: [], partnerBigGoals: [], checks: [], ledger: [],
+      wishes: [], partnerWishes: null, wishTab: 'mine', redemptions: [], verifications: [],
+      groups: [], pairRequests: [], chat: [], chatUnread: 0, chatReadAt: 0,
+      usage: {}, status: {}, profiles: {}, sharedProfile: null, settings: {},
+      diary: [], diaries: [], dailyReports: [], sharedDiaries: [], backups: [],
+    });
+    while (sheetStack.length) {
+      const { el } = sheetStack.pop();
+      el.remove();
+    }
     store.zoowyMsgs = [];
     store.zoowyOpen = false;
     zoowyBusy = false;
@@ -2775,6 +2783,7 @@
       store.currentUser = '';
       store.me = null;
       store.guest = true;
+      document.body.classList.remove('is-logged-in');
       renderAll();
     }
   });
@@ -3699,7 +3708,7 @@
     if (!pid) { toast('还没有搭档，配对了才能聊'); return; }
 
     const renderMsgs = () => store.chat.slice(-20).map((m) => {
-      const mine = m.from === uid;
+      const mine = String(m.from) === String(uid);
       return `<div class="chat-row${mine ? ' is-mine' : ''}">
         <div class="chat-bubble">${esc(m.text)}</div>
         <span class="chat-time">${new Date(m.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span>
@@ -3728,23 +3737,30 @@
     const listEl = $('#chatList', s.el);
     listEl.scrollTop = listEl.scrollHeight;
 
-    const pushMsg = async (text) => {
-      const t = String(text || '').trim();
+    const input = $('#chatInput', s.el);
+    const sendButton = $('[data-chat-send]', s.el);
+    let sending = false;
+    const pushMsg = async (phrase) => {
+      if (sending) return;
+      const draft = input.value;
+      const t = (phrase ?? draft).trim();
       if (!t) { toast('说点什么再发'); return; }
+      const generation = API.generation;
+      sending = true;
+      sendButton.disabled = true;
       try {
-        await API.sendChat(t);
-        const res = await API.chatMessages();
-        const msgs = (res && res.messages) || [];
-        store.chat = msgs.map((m) => ({
-          id: m.id,
-          from: m.senderId ?? m.sender_id ?? m.from,
-          text: m.content || m.text || '',
-          at: m.created_at ? new Date(m.created_at).getTime() : Date.now(),
-        }));
+        const res = await API.sendChat(t);
+        if (generation !== API.generation || isGuest()) return;
+        const message = chatMessage(res.message);
+        if (!store.chat.some((m) => m.id === message.id)) store.chat.push(message);
+        if (phrase === undefined && input.value === draft) input.value = '';
         listEl.innerHTML = renderMsgs();
         listEl.scrollTop = listEl.scrollHeight;
       } catch (e) {
-        toast(e.message || '发送失败');
+        if (generation === API.generation) toast(e.message || '发送失败');
+      } finally {
+        sending = false;
+        sendButton.disabled = false;
       }
     };
 
@@ -3752,20 +3768,25 @@
       const b = e.target.closest('[data-phrase]');
       if (b) { pushMsg(b.dataset.phrase); return; }
       if (e.target.closest('[data-chat-send]')) {
-        const input = $('#chatInput', s.el);
-        pushMsg(input.value);
-        input.value = '';
-        input.focus();
+        pushMsg();
       }
     });
-    $('#chatInput', s.el).addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
-        const input = $('#chatInput', s.el);
-        pushMsg(input.value);
-        input.value = '';
+        pushMsg();
       }
     });
+  }
+
+  function chatMessage(m) {
+    return {
+      id: m.id,
+      from: m.senderId ?? m.sender_id ?? m.from,
+      text: m.content || m.text || '',
+      at: new Date(m.createdAt ?? m.created_at ?? Date.now()).getTime(),
+      read: Boolean(m.readAt || m.read_at),
+    };
   }
 
   const STATUS_GROUPS = [
@@ -5574,7 +5595,11 @@
     closeSheet();
     document.body.classList.remove('is-logged-in');
     renderAll();
-    try { await request; } catch (e) { /* 本地身份和私有缓存已经清除 */ }
+    try { await request; }
+    catch (e) {
+      if (e.payload?.code !== 'session_changed') toast('本页数据已清除，但服务器退出未确认。请恢复网络后重试退出。');
+      return;
+    }
     toast('已退出，现在是访客模式');
   }
 

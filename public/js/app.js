@@ -51,7 +51,8 @@ const App = (() => {
         <span class="tab-ico">${window.pixelIcon ? window.pixelIcon(t.icon, 'tab-art') : window.icon(t.icon)}${t.key === 'partner' && state.chatUnread ? `<i class="tab-badge">${Math.min(state.chatUnread, 99)}</i>` : ''}</span>
         <span class="tab-label">${t.label}</span>
       </button>`).join('');
-    bar.className = `tabbar sel-${TABS.findIndex((t) => t.key === state.tab)}`;
+    bar.style.setProperty('--tab-count', TABS.length);
+    bar.style.setProperty('--tab-index', TABS.findIndex((t) => t.key === state.tab));
     bar.querySelectorAll('.tab-item').forEach((btn) => {
       btn.addEventListener('click', () => showTab(btn.dataset.key));
     });
