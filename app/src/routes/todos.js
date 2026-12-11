@@ -98,21 +98,33 @@ module.exports = function todosRoutes(db) {
       if (b.note !== undefined) {
         sets.push('note = ?'); params.push(String(b.note).trim().slice(0, 1000));
       }
+      // date_tag 与 due_date 互相牵制，两个字段必须合并成一次 SET，否则 PG 会报
+      // 「multiple assignments to same column」。先算最终值，再统一入列。
+      let nextDateTag;
       if (b.date_tag !== undefined) {
         if (!DATE_TAGS.includes(b.date_tag)) return res.status(400).json({ error: 'date_tag 需为 anytime/today/date' });
-        sets.push('date_tag = ?'); params.push(b.date_tag);
-        // 切到非 date 时清掉 due_date；切到 date 时按下面的 due_date 字段处理
-        if (b.date_tag !== 'date') { sets.push('due_date = ?'); params.push(null); }
+        nextDateTag = b.date_tag;
       }
+      let nextDueDate;
       if (b.due_date !== undefined) {
         if (b.due_date === null || b.due_date === '') {
-          sets.push('due_date = ?'); params.push(null);
+          nextDueDate = null;
         } else {
           if (!isValidDate(b.due_date)) return res.status(400).json({ error: 'due_date 需为 YYYY-MM-DD' });
-          sets.push('due_date = ?'); params.push(b.due_date);
+          nextDueDate = b.due_date;
           // 有具体日期时把 date_tag 兜底成 date
-          sets.push("date_tag = 'date'"); // 无占位符，安全
+          nextDateTag = 'date';
         }
+      }
+      if (nextDateTag !== undefined) {
+        sets.push('date_tag = ?'); params.push(nextDateTag);
+        // 切到非 date 且本次没显式给 due_date 时清掉 due_date
+        if (nextDateTag !== 'date' && nextDueDate === undefined) {
+          sets.push('due_date = ?'); params.push(null);
+        }
+      }
+      if (nextDueDate !== undefined) {
+        sets.push('due_date = ?'); params.push(nextDueDate);
       }
       if (b.estimated_minutes !== undefined) {
         const est = Number(b.estimated_minutes);

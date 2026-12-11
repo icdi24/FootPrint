@@ -799,7 +799,9 @@
         API.pendingVerifications().catch(() => ({ verifications: [] })),
         // 补：手机使用时长
         API.usageToday().catch(() => null),
-        API.usagePartner().catch(() => null),
+        // 没有搭档时 /usage/partner 必返 404，浏览器会记一条 console.error。
+        // 与手机端 pages/partner.js 一致：先确认有搭档再请求，没搭档直接给 null。
+        partnerId() ? API.usagePartner().catch(() => null) : Promise.resolve(null),
         API.usageRange(7).catch(() => null),
         // 补：聊天（/api/chat 一次拿到消息 + 未读数）
         API.chat().catch(() => ({ messages: [], unread: 0 })),
