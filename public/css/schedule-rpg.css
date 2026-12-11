@@ -1,0 +1,1330 @@
+/* ═══════════════════════════════════════════════════════════════
+   schedule-rpg.css · Tab1 像素拖拽日程表 + Tab2 像素 RPG 四栏公告板
+   约定：复用 app.css 变量，零新增依赖；steps() 步进、硬边、无圆角；
+   全部动效在 prefers-reduced-motion 下自动降级（见末尾）。
+   桌面端 styles.css 不定义 --outline/--card/--green/--orange 等，这里在
+   组件根上补齐桥接变量，只影响日程/任务板，不污染全局。
+   ═══════════════════════════════════════════════════════════════ */
+
+/* 组件级变量桥接：手机端 app.css 已定义同名变量，会被覆盖为同值；
+   桌面端 styles.css 缺这些变量，在此补齐，保证两端一致呈现。
+   未显式桥接的 --ink/--ink-2/--ink-3/--line/--line-strong/--bg/--bg-2
+   两端均已有定义，直接沿用。 */
+/* 轴宽变量：紧凑 46px / 放大 52px（放大档要显示 15 分钟刻度，需要更宽）。
+   注意桌面端 --outline 未定义，这里逐个 fallback 到 DESIGN.md 的令牌值。 */
+.sch-layout, .sch-grid-wrap, .sch-body, .sch-pool, .qb-wrap, #schBoard, .sch-week, .sch-pool-drawer {
+  --sch-axis-w: 46px;
+  --ol: var(--outline, #3B2E22);
+  --crd: var(--card, #FFFDF6);
+  --grn: var(--green, #3F7C37);
+  --grn-d: var(--green-deep, #2E6228);
+  --grn-s: var(--green-soft, #E2EFDA);
+  --org: var(--orange, #E8953C);
+  --org-d: var(--orange-deep, #8A4E0F);
+  --org-s: var(--orange-soft, #FBEDD5);
+  --gld: var(--gold, #F2B84B);
+  --fmono: var(--font-px-mono, "FusionPixelMono", "FusionPixel", monospace);
+  --px-shadow: 0 3px 0 rgba(59, 46, 34, .30);
+  --px-shadow-press: 0 0 0 rgba(59, 46, 34, .30);
+}
+
+/* ── 0. 排布骨架：手机单栏 / 桌面双栏 70:30 ────────────────── */
+.sch-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.sch-layout > div { min-width: 0; }
+
+/* ═══════════════════════════════════════════════════════════════
+   Tab 1 · 像素拖拽日程表
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── 1. 手机首页顶栏：单行像素条（≤56px）─────────────────────
+   老板目视审查结论：问候 + 大绿积分卡 + 两行木纹控制栏要吃掉 330px，首屏根本看不到 22:00。
+   现在整条顶栏只放：日|周 切换 + ‹ 12月11日 周五 › + 导入 / 新建，一行排完。
+   桌面端日程顶栏（.sch-header）保持原样，桌面工作台各自有头图。 */
+.sch-topbar {
+  display: flex; align-items: center; gap: 6px;
+  width: 100%; min-width: 0;
+  box-sizing: border-box;
+  height: 52px; flex: none;
+  margin: 6px 0 6px; padding: 0 6px;
+  background:
+    repeating-linear-gradient(93deg, rgba(78,50,32,.05) 0 2px, transparent 2px 11px),
+    linear-gradient(178deg, #E8C89A 0%, #D6B680 100%);
+  border: 2px solid var(--ol);
+  border-bottom: 3px solid var(--ol);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.3), 0 3px 0 rgba(78,50,32,.28);
+}
+.sch-topbar .sch-view-seg { flex: none; box-shadow: 0 2px 0 var(--ol); }
+.sch-topbar .sch-view-seg button { padding: 5px 7px; }
+.sch-topbar .sch-date-nav { flex: 1 1 auto; min-width: 0; justify-content: center; gap: 3px; }
+.sch-topbar .sch-date-nav .nav-btn { width: 24px; height: 24px; flex: none; box-shadow: 0 2px 0 var(--ol); }
+.sch-topbar .sch-date-nav .nav-btn .ic { width: 12px; height: 12px; }
+.sch-topbar .sch-date-label {
+  min-width: 0; flex: 1 1 auto;
+  font-size: 11px; letter-spacing: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 紧凑工具按钮：图标 + 极短字，绝不再折成两行大框 */
+.sch-tbtn {
+  flex: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  height: 28px; padding: 0 6px;
+  font-family: var(--fmono); font-size: 10px; line-height: 1;
+  color: var(--ink);
+  background: var(--crd);
+  border: 2px solid var(--ol);
+  box-shadow: 0 2px 0 var(--ol);
+  cursor: pointer;
+  transition: transform 60ms linear, box-shadow 60ms linear, background .12s linear;
+}
+.sch-tbtn .ic { width: 12px; height: 12px; }
+.sch-tbtn:hover { background: var(--org-s); }
+.sch-tbtn:active { transform: translateY(2px); box-shadow: 0 0 0 var(--ol); }
+.sch-tbtn.primary { background: var(--grn); color: var(--crd); }
+.sch-tbtn.primary:hover { background: var(--grn-d); }
+.sch-actions { display: flex; gap: 4px; flex-wrap: nowrap; flex: none; }
+
+/* 手机外壳：六 Tab 导航占 64px，页面底部留白再收一点（桌面端的 #app-shell 不动） */
+@media (max-width: 959px) {
+  #app-shell { padding-bottom: calc(var(--tab-h) + 12px); }
+  #app-shell .page { padding: 0 12px; }
+}
+
+/* 桌面端旧的日程木栏（.sch-header）保留给桌面工作台使用；
+   手机端改用上面的 .sch-topbar，这里只宽屏生效，避免桌面样式被裁。 */
+.sch-header {
+  position: relative;
+  display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px; padding: 10px 14px; margin: 0 0 12px;
+  background:
+    repeating-linear-gradient(93deg, rgba(78,50,32,.05) 0 2px, transparent 2px 11px),
+    linear-gradient(178deg, #E8C89A 0%, #D6B680 100%);
+  border: 2px solid var(--ol);
+  border-bottom: 4px solid var(--ol);
+  box-shadow: inset 0 3px 0 rgba(255,255,255,.3), 0 4px 0 rgba(78,50,32,.28);
+}
+.sch-header::before, .sch-header::after {
+  content: ''; position: absolute; top: 50%; transform: translateY(-50%);
+  width: 10px; height: 10px; background: var(--gld);
+  border: 2px solid var(--ol); box-shadow: inset -1px -1px 0 rgba(0,0,0,.2);
+  pointer-events: none;
+}
+.sch-header::before { left: 5px; }
+.sch-header::after { right: 5px; }
+.sch-title {
+  font-family: var(--fmono); font-size: 14px; color: var(--ol);
+  letter-spacing: 1px; padding-left: 8px;
+}
+.sch-date-nav { display: flex; align-items: center; gap: 6px; }
+.sch-date-nav .nav-btn {
+  width: 26px; height: 26px; display: grid; place-items: center;
+  background: var(--crd); border: 2px solid var(--ol);
+  box-shadow: 0 2px 0 var(--ol); color: var(--ink); cursor: pointer;
+  font-family: var(--fmono); line-height: 1; padding: 0;
+  transition: transform 60ms linear, box-shadow 60ms linear;
+}
+.sch-date-nav .nav-btn:hover { background: var(--org-s); }
+.sch-date-nav .nav-btn:active { transform: translateY(2px); box-shadow: 0 0 0 var(--ol); }
+.sch-date-label {
+  font-family: var(--fmono); font-size: 12px; color: var(--ink);
+  min-width: 96px; text-align: center;
+}
+.sch-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.sch-actions .btn { padding: 5px 10px; font-size: 12px; }
+
+/* ── 2. 时间轴主体：羊皮纸 + 栅格 ─────────────────────────── */
+.sch-body {
+  position: relative;
+  /* 两端都由 JS 按「首屏剩余高度」把 07:00–24:00（17h）精确收成一屏（内联 max-height），
+     这里只给兜底：17h × 32px/h + 上下各 12px = 568px */
+  max-height: 568px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.sch-grid-wrap {
+  position: relative;
+  /* 轴 / 车道 / 块都以 box-sizing:border-box 相对 padding box 定位；
+     这里上下各留 12px，让 07:00 与 24:00 的刻度不被边框裁掉 */
+  box-sizing: border-box;
+  padding: 12px 0;
+  background-color: var(--bg);
+  background-image: radial-gradient(rgba(201,168,117,.32) 1px, transparent 1px);
+  background-size: 9px 9px;
+  background-attachment: local;
+  border: 2px solid var(--ol);
+  box-shadow: 0 3px 0 var(--ol);
+  overflow: hidden;
+  touch-action: pan-y;
+  -webkit-user-select: none; user-select: none;
+  transition: height .16s steps(4), padding-top .16s steps(4);
+}
+/* 放大档：轴变宽以容纳 15 分钟刻度 */
+.sch-grid-wrap[data-density="zoom"] { --sch-axis-w: 52px; }
+.sch-axis {
+  position: absolute; left: 0; top: 0; bottom: 0; width: var(--sch-axis-w);
+  z-index: 2; pointer-events: none;
+  background: linear-gradient(90deg, rgba(250,243,227,.96) 0, rgba(250,243,227,.96) var(--sch-axis-w), rgba(250,243,227,0) var(--sch-axis-w));
+  border-right: 1px solid var(--line-strong);
+}
+.sch-axis-tick {
+  position: absolute; left: 0; width: var(--sch-axis-w);
+  font-family: var(--fmono); font-size: 10px; color: var(--ink-2);
+  text-align: right; padding-right: 4px;
+  transform: translateY(-50%);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+/* 首尾两个刻度改为向内对齐，避免半行被容器裁切 */
+.sch-axis-tick.edge-top { transform: translateY(0); }
+.sch-axis-tick.edge-bot { transform: translateY(-100%); }
+/* 放大档的 15 分钟小刻度：更淡更小，只做参考 */
+.sch-grid-wrap[data-density="zoom"] .sch-axis-tick.sch-tick-minor {
+  font-size: 9px; color: var(--ink-3, #8A7A62); opacity: .78;
+}
+.sch-lanes { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.sch-lane-line {
+  position: absolute; left: 0; right: 0; height: 0;
+  border-top: 1px dashed var(--line-strong);
+  opacity: .75;
+}
+/* 紧凑档不画 30 分线（32px/h 下 16px 一根太密），只留整点 */
+.sch-lane-line.half { display: none; }
+/* 放大档每 15 分钟一条淡虚线 */
+.sch-lane-line.minor {
+  border-top: 1px dotted var(--line-strong);
+  opacity: .32;
+  left: var(--sch-axis-w);
+}
+/* 当前时间线：草绿脉冲 + 像素光标（z-index 31，压在所有块与放大层之上） */
+.sch-now {
+  position: absolute; left: var(--sch-axis-w); right: 0; height: 2px;
+  background: var(--grn);
+  box-shadow: 0 0 8px rgba(63,124,55,.65);
+  z-index: 31; pointer-events: none;
+  animation: sch-now-pulse 2s steps(4) infinite;
+}
+.sch-now::before {
+  content: ''; position: absolute; left: -4px; top: -4px;
+  width: 8px; height: 8px; background: var(--grn);
+  border: 2px solid var(--ol); box-shadow: 0 2px 0 var(--ol);
+}
+@keyframes sch-now-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .68; }
+}
+
+/* ── 3. 时间块卡牌：三色 + 像素硬投影 ────────────────────────── */
+.sch-block {
+  position: absolute;
+  left: var(--sch-axis-w); right: 6px;
+  box-sizing: border-box;
+  padding: 2px 26px 2px 8px;
+  background: var(--crd);
+  /* 紧凑档只留左侧色条（9px 高的块放 2px 上下边框会只剩 5px 内容） */
+  border: 0;
+  border-left: 4px solid var(--grn);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 2px 0 rgba(59,46,34,.22);
+  cursor: grab;
+  overflow: hidden;
+  z-index: 10;
+  touch-action: none;
+  transition: transform 60ms linear, box-shadow 60ms linear, height .14s steps(3);
+}
+/* 放大档：恢复完整像素卡边框（28px 的 15 分钟格放得下） */
+.sch-grid-wrap[data-density="zoom"] .sch-block {
+  border: 2px solid var(--ol);
+  border-left-width: 4px;
+  box-shadow: var(--px-shadow);
+}
+.sch-block:hover { box-shadow: 0 5px 0 rgba(59,46,34,.30); z-index: 12; }
+.sch-block:active { cursor: grabbing; }
+.sch-block.dragging {
+  opacity: .9;
+  transform: rotate(1.5deg) scale(1.015);
+  box-shadow: 0 8px 0 rgba(59,46,34,.35), 0 12px 24px rgba(0,0,0,.15);
+  z-index: 100;
+  cursor: grabbing;
+  background: rgba(255,253,246,.96);
+}
+/* 来源类型着色：日常（草绿）/ 小目标（琥珀）/ 待办（卡其）/ 自定义 */
+.sch-block[data-st="daily"] { border-left-color: var(--grn); background: var(--crd); }
+.sch-block[data-st="mini"] { border-left-color: var(--org); background: var(--org-s); }
+.sch-block[data-st="todo"] { border-left-color: var(--gld); background: var(--crd); }
+.sch-block[data-st="custom"] { border-left-color: var(--ink-3, #8A7A62); background: var(--crd); }
+.sch-block.done { background: var(--grn-s); border-left-color: var(--grn-d); }
+.sb-bar {
+  position: absolute; left: 0; top: 0; bottom: 0; width: 4px;
+  background: transparent; pointer-events: none;
+}
+.sb-title {
+  font-size: 11px; line-height: 14px; color: var(--ink);
+  font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 紧凑档：块内单行（emoji + 标题），line-height 12px，超出省略 */
+.sch-grid-wrap[data-density="compact"] .sb-title { line-height: 12px; font-size: 11px; }
+.sb-time {
+  font-family: var(--fmono); font-size: 10px; line-height: 1.3;
+  color: var(--ink-2, #6E5C46);
+  white-space: nowrap;
+  display: none;                     /* 紧凑档只显示标题，悬停看时间胶囊 */
+}
+.sch-grid-wrap[data-density="zoom"] .sb-time { display: block; }
+.sch-block.done .sb-title { text-decoration: line-through; opacity: .8; }
+.sb-check {
+  position: absolute; right: 4px; top: 4px;
+  width: 14px; height: 14px; display: grid; place-items: center;
+  background: var(--grn); color: var(--crd);
+  border: 2px solid var(--ol);
+  font-size: 9px; line-height: 1;
+}
+/* 拉伸把手：命中区 22px、视觉条 6px —— 用 ::before 扩大热区不改视觉，
+   手机上 7px 的热区根本抓不住（低于 44px 可点标准）。 */
+.sch-block .sch-handle {
+  position: absolute; left: 0; right: 0; height: 22px;
+  cursor: ns-resize; z-index: 3;
+}
+.sch-block .sch-handle.top { top: -8px; }
+.sch-block .sch-handle.bot { bottom: -8px; }
+.sch-block .sch-handle::before {
+  content: ''; position: absolute; left: 0; right: 0; height: 6px;
+  background: transparent; transition: background .1s linear;
+}
+.sch-block .sch-handle.top::before { top: 8px; }
+.sch-block .sch-handle.bot::before { bottom: 8px; }
+.sch-block:hover .sch-handle::before { background: rgba(59,46,34,.28); }
+/* 超短块把手收窄，避免两个把手互相重叠吃掉整个块 */
+.sch-block.tiny .sch-handle { height: 12px; }
+.sch-block.tiny .sch-handle.top { top: -4px; }
+.sch-block.tiny .sch-handle.bot { bottom: -4px; }
+.sch-block.tiny .sch-handle::before { display: none; }
+/* 短块：隐藏时间行，避免拥挤 */
+.sch-block.short { padding-top: 2px; padding-bottom: 2px; }
+.sch-block.short .sb-time { display: none; }
+.sch-block.short .sb-title { font-size: 10px; line-height: 12px; }
+/* 32px/h 的紧凑档也保留卡面：30 分钟块 = 16px，单行标题 12px 行高塞得下，不溢出；
+   只有 15 分钟（≈8px）超短块退化成纯色条，靠 hover 的时间胶囊补全信息 */
+.sch-block.tiny { padding: 0; border-left-width: 6px; }
+.sch-block.tiny .sb-title,
+.sch-block.tiny .sb-time,
+.sch-block.tiny .sb-check { display: none; }
+.sch-block.tiny:hover { filter: brightness(1.05); }
+/* 悬停时间胶囊：短块/超短块在块右侧浮出，不遮挡本体 */
+.sch-block.short::after,
+.sch-block.tiny::after {
+  content: attr(data-tip); position: absolute; left: 100%; top: 0;
+  margin-left: 6px; padding: 1px 6px;
+  background: var(--ink, #46382B); color: var(--crd);
+  font: 10px/1.3 var(--fmono);
+  border: 2px solid var(--ol); white-space: nowrap;
+  opacity: 0; pointer-events: none; z-index: 60;
+  transition: opacity .1s linear;
+}
+.sch-block.short:hover::after,
+.sch-block.tiny:hover::after { opacity: 1; }
+.sch-block.short:hover,
+.sch-block.tiny:hover { z-index: 60; }
+
+/* ── 4a. 折叠条：放大态的「其余时段」占位（21px，可点击展开，不可落位）──
+   默认窗口 07:00–24:00 本身是一整块，只有凌晨块把窗口扩到 07:00 之前才会出现顶部折叠条 */
+.sch-fold-layer {
+  position: absolute; inset: 0; z-index: 20; pointer-events: none;
+}
+.sch-fold-bar {
+  position: absolute; left: 0; right: 0;
+  display: flex; align-items: center; gap: 6px;
+  padding: 0 10px 0 calc(var(--sch-axis-w) + 8px);
+  box-sizing: border-box;
+  background:
+    repeating-linear-gradient(90deg, rgba(78,50,32,.10) 0 4px, transparent 4px 9px),
+    linear-gradient(178deg, #E4D3AF 0%, #CDB489 100%);
+  border-top: 2px solid var(--ol);
+  border-bottom: 2px solid var(--ol);
+  font-family: var(--fmono); font-size: 10px; color: var(--ol);
+  cursor: pointer; pointer-events: auto;
+  white-space: nowrap; overflow: hidden;
+  transition: background .1s linear;
+}
+.sch-fold-bar:hover { background: var(--org-s); }
+.sch-fold-bar .sfb-ico { flex: none; font-size: 9px; }
+.sch-fold-bar .sfb-text { flex: none; font-weight: 700; }
+.sch-fold-bar .sfb-count {
+  flex: none; padding: 0 5px;
+  background: var(--crd); border: 2px solid var(--ol);
+}
+/* 紧凑条（21px）里「共 N 项 / 点这里展开」放不下，统一隐藏，只留时段 */
+.sch-fold-bar .sfb-count,
+.sch-fold-bar .sfb-hint { display: none; }
+.sch-fold-bar .sfb-text { font-size: 10px; line-height: 1; }
+/* 拖拽进行中：折叠条明确显示「松开无效」 */
+body.sch-dragging .sch-fold-bar {
+  background: repeating-linear-gradient(45deg, rgba(180,74,64,.18) 0 6px, transparent 6px 12px);
+  cursor: not-allowed;
+}
+
+/* ── 4b. 拖拽幽灵 / 落点预览 / 空态引导 ──────────────────────── */
+.sch-block.dragging + .sch-snap-preview,
+.sch-snap-preview {
+  position: absolute; left: var(--sch-axis-w); right: 6px;
+  border: 2px dashed var(--grn);
+  background: rgba(63,124,55,.08);
+  z-index: 40; pointer-events: none;
+  animation: sch-snap-pulse .4s steps(2) infinite;
+}
+/* 落点预览上的时间读数：拖拽时始终可见 */
+.sch-snap-preview::after {
+  content: attr(data-label);
+  position: absolute; left: 8px; top: 0;
+  font: 10px/1.4 var(--fmono); color: var(--grn-d);
+  background: rgba(255,253,246,.94);
+  padding: 0 5px; border: 1px solid var(--grn);
+  white-space: nowrap;
+}
+/* 空态：窗口内没有块时在 09:00 位置显示像素虚线框 + 引导，steps(2) 闪烁 */
+.sch-empty-hint {
+  position: absolute; left: calc(var(--sch-axis-w) + 12px); right: 14px;
+  transform: translateY(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  padding: 8px 6px;
+  border: 2px dashed var(--line-strong, #D8C9A6);
+  background: rgba(255,253,246,.72);
+  font-family: var(--fmono); font-size: 11px; color: var(--ink-3, #8A7A62);
+  pointer-events: none; z-index: 3;
+  animation: sch-empty-blink 1.4s steps(2) infinite;
+}
+.sch-empty-hint .seh-sub { font-size: 9px; opacity: .8; }
+@keyframes sch-empty-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .62; }
+}
+@keyframes sch-snap-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .55; }
+}
+/* 像素尘土粒子：schedule-engine.js 的 dust() 以 fp-burst-fly 驱动，
+   全局未定义该关键帧时粒子会停在原地，故在此补齐。 */
+i.fp-burst {
+  animation: fp-burst-fly 600ms steps(8, end) forwards;
+}
+@keyframes fp-burst-fly {
+  0%   { opacity: 1; transform: translate(0, 0); }
+  100% { opacity: 0; transform: translate(var(--dx, 0), var(--dy, -24px)); }
+}
+.sch-resize-tip {
+  position: fixed; z-index: 10000; pointer-events: none;
+  padding: 2px 8px;
+  background: var(--ink, #46382B); color: var(--crd);
+  font: 11px var(--fmono);
+  border: 2px solid var(--ol);
+  box-shadow: 0 2px 0 rgba(0,0,0,.25);
+  white-space: nowrap;
+}
+
+/* ── 5. 待排入日程手牌区 ────────────────────────────────────── */
+.sch-pool {
+  background: var(--bg-2, #F3E9D2);
+  border: 2px solid var(--ol);
+  box-shadow: 0 3px 0 var(--ol);
+  padding: 8px;
+  min-width: 0;
+  display: flex; flex-direction: column;
+  max-height: 70vh;
+}
+.sch-pool-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 6px;
+  padding: 0 2px 8px;
+  border-bottom: 2px solid var(--line-strong, #D8C9A6);
+  margin-bottom: 8px;
+  flex: none;
+}
+.sch-pool-title {
+  font-family: var(--fmono); font-size: 12px; color: var(--ink);
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.sch-pool-count {
+  font-family: var(--fmono); font-size: 10px; color: var(--org-d, #8A4E0F);
+  background: var(--org-s); border: 2px solid var(--org);
+  padding: 0 6px; flex: none;
+}
+.sch-pool-list {
+  display: flex; flex-direction: column; gap: 6px;
+  overflow-y: auto; min-height: 0;
+}
+/* ── 5a. 「打牌式」手牌：Hover 上浮弹出（像准备打出） ─────────── */
+.sch-pool-card {
+  position: relative;
+  background: var(--crd);
+  border: 2px solid var(--ol);
+  border-left: 4px solid var(--gld);
+  box-shadow: 0 2px 0 var(--ol);
+  padding: 6px 8px 6px 10px;
+  cursor: grab;
+  touch-action: none;                 /* 手牌上不滚页，交给拖拽引擎 */
+  -webkit-user-select: none; user-select: none;
+  z-index: 1;
+  transition: transform .16s cubic-bezier(.2,.8,.3,1),
+              box-shadow .16s linear,
+              border-color .12s linear,
+              border-left-width .12s linear,
+              background .12s linear;
+}
+/* 触摸设备没有 hover → 用 :active 给按下反馈，避免「点一下就卡在抬起态」 */
+.sch-pool-card:active {
+  transform: translateY(2px) scale(.995);
+  box-shadow: 0 0 0 var(--ol);
+  cursor: grabbing;
+}
+/* 仅在真·指针设备上启用抬起弹出：-6px 上浮 + 微放大 + 微倾 + 硬投影加深 + 金边 */
+@media (hover: hover) and (pointer: fine) {
+  .sch-pool-card:hover {
+    transform: translateY(-6px) scale(1.025) rotate(-1.2deg);
+    border-color: var(--gld);
+    box-shadow:
+      0 8px 0 rgba(59,46,34,.22),
+      0 12px 16px rgba(0,0,0,.14),
+      0 0 0 2px var(--ol),
+      inset 0 0 0 2px rgba(242,184,75,.55);
+    border-left-width: 8px;
+    background: var(--org-s);
+    z-index: 20;
+  }
+}
+/* 选中态（点一下 / 开始拖）：常驻抬起 + 草绿边，表示「已选，可拖」 */
+.sch-pool-card.is-selected {
+  transform: translateY(-4px);
+  border-color: var(--grn);
+  border-left-color: var(--grn);
+  box-shadow: 0 5px 0 rgba(63,124,55,.28), 0 0 0 2px var(--grn);
+  z-index: 19;
+  background: var(--grn-s);
+}
+/* 作为拖拽源时：原卡半透明降调，幽灵卡跟随指针 */
+.sch-pool-card.is-dragging-src {
+  opacity: .42;
+  filter: grayscale(.4);
+  transform: none;
+  box-shadow: 0 0 0 var(--ol);
+}
+.sch-pool-card .pc-title {
+  font-size: 12px; line-height: 14px; font-weight: 700; color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sch-pool-card .pc-meta {
+  font-family: var(--fmono); font-size: 10px; line-height: 13px;
+  color: var(--ink-2, #6E5C46); margin-top: 1px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 卡面右上角的「抓牌」小点：暗示可拖 */
+.sch-pool-card::after {
+  content: '⋮⋮'; position: absolute; right: 4px; top: 2px;
+  font-size: 9px; line-height: 1; color: var(--ink-3, #8A7A62);
+  letter-spacing: -2px; opacity: .55; pointer-events: none;
+}
+
+/* 拖拽中的幽灵卡：脱离文档流，跟随指针，略倾斜带硬投影 */
+.sch-ghost {
+  position: fixed; z-index: 9998; pointer-events: none;
+  margin: 0;
+  transform: rotate(-2deg) scale(1.04);
+  box-shadow: 0 10px 0 rgba(59,46,34,.28), 0 16px 22px rgba(0,0,0,.2) !important;
+  border-color: var(--gld) !important;
+  background: var(--crd) !important;
+  opacity: .96;
+}
+body.sch-dragging { cursor: grabbing; }
+body.sch-dragging .sch-pool-card { cursor: grabbing; }
+.sch-pool-empty {
+  font-size: 11px; color: var(--ink-3, #8A7A62);
+  text-align: center; padding: 14px 6px; line-height: 1.7;
+}
+
+/* ── 5b. 手机端手牌底部抽屉（sticky，不脱离文档流，避免与 tabbar 打架） ──
+   收起态 88px（首屏可见把手 + 横向卡槽）；展开态 280px。
+   z-index 40 < tabbar 的 50。 */
+@media (max-width: 959px) {
+  .sch-pool.sch-pool-drawer {
+    position: sticky; bottom: 0; z-index: 40;
+    max-height: none;
+    padding: 0;
+    background: var(--bg-2, #F3E9D2);
+    box-shadow: 0 -3px 0 var(--ol), 0 -8px 14px rgba(0,0,0,.1);
+    /* 收起态是「细条」：只留把手一行；卡槽隐藏，绝不让卡牌在自己后面漏出一条毛边 */
+    overflow: hidden;
+    flex: none;
+  }
+  .sch-pool-drawer .sch-pool-head {
+    padding: 6px 10px; margin-bottom: 0;
+    cursor: pointer;
+    border-bottom: 2px solid var(--ol);
+    background:
+      repeating-linear-gradient(93deg, rgba(78,50,32,.06) 0 2px, transparent 2px 11px),
+      linear-gradient(178deg, #E8C89A 0%, #D6B680 100%);
+  }
+  .sch-pool-drawer .sch-pool-head .dp-caret { transition: transform .16s steps(3); }
+  .sch-pool-drawer.is-open .sch-pool-head .dp-caret { transform: rotate(180deg); }
+  .sch-pool-drawer .sch-pool-list {
+    display: none;                 /* 收起态只露把手：首屏把高度全留给 07:00–24:00 */
+  }
+  .sch-pool-drawer.is-open .sch-pool-list {
+    display: flex;
+    flex-direction: row; gap: 8px;
+    overflow-x: auto; overflow-y: hidden;
+    padding: 8px 10px;
+    scroll-snap-type: x mandatory;
+    max-height: 64px;
+  }
+  .sch-pool-drawer.is-open .sch-pool-list {
+    flex-wrap: wrap; overflow-x: hidden; overflow-y: auto;
+    max-height: 236px;
+  }
+  /* 手机横滑卡槽：卡宽 92px、高 56px、scroll-snap */
+  .sch-pool-drawer .sch-pool-card {
+    flex: none; width: 104px; height: 56px;
+    padding: 4px 6px 4px 8px;
+    scroll-snap-align: start;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .sch-pool-drawer.is-open .sch-pool-card { width: calc(50% - 4px); }
+  .sch-pool-drawer .sch-pool-card::after { display: none; }
+}
+
+/* ── 5c. 手机端「日 / 周」像素分段开关 ─────────────────────────── */
+.sch-view-seg {
+  display: inline-flex; flex: none;
+  border: 2px solid var(--ol);
+  box-shadow: 0 2px 0 var(--ol);
+  background: var(--crd);
+}
+.sch-view-seg button {
+  font-family: var(--fmono); font-size: 11px; line-height: 1;
+  padding: 5px 9px;
+  background: transparent; color: var(--ink-2, #6E5C46);
+  border: 0; cursor: pointer;
+  transition: background .1s linear, color .1s linear;
+}
+.sch-view-seg button + button { border-left: 2px solid var(--ol); }
+.sch-view-seg button.on { background: var(--grn); color: var(--crd); font-weight: 700; }
+.sch-view-seg button:not(.on):hover { background: var(--org-s); }
+/* 桌面端不做周视图（P2），分段开关隐藏 */
+@media (min-width: 960px) {
+  .sch-view-seg { display: none; }
+}
+
+/* ── 5d. 手机端整周栅格：最左竖排时间轴 + 周一~周日 7 列（17h × 30px/h = 510px）
+   纵轴=时间、横轴=星期，和日视图同一套 07:00–24:00 窗口；底部不再有任何横排刻度。 */
+.sch-week {
+  border: 2px solid var(--ol);
+  box-shadow: 0 3px 0 var(--ol);
+  background-color: var(--bg);
+  background-image: radial-gradient(rgba(201,168,117,.26) 1px, transparent 1px);
+  background-size: 9px 9px;
+  padding: 4px 4px 6px;
+  min-width: 0;
+  margin-bottom: 6px;
+}
+/* 极简提示行：不再重复「12月7日–12月13日」副标题（跨度已在顶栏单行显示） */
+.sch-week-top {
+  display: flex; align-items: center; justify-content: flex-end;
+  gap: 6px; height: 16px; padding: 0 2px 2px;
+  font-family: var(--fmono); font-size: 9px; color: var(--ink-3, #8A7A62);
+}
+.sch-week-grid {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 0;
+  min-width: 0;
+  border-top: 2px solid var(--ol);
+}
+/* 最左竖排时间刻度栏：宽 36px，FusionPixelMono 10px */
+.sch-week-rail {
+  position: relative;
+  width: 36px;
+  border-right: 2px solid var(--ol);
+  background: rgba(250,243,227,.82);
+  font-family: var(--fmono);
+}
+.sch-week-rail .swr-head { height: 32px; border-bottom: 2px solid var(--ol); }
+.sch-week-rail .swr-ticks {
+  position: relative; height: var(--swr-body-h, 300px);
+}
+.sch-week-rail .swr-tick {
+  position: absolute; left: 0; width: 100%;
+  transform: translateY(-50%);
+  font-size: 10px; line-height: 1.1; color: var(--ink-2, #6E5C46);
+  text-align: center; letter-spacing: -.3px;
+  white-space: nowrap;
+}
+/* 首尾刻度向内对齐，07:00 / 22:00 不被边框裁半行 */
+.sch-week-rail .swr-tick.is-top { transform: translateY(0); }
+.sch-week-rail .swr-tick.is-bot { transform: translateY(-100%); }
+
+.sch-week-cols {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0;
+  min-width: 0;
+}
+/* 每小时一条水平参考线，跨满 7 列：让每列里的时间块与左侧刻度肉眼对齐 */
+.sch-week-cols .swr-lines {
+  position: absolute; left: 0; right: 0; top: 32px;
+  height: var(--swr-body-h, 300px);
+  pointer-events: none; z-index: 0;
+}
+.sch-week-cols .swr-line {
+  position: absolute; left: 0; right: 0; height: 0;
+  border-top: 1px dashed rgba(138,122,98,.22);
+}
+.sch-week-cols .swr-line.is-major { border-top: 1px dashed rgba(138,122,98,.44); }
+.sch-week-col {
+  position: relative; min-width: 0; z-index: 1;
+  border-right: 2px solid var(--line-strong, #D8C9A6);
+  cursor: pointer;
+  background: transparent;
+  transition: background .1s linear;
+}
+.sch-week-col:last-child { border-right: 0; }
+.sch-week-col:hover { background: rgba(242,184,75,.14); }
+.sch-week-col.is-today { box-shadow: inset 0 0 0 2px var(--org); }
+.sch-week-head {
+  height: 32px; padding: 2px 0 0;
+  text-align: center; font-family: var(--fmono);
+  border-bottom: 2px solid var(--ol);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  line-height: 1.15;
+  background: rgba(250,243,227,.7);
+}
+.sch-week-head b { font-size: 11px; color: var(--ol); }
+.sch-week-col.is-today .sch-week-head b { color: var(--org-d, #8A4E0F); }
+.sch-week-head small { font-size: 9px; color: var(--ink-3, #8A7A62); }
+.sch-week-body {
+  position: relative;
+  height: 300px;                          /* 15h × 20px/h（JS 同步写入精确高度） */
+  overflow: hidden;
+}
+/* 每列内的块：4px 左侧色条 + 半透明底，只画不拖 */
+.sch-week-block {
+  position: absolute; left: 2px; right: 2px;
+  border-left: 4px solid var(--grn);
+  background: rgba(63,124,55,.22);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+.sch-week-block[data-st="mini"] { border-left-color: var(--org); background: rgba(232,149,60,.24); }
+.sch-week-block[data-st="todo"] { border-left-color: var(--gld); background: rgba(242,184,75,.26); }
+.sch-week-block[data-st="custom"] { border-left-color: var(--ink-3, #8A7A62); background: rgba(138,122,98,.22); }
+.sch-week-block.done { opacity: .55; }
+/* 旧版底部横排刻度（08:00 / 14:00 / 22:00）已废弃：容器早已删除，这里留空规则兜底 */
+.sch-week-axis { display: none; }
+/* 空周提示：绝对定位在表体中线，不占高度、不打断 07:00–22:00 一屏 */
+.sch-week-cols .sch-week-empty {
+  position: absolute; left: 0; right: 0;
+  transform: translateY(-50%);
+  padding: 0 8px; text-align: center;
+  font-size: 11px; line-height: 1.5;
+  color: var(--ink-3, #8A7A62);
+  pointer-events: none; z-index: 2;
+}
+
+/* 屏幕阅读器专用播报节点（放大/回缩状态） */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ── 6. 详情浮层（复盘卡） ──────────────────────────────────── */
+.sch-detail { font-size: 12px; line-height: 1.8; }
+.sch-detail .sd-title {
+  font-family: var(--fmono); font-size: 14px; color: var(--ink);
+  padding-bottom: 6px; margin-bottom: 6px;
+  border-bottom: 2px dashed var(--line-strong);
+}
+.sch-detail .sd-row {
+  display: flex; align-items: baseline; gap: 8px; padding: 2px 0;
+}
+.sch-detail .sd-label {
+  flex: none; width: 3.2em; color: var(--ink-3, #8A7A62); font-size: 11px;
+}
+.sch-detail .sd-val { color: var(--ink); min-width: 0; word-break: break-all; }
+
+/* ═══════════════════════════════════════════════════════════════
+   Tab 2 · 像素 RPG 四栏公告板（自由委托 / 每日修行 / 阶段悬赏 / 长期主线）
+   ═══════════════════════════════════════════════════════════════ */
+.qb-wrap { min-width: 0; }
+.qb-quick {
+  display: flex; gap: 6px; align-items: stretch;
+  margin-bottom: 10px;
+}
+.qb-quick input {
+  flex: 1; min-width: 0;
+  font-family: inherit; font-size: 12px; color: var(--ink);
+  background: var(--crd);
+  border: 2px solid var(--ol);
+  box-shadow: inset 0 2px 0 rgba(59,46,34,.06);
+  padding: 6px 8px;
+  outline: none;
+}
+.qb-quick input::placeholder { color: var(--ink-3, #8A7A62); }
+.qb-quick input:focus {
+  border-color: var(--org);
+  box-shadow: 0 0 0 2px var(--org-s);
+}
+.qb-quick .btn { flex: none; white-space: nowrap; }
+
+.qb-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.qb-col {
+  position: relative;
+  background: var(--crd);
+  border: 2px solid var(--ol);
+  box-shadow:
+    inset 0 0 0 2px rgba(255,248,231,.85),
+    inset 0 3px 0 rgba(255,255,255,.5),
+    0 4px 0 rgba(59,46,34,.26);
+  display: flex; flex-direction: column; min-width: 0;
+}
+/* 四角金色铆钉 */
+.qb-col::before {
+  content: ''; position: absolute; inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--gld), var(--gld)),
+    linear-gradient(var(--gld), var(--gld)),
+    linear-gradient(var(--gld), var(--gld)),
+    linear-gradient(var(--gld), var(--gld));
+  background-size: 6px 6px;
+  background-position:
+    4px 4px, calc(100% - 4px) 4px,
+    4px calc(100% - 4px), calc(100% - 4px) calc(100% - 4px);
+  background-repeat: no-repeat;
+  opacity: .9;
+}
+.qb-col-head {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 10px;
+  font-family: var(--fmono); font-size: 12px; font-weight: 700;
+  color: var(--ol);
+  border-bottom: 2px solid var(--ol);
+  background:
+    repeating-linear-gradient(93deg, rgba(78,50,32,.06) 0 2px, transparent 2px 11px),
+    linear-gradient(178deg, #E8C89A 0%, #D6B680 100%);
+}
+.qb-ico { display: inline-flex; align-items: center; line-height: 1; }
+.qb-count {
+  margin-left: auto;
+  font-family: var(--fmono); font-size: 10px;
+  background: var(--gld); color: var(--ol);
+  border: 2px solid var(--ol);
+  padding: 0 5px; flex: none;
+}
+.qb-col-body {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 8px; min-width: 0;
+}
+/* 四栏差异化：顶条颜色区分 */
+.qb-col[data-kind="commission"] .qb-col-head { box-shadow: inset 0 3px 0 var(--gld); }
+.qb-col[data-kind="daily"] .qb-col-head { box-shadow: inset 0 3px 0 var(--grn); }
+.qb-col[data-kind="bounty"] .qb-col-head { box-shadow: inset 0 3px 0 var(--org); }
+.qb-col[data-kind="mainline"] .qb-col-head { box-shadow: inset 0 3px 0 var(--ink-3, #8A7A62); }
+
+/* 悬赏纸条卡 */
+.qb-card {
+  position: relative;
+  background: var(--bg);
+  border: 2px solid var(--ol);
+  border-left: 4px solid var(--line-strong, #D8C9A6);
+  box-shadow: 0 2px 0 rgba(59,46,34,.22);
+  padding: 6px 8px;
+  cursor: pointer;
+  transition: transform 60ms linear, box-shadow 60ms linear, background 60ms linear;
+}
+.qb-card:hover {
+  background: var(--org-s);
+  box-shadow: 0 4px 0 rgba(59,46,34,.26);
+}
+.qb-card:active { transform: translateY(2px); box-shadow: 0 0 0 rgba(59,46,34,.26); }
+.qb-card[data-kind="commission"] { border-left-color: var(--gld); }
+.qb-card[data-kind="daily"] { border-left-color: var(--grn); }
+.qb-card[data-kind="bounty"] { border-left-color: var(--org); }
+.qb-card[data-kind="mainline"] { border-left-color: var(--ink-3, #8A7A62); }
+.qc-title {
+  display: flex; align-items: baseline; gap: 4px;
+  font-size: 12px; line-height: 1.35; color: var(--ink);
+  font-weight: 700;
+  word-break: break-word;
+}
+.qc-emoji { flex: none; line-height: 1; }
+.qc-meta {
+  font-family: var(--fmono); font-size: 10px; color: var(--ink-2, #6E5C46);
+  margin-top: 2px; line-height: 1.4;
+}
+.qc-actions {
+  display: flex; gap: 4px; flex-wrap: wrap;
+  margin-top: 6px;
+}
+.qc-mini-btn {
+  font-family: var(--fmono); font-size: 10px; line-height: 1;
+  padding: 4px 7px;
+  background: var(--crd); color: var(--ink);
+  border: 2px solid var(--ol);
+  box-shadow: 0 2px 0 var(--ol);
+  cursor: pointer;
+  transition: transform 60ms linear, box-shadow 60ms linear, background 60ms linear;
+}
+.qc-mini-btn:hover { background: var(--grn-s); }
+.qc-mini-btn:active { transform: translateY(2px); box-shadow: 0 0 0 var(--ol); }
+.qc-mini-btn.primary { background: var(--grn); color: var(--crd); border-color: var(--grn-d); }
+.qc-mini-btn.primary:hover { background: var(--grn-d); }
+.qb-empty {
+  font-size: 11px; color: var(--ink-3, #8A7A62);
+  text-align: center; padding: 10px 4px;
+  border: 2px dashed var(--line-strong, #D8C9A6);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Tab 2 · 第一层「像素 RPG 总览板」增量样式
+   星露谷 / 冒险者公会公告板：羊皮纸底 + 木棕像素边框 + 边角铆钉
+   + 悬赏纸条卡（图钉 + 索引号）+ steps(10) 像素进度条 + 像素彩旗统计条
+   两端共用（手机 app.css 与桌面 styles.css 都桥接在这里）
+   ═══════════════════════════════════════════════════════════════ */
+.qb-wrap {
+  --qb-wood: #8B5E3C;
+  --qb-wood-d: #5C3A21;
+  --qb-wood-l: #B98A5E;
+  --qb-parch: #FBF0D7;
+  --qb-parch-2: #F3E4C2;
+  --qb-ink: #3B2E22;
+  --qb-sel: #4A3524;
+}
+.gp-head-wrap { padding-bottom: 6px; }
+.gp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; min-width: 0; }
+.gp-head-l { min-width: 0; }
+.gp-title {
+  font-family: var(--fmono); font-size: 24px; line-height: 1.15; color: var(--ol);
+  text-shadow: 2px 2px 0 rgba(242,184,75,.42);
+  letter-spacing: 1px;
+}
+.gp-sub { margin-top: 2px; font-size: 12px; color: var(--ink-2, #6E5C46); }
+.gp-head-r { color: var(--gld); opacity: .9; display: inline-flex; }
+.gp-head-r .ic { width: 24px; height: 24px; }
+
+/* 像素彩旗（repeating 三角旗，steps 微动） */
+.qb-bunting {
+  height: 10px;
+  margin: 0 2px 8px;
+  border: 2px solid var(--ol);
+  background:
+    repeating-linear-gradient(90deg,
+      var(--red, #B44A40) 0 8px, var(--gld) 8px 16px, var(--grn) 16px 24px, var(--org) 24px 32px);
+  background-size: 32px 6px;
+  background-repeat: repeat-x;
+  background-position: 0 0;
+  box-shadow: inset 0 -3px 0 rgba(59,46,34,.18);
+  animation: qb-bunting-scroll 1.6s steps(8) infinite;
+}
+@keyframes qb-bunting-scroll { to { background-position: 32px 0; } }
+
+/* 「你的冒险进度」统计条 */
+.qb-stats {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0; margin: 0 0 10px;
+  border: 2px solid var(--ol);
+  background: var(--qb-parch, #FBF0D7);
+  box-shadow: 0 3px 0 rgba(59,46,34,.24), inset 0 0 0 2px rgba(255,248,231,.8);
+}
+.qb-stat {
+  display: flex; align-items: center; gap: 6px;
+  padding: 7px 8px; min-width: 0;
+  border-right: 2px dashed var(--line-strong, #D8C9A6);
+}
+.qb-stat:last-child { border-right: 0; }
+.qb-stat-ico { flex: none; width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; }
+.qb-stat-ico .ic { width: 16px; height: 16px; display: block; }
+.qb-stat-ico svg { display: block; }
+.qb-stat-ico.grn { color: var(--grn); }
+.qb-stat-ico.org { color: var(--org); }
+.qb-stat-ico.gld { color: #C08A1E; }
+.qb-stat-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.1; }
+.qb-stat-txt b {
+  font-family: var(--fmono); font-size: 18px; color: var(--ol);
+  font-variant-numeric: tabular-nums;
+}
+.qb-stat-txt span { font-size: 10px; color: var(--ink-2, #6E5C46); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 区容器：木棕像素边框 + 铆钉（沿用 .qb-col::before 的四角金钉） + 羊皮纸底 */
+.qb-col {
+  background:
+    repeating-linear-gradient(0deg, rgba(139,94,60,.045) 0 1px, transparent 1px 5px),
+    var(--qb-parch, #FBF0D7);
+  border-color: var(--qb-wood-d, #5C3A21);
+  box-shadow:
+    inset 0 0 0 2px rgba(255,248,231,.9),
+    inset 0 3px 0 rgba(255,255,255,.55),
+    0 4px 0 rgba(59,46,34,.28);
+}
+.qb-col::after {
+  /* 木棕内外双层框 */
+  content: ''; position: absolute; inset: 2px;
+  border: 2px solid rgba(139,94,60,.34);
+  pointer-events: none;
+}
+.qb-col-head {
+  cursor: pointer;
+  border-bottom: 2px solid var(--qb-wood-d, #5C3A21);
+  background:
+    repeating-linear-gradient(93deg, rgba(78,50,32,.10) 0 2px, transparent 2px 11px),
+    linear-gradient(178deg, #C48B55 0%, #9C6637 100%);
+  color: #FFF6DC;
+  text-shadow: 1px 1px 0 rgba(59,46,34,.55);
+  padding: 8px 10px;
+  gap: 6px;
+}
+.qb-col-head:hover { filter: brightness(1.06); }
+.qb-col-head:active { transform: translateY(1px); }
+.qb-col-title { font-family: var(--fmono); font-size: 13px; font-weight: 700; white-space: nowrap; letter-spacing: 0; }
+/* 桌面端 styles.css 没有 --font-px-mono，桥接到 --font-num；手机端 app.css 已有 --font-px-mono */
+.qb-wrap { --fmono: var(--font-px-mono, var(--font-num, "FusionPixelMono", "FusionPixel", monospace)); }
+.qb-ico { color: #FFE6A8; }
+.qb-count {
+  margin-left: 0;
+  background: #FFE6A8; color: #4A3524; border: 2px solid #4A3524;
+}
+.qb-badge-alert {
+  font-family: var(--fmono); font-size: 10px; line-height: 1;
+  padding: 2px 4px; background: var(--red, #B44A40); color: #FFF3EA;
+  border: 2px solid #4A3524;
+}
+.qb-enter {
+  margin-left: auto;
+  font-size: 10px; font-family: var(--fmono);
+  color: #FFF6DC; opacity: .92; flex: none;
+  white-space: nowrap;
+}
+
+/* 悬赏纸条卡：横向纸纹 + 右上图钉 + 左侧索引号 */
+.qb-card {
+  background:
+    repeating-linear-gradient(0deg, rgba(107,69,44,.035) 0 1px, transparent 1px 4px),
+    var(--crd, #FFFDF6);
+  border: 2px solid var(--ol);
+  border-left-width: 5px;
+  padding: 7px 9px 7px 26px;
+  transition: transform 90ms steps(2), box-shadow 90ms linear, background 90ms linear;
+}
+.qb-card:hover {
+  background:
+    repeating-linear-gradient(0deg, rgba(107,69,44,.035) 0 1px, transparent 1px 4px),
+    var(--org-s);
+  box-shadow: 0 4px 0 rgba(59,46,34,.28), 0 0 0 2px rgba(242,184,75,.35);
+}
+.qb-card:focus-visible { outline: 3px solid var(--org); outline-offset: 1px; }
+.qb-idx {
+  position: absolute; left: 4px; top: 6px;
+  width: 14px; height: 14px; line-height: 12px;
+  text-align: center;
+  font-family: var(--fmono); font-size: 9px;
+  color: #FFF6DC; background: var(--qb-wood, #8B5E3C);
+  border: 1px solid var(--ol);
+}
+.qb-pin {
+  position: absolute; right: 6px; top: 5px;
+  width: 6px; height: 6px;
+  background: var(--gld); border: 1px solid var(--ol);
+  box-shadow: 1px 1px 0 rgba(59,46,34,.3);
+}
+.qb-card.is-done { opacity: .62; border-left-color: var(--line-strong, #D8C9A6); }
+.qb-card.is-done .qc-name { text-decoration: line-through; }
+.qc-name { min-width: 0; word-break: break-word; }
+.qb-card .qc-title { padding-right: 12px; }
+.qb-row .qc-title { padding-right: 0; }
+
+/* 卡片标签 / 备注 */
+.qc-tag {
+  flex: none; margin-left: 2px;
+  font-family: var(--fmono); font-size: 9px; line-height: 1.35;
+  padding: 0 3px; border: 1px solid var(--ol);
+  font-style: normal;
+}
+.qc-tag.fire { background: var(--org-s); color: var(--org-d, #8A4E0F); }
+.qc-tag.wait { background: #FBE1DC; color: #93342B; }
+.qc-tag.gray { background: var(--bg-2, #F3E9D2); color: var(--ink-2, #6E5C46); }
+.qc-note { font-size: 11px; color: var(--ink-2, #6E5C46); margin-top: 2px; line-height: 1.5; word-break: break-word; }
+
+/* steps(10) 像素进度条 */
+.qb-pbar {
+  display: flex; align-items: center; gap: 2px;
+  margin-top: 5px; height: 12px;
+}
+.qb-pbar-cell {
+  flex: 1 1 0; height: 10px; min-width: 2px;
+  background: rgba(59,46,34,.10);
+  border: 1px solid rgba(59,46,34,.24);
+}
+.qb-pbar-cell.on {
+  background: repeating-linear-gradient(90deg, var(--grn) 0 3px, var(--grn-d, #2E6228) 3px 4px);
+  border-color: var(--grn-d, #2E6228);
+  animation: qb-pbar-fill 420ms steps(2, end) both;
+}
+@keyframes qb-pbar-fill { from { transform: scaleY(.3); background: var(--gld); } to { transform: scaleY(1); } }
+.qb-pbar-txt {
+  flex: none; margin-left: 4px;
+  font-family: var(--fmono); font-size: 10px; color: var(--grn-d, #2E6228);
+}
+.qb-pbar.is-compact { height: 10px; }
+.qb-pbar.is-compact .qb-pbar-cell { height: 8px; }
+
+/* 空态 + 页脚 + 更多 */
+.qb-empty {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  border: 2px dashed var(--qb-wood-l, #B98A5E);
+  background: rgba(255,253,246,.55);
+  padding: 14px 8px; text-align: center;
+}
+.qb-empty-emoji { color: var(--gld); font-size: 14px; line-height: 1; }
+.qb-more {
+  font-family: var(--fmono); font-size: 10px;
+  margin: 0 8px 8px;
+  padding: 5px 6px;
+  background: transparent; color: var(--org-d, #8A4E0F);
+  border: 2px dashed var(--qb-wood-l, #B98A5E);
+  cursor: pointer;
+}
+.qb-more:hover { background: var(--org-s); border-style: solid; }
+.qb-col-foot {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 8px 8px; margin-top: auto;
+  border-top: 2px dashed var(--line-strong, #D8C9A6);
+}
+.qb-foot-note {
+  flex: 1; min-width: 0;
+  font-family: var(--fmono); font-size: 9px; color: var(--ink-3, #8A7A62);
+  line-height: 1.3;
+}
+.qb-col-foot .qc-mini-btn { flex: none; }
+.qc-mini-btn.disabled { opacity: .6; cursor: default; box-shadow: none; }
+.qc-mini-btn.ok { background: var(--grn-s); color: var(--grn-d, #2E6228); cursor: default; box-shadow: none; }
+.qc-mini-btn.danger { color: #93342B; border-color: #93342B; }
+.qc-mini-btn.danger:hover { background: #FBE1DC; }
+
+/* 总览板每区最多 4 条：内部不再滚动，靠「还有 N 条」进入详情 */
+.qb-col-body { gap: 7px; padding: 8px; }
+
+/* 手机单列时四块板之间留出「木板缝」 */
+@media (max-width: 559px) {
+  .qb-cols { gap: 12px; }
+  .qb-title { font-size: 22px; }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   Tab 2 · 第二层「全屏详情子页面」
+   ═══════════════════════════════════════════════════════════════ */
+.qb-pane { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-bottom: 24px; }
+.qb-pane-bar {
+  position: sticky; top: 0; z-index: 30;
+  display: flex; align-items: center; gap: 8px;
+  margin: 0 -14px; padding: 8px 14px;
+  background:
+    repeating-linear-gradient(93deg, rgba(78,50,32,.08) 0 2px, transparent 2px 11px),
+    linear-gradient(178deg, #C48B55 0%, #9C6637 100%);
+  border-top: 2px solid var(--qb-wood-d, #5C3A21);
+  border-bottom: 4px solid var(--qb-wood-d, #5C3A21);
+  box-shadow: 0 4px 0 rgba(59,46,34,.24);
+}
+.qb-pane-back {
+  display: inline-flex; align-items: center; gap: 4px;
+  flex: none;
+  font-family: var(--fmono); font-size: 11px; line-height: 1;
+  padding: 6px 8px;
+  color: #FFF6DC;
+  background: rgba(59,46,34,.30);
+  border: 2px solid #4A3524;
+  box-shadow: 0 2px 0 #4A3524;
+  cursor: pointer;
+}
+.qb-pane-back:hover { background: rgba(59,46,34,.46); }
+.qb-pane-back:active { transform: translateY(2px); box-shadow: 0 0 0 #4A3524; }
+.qb-pane-back-ico { display: inline-flex; width: 12px; height: 12px; }
+.qb-pane-back-ico .ic { width: 12px; height: 12px; }
+.qb-pane-title {
+  flex: 1; min-width: 0;
+  display: inline-flex; align-items: center; gap: 6px;
+  font-family: var(--fmono); font-size: 14px; color: #FFF6DC;
+  text-shadow: 1px 1px 0 rgba(59,46,34,.55);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.qb-pane-ico { color: #FFE6A8; display: inline-flex; }
+.qb-pane-acts { flex: none; display: flex; gap: 6px; }
+.qb-pane-lead {
+  font-size: 11px; color: var(--ink-2, #6E5C46);
+  border-left: 4px solid var(--gld);
+  padding: 4px 8px;
+  background: rgba(255,253,246,.6);
+}
+.qb-pane-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+
+/* 红线说明条 */
+.qb-rule {
+  display: flex; align-items: center; gap: 6px;
+  padding: 7px 9px;
+  font-size: 11px; line-height: 1.5; color: var(--ink); min-width: 0;
+  background: var(--crd, #FFFDF6);
+  border: 2px solid var(--ol);
+  box-shadow: 0 2px 0 rgba(59,46,34,.18);
+}
+.qb-rule b { color: var(--org-d, #8A4E0F); }
+.qb-rule-dot { flex: none; width: 8px; height: 8px; background: var(--gld); border: 1px solid var(--ol); }
+.qb-rule.gold .qb-rule-dot { background: var(--gld); }
+.qb-rule.grn .qb-rule-dot { background: var(--grn); }
+.qb-rule.org .qb-rule-dot { background: var(--org); }
+.qb-rule.gum .qb-rule-dot { background: var(--qb-wood, #8B5E3C); }
+
+/* 工具栏与像素筛选片 */
+.qb-toolbar { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.qb-seg {
+  display: inline-flex;
+  border: 2px solid var(--ol);
+  background: var(--crd, #FFFDF6);
+  box-shadow: 0 2px 0 rgba(59,46,34,.2);
+  max-width: 100%; overflow-x: auto;
+}
+.qb-seg-btn {
+  font-family: var(--fmono); font-size: 11px; line-height: 1;
+  padding: 6px 9px;
+  background: transparent; color: var(--ink);
+  border: 0; border-right: 2px solid var(--line-strong, #D8C9A6);
+  cursor: pointer; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 4px;
+}
+.qb-seg-btn:last-child { border-right: 0; }
+.qb-seg-btn i { font-style: normal; font-size: 9px; color: var(--ink-3, #8A7A62); }
+.qb-seg-btn.on { background: var(--grn); color: #FFFDF6; }
+.qb-seg-btn.on i { color: #E2EFDA; }
+
+/* 详情内的纸质分区 */
+.qb-sheet {
+  background:
+    repeating-linear-gradient(0deg, rgba(107,69,44,.03) 0 1px, transparent 1px 5px),
+    var(--qb-parch, #FBF0D7);
+  border: 2px solid var(--qb-wood-d, #5C3A21);
+  box-shadow: 0 3px 0 rgba(59,46,34,.24), inset 0 0 0 2px rgba(255,248,231,.75);
+  min-width: 0;
+}
+.qb-sheet-head {
+  display: flex; align-items: center; gap: 6px;
+  padding: 7px 10px;
+  font-family: var(--fmono); font-size: 12px; color: #FFF6DC;
+  background: linear-gradient(178deg, #B07A48 0%, #8B5E3C 100%);
+  border-bottom: 2px solid var(--qb-wood-d, #5C3A21);
+}
+.qb-sheet-head .ic { width: 14px; height: 14px; color: #FFE6A8; }
+.qb-sheet-body { padding: 8px; }
+.qb-list { display: flex; flex-direction: column; gap: 8px; padding: 8px; }
+.qb-cols-1 { grid-template-columns: minmax(0, 1fr); padding: 8px; }
+.qb-cols-2 { grid-template-columns: minmax(0, 1fr); padding: 8px; }
+
+/* 详情层：周/月 网格段复用旧样式，这里只补外壳间距 */
+.gp-grid-host { min-width: 0; }
+.gp-grid-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 0 4px;
+}
+.gp-grid-host .grid-card,
+.gp-grid-host .cal-card { margin-top: 8px; }
+.qb-select {
+  width: 100%; font-family: inherit; font-size: 12px; color: var(--ink);
+  background: var(--crd, #FFFDF6); border: 2px solid var(--ol);
+  padding: 6px 8px; outline: none;
+}
+.qb-form .gf-label-xs { font-size: 11px; color: var(--ink-2, #6E5C46); flex: none; }
+
+@media (min-width: 560px) {
+  .qb-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .qb-pane-bar { margin: 0; padding: 8px 12px; }
+}
+
+/* 降级块补丁：新增的像素动效同样遵守 prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .qb-bunting { animation: none !important; }
+  .qb-pbar-cell.on { animation: none !important; }
+  .qb-card,
+  .qb-col-head,
+  .qb-pane-back,
+  .qb-seg-btn,
+  .qb-more { transition: none !important; }
+  .qb-card:hover { transform: none !important; }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   响应式：平板两栏 / 桌面四栏 + 日程双栏 70:30
+   ═══════════════════════════════════════════════════════════════ */
+@media (min-width: 560px) {
+  .qb-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 960px) {
+  .sch-layout {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
+    align-items: stretch;
+  }
+  .sch-pool { max-height: none; }
+  /* 桌面端手牌卡槽：竖排 100% 宽，gap 10px（拉开间距，抬起时不被邻居压住） */
+  .sch-pool-list { gap: 10px; }
+  .qb-cols { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .qb-quick input { padding: 7px 10px; }
+  /* 桌面端卡牌更紧凑 */
+  .sb-title { font-size: 12px; }
+  .sch-block { padding-right: 30px; }
+}
+
+/* 桌面端 & 平板横屏：四栏 + 双栏在 1180px 以上达到设计宽度 */
+@media (min-width: 1180px) {
+  .sch-layout { gap: 16px; }
+  .qb-cols { gap: 12px; }
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   降级：prefers-reduced-motion 下停掉像素脉冲与入场，只留可用态
+   ═══════════════════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce) {
+  .sch-now,
+  .sch-snap-preview,
+  .sch-empty-hint {
+    animation: none !important;
+  }
+  .sch-block,
+  .sch-pool-card,
+  .qb-card,
+  .qc-mini-btn,
+  .sch-date-nav .nav-btn,
+  .sch-grid-wrap,
+  .sch-fold-bar {
+    transition: none !important;
+  }
+  .sch-block.dragging { transform: none; }
+  .qb-card, .sch-block { animation: none !important; opacity: 1; }
+  /* 手牌 Hover：取消位移与倾斜，只保留金边高亮 + 投影加深（层级仍清晰） */
+  @media (hover: hover) and (pointer: fine) {
+    .sch-pool-card:hover {
+      transform: none;
+      border-color: var(--gld);
+      border-left-width: 8px;
+      box-shadow: 0 4px 0 rgba(59,46,34,.3), 0 0 0 2px var(--ol);
+      background: var(--org-s);
+      z-index: 20;
+    }
+  }
+  .sch-pool-card.is-selected { transform: none; }
+  .sch-ghost { transform: none; }
+}

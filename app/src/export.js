@@ -38,6 +38,9 @@ const TABLES = [
   'zoowy_compactions',
   'zoowy_turns',
   'zoowy_offers',
+  // ===== Tab1 日程表 / Tab2 公告板 =====
+  'todos',
+  'schedule_blocks',
 ];
 
 // 不是每张表都有 id 列（goal_milestones / pair_members 是联合主键，settings 主键是 key，

@@ -182,6 +182,23 @@
     /* ── 备份 ── */
     backups: () => api.get('/backups'),
     createBackup: () => api.post('/backups'),
+
+    /* ── 待办 CRUD（Tab2 自由委托栏；红线：纯完成态，不写积分）── */
+    todos: (includeDone = false) => api.get(`/todos${includeDone ? '?include_done=1' : ''}`),
+    createTodo: (payload) => api.post('/todos', payload),
+    updateTodo: (id, patch) => api.patch(`/todos/${id}`, patch),
+    removeTodo: (id) => api.del(`/todos/${id}`),
+
+    /* ── 日程时间块（Tab1 拖拽日程表；本身不计积分，打卡走 goals 既有链路）── */
+    scheduleGetRange: (from, to) => {
+      const q = from ? `?from=${from}&to=${to || from}` : '';
+      return api.get(`/schedule${q}`);
+    },
+    scheduleGetPool: () => api.get('/schedule/pool'),
+    createBlock: (payload) => api.post('/schedule/blocks', payload),
+    updateBlock: (id, patch) => api.patch(`/schedule/blocks/${id}`, patch),
+    deleteBlock: (id) => api.del(`/schedule/blocks/${id}`),
+    importDaily: (date) => api.post('/schedule/import-daily', date ? { date } : {}),
   };
 
   window.FP_API = api;

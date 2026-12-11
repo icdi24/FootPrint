@@ -32,7 +32,7 @@ const App = (() => {
   };
 
   const TABS = [
-    { key: 'home', label: '今天', icon: 'home' },
+    { key: 'home', label: '首页', icon: 'home' },
     { key: 'goals', label: '目标', icon: 'target' },
     { key: 'wish', label: '愿望单', icon: 'gift' },
     { key: 'groups', label: '小组', icon: 'flag' },
@@ -157,7 +157,7 @@ const App = (() => {
   }
 
   async function boot() {
-    // 支持 ?tab=xxx 直接落到指定栏目（调试/路演用）；不传仍是「今天」
+    // 支持 ?tab=xxx 直接落到指定栏目（调试/路演用）；不传仍是「首页」
     try {
       const wanted = new URLSearchParams(location.search).get('tab');
       if (wanted && TABS.some((t) => t.key === wanted)) state.tab = wanted;
