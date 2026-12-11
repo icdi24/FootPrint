@@ -2281,7 +2281,7 @@ textarea:focus-visible { outline: none; }
 /* ═══════════════════════════════════════════════════════
    zoowy 常驻助手：右下角悬浮球 + 聊天窗
    ═══════════════════════════════════════════════════════ */
-#zoowyHost { position: fixed; right: 24px; bottom: 24px; z-index: 150; }
+#荔子Host, #zoowyHost { position: fixed; right: 24px; bottom: 24px; z-index: 150; }
 
 .zoowy-fab {
   display: grid; place-items: center;
@@ -2340,7 +2340,10 @@ textarea:focus-visible { outline: none; }
   display: grid; place-items: center; flex: none;
   width: 26px; height: 26px; font-size: 15px;
   background: var(--bg-2); border: 1px solid var(--wood-mid);
+  overflow: hidden;
 }
+.zoowy-av img { width: 100%; height: 100%; object-fit: contain; }
+.zoowy-fab-ico img { width: 34px; height: 34px; object-fit: contain; }
 .zoowy-bubble {
   max-width: 78%; padding: 8px 11px;
   font-size: 13px; line-height: 1.7; color: var(--ink-2);
