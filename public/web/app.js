@@ -484,6 +484,7 @@
      内存 store：账号 / 目标 / 打卡 / 流水 / 验收 / 兑换
      ═══════════════════════════════════════════════════════ */
   const todayKey = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const fmtMD = (s) => { if (!s) return ''; const [, m, d] = s.split('-'); return `${Number(m)}/${Number(d)}`; };
   const shiftDay = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const weekdayIdx = (k) => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d).getDay(); };
   const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
@@ -1483,6 +1484,9 @@
     const hour = new Date().getHours();
     const greet = hour < 6 ? '凌晨好' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好';
     $('#greeting').textContent = `${greet}，${meU.name}`;
+
+    // 像素日程表面板：渲染今日后刷新（依赖 schedule-panel.js）
+    if (window.FP_SCH_PANEL) { try { window.FP_SCH_PANEL.refresh(); } catch (_) {} }
   }
 
   /* 右栏：积分 + 待审核 + 提醒 */
@@ -3265,11 +3269,15 @@
         <button class="goals-subtab${tab === 'big' ? ' is-on' : ''}" type="button" data-goals-tab="big">
           大目标${bigCount ? `<i class="gs-badge">${bigCount}</i>` : ''}
         </button>
+        <button class="goals-subtab${tab === 'quest' ? ' is-on' : ''}" type="button" data-goals-tab="quest">
+          任务板
+        </button>
       </div>`;
 
     const pane = tab === 'daily' ? renderDailyPanel(uid, selDay)
       : tab === 'stage' ? renderStagePanel(uid)
-      : renderBigGoals(uid);
+      : tab === 'big' ? renderBigGoals(uid)
+      : renderQuestBoard(uid);
 
     // 周 / 月 切换：周视图看「这周坚持得怎么样」，月视图看「整个月」
     const rangeMode = store.goalsRange || 'month';
@@ -3301,6 +3309,111 @@
         <p class="task-empty">登录后这里会有月历、今日目标和长期规划的拆解。</p>
         <div class="ng-actions"><button class="wood-btn" type="button" data-open-register>建个账号</button></div>
       </section>`;
+  }
+
+  /* ── Plan B：像素 RPG 四栏任务板（桌面端） ──────────────────
+     自由委托(todos) / 每日修行(daily) / 阶段悬赏(stage) / 长期主线(big)
+     todos 不在 store，首次进入异步拉取并补渲染。 */
+  let _questTodos = null;
+  async function ensureQuestTodos() {
+    if (_questTodos) return _questTodos;
+    try { const r = await API.todos(); _questTodos = (r.todos || []).filter((t) => !t.done); }
+    catch (_) { _questTodos = []; }
+    return _questTodos;
+  }
+  function renderQuestBoard(uid) {
+    const daily = store.goals.filter((g) => g.ownerId === uid && g.type === 'daily' && g.status === 'active');
+    const stage = store.goals.filter((g) => g.ownerId === uid && g.type === 'stage' && (g.status === 'active' || g.status === 'draft'));
+    const big = store.biggoals || [];
+    // todos 异步补
+    ensureQuestTodos().then((todos) => {
+      const col = document.querySelector('[data-quest-col="commission"]');
+      if (col) { col.innerHTML = questCardsHtml(todos, 'todo') || '<div class="qb-empty">空空如也</div>'; }
+      const cnt = document.querySelector('[data-quest-count="commission"]');
+      if (cnt) cnt.textContent = todos.length;
+    });
+    return `
+      <div class="qb-wrap">
+        <div class="qb-quick">
+          <input id="qbInput" maxlength="60" placeholder="随手记一条自由委托…（回车建待办）">
+          <button class="wood-btn" type="button" id="qbAdd">＋ 建待办</button>
+        </div>
+        <div class="qb-cols">
+          ${questCol('commission', '自由委托', 'edit', '加载中…', '—')}
+          ${questCol('daily', '每日修行', 'flame', questCardsHtml(daily, 'daily'), daily.length)}
+          ${questCol('bounty', '阶段悬赏', 'target', questCardsHtml(stage, 'mini'), stage.length)}
+          ${questCol('mainline', '长期主线', 'flag', questCardsHtml(big, 'big'), big.length)}
+        </div>
+      </div>`;
+  }
+  function questCol(kind, title, ico, cardsHtml, count) {
+    const icoHtml = monoIcon(ico);
+    return `<div class="qb-col" data-kind="${kind}">
+      <div class="qb-col-head"><span class="qb-ico">${icoHtml}</span>${title}<span class="qb-count" data-quest-count="${kind}">${count}</span></div>
+      <div class="qb-col-body" data-quest-col="${kind}">${cardsHtml || '<div class="qb-empty">空空如也</div>'}</div>
+    </div>`;
+  }
+  function questCardsHtml(list, kind) {
+    if (!list || !list.length) return '';
+    return list.map((item, i) => {
+      let title, meta, emoji = '';
+      if (kind === 'todo') { title = item.title; meta = [item.estimatedMinutes ? item.estimatedMinutes + '′' : '', item.dueDate ? '截 ' + fmtMD(item.dueDate) : ''].filter(Boolean).join(' · '); }
+      else if (kind === 'daily') { title = item.title; meta = [item.windowStart ? item.windowStart + '–' + item.windowEnd : '全天', '难度 ' + item.difficulty].join(' · '); emoji = item.emoji || '🔥'; }
+      else if (kind === 'mini') { title = item.title; meta = [item.endDate ? '截止 ' + fmtMD(item.endDate) : '', (item.estTotalMin || 0) + '′'].filter(Boolean).join(' · '); emoji = item.emoji || '🎯'; }
+      else { title = item.title; meta = (item.done || 0) + '/' + (item.total || 0) + ' 小目标'; emoji = item.emoji || '🏔️'; }
+      const doneBtn = kind === 'todo' ? `<button class="qc-mini-btn primary" data-quest-act="done">完成</button>` : '';
+      return `<div class="qb-card" data-id="${item.id}" data-kind="${kind}" data-title="${esc(title)}" style="--qb-i:${i}">
+        <div class="qc-title">${emoji ? '<span class="qc-emoji">' + esc(emoji) + '</span>' : ''}${esc(title)}</div>
+        ${meta ? '<div class="qc-meta">' + meta + '</div>' : ''}
+        <div class="qc-actions">
+          <button class="qc-mini-btn" data-quest-act="schedule">排入日程</button>
+          ${doneBtn}
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  /* 任务板：排入日程（创建时间块到今天） */
+  async function questSchedule(id, kind, title) {
+    const E = window.SCH_ENGINE; if (!E) return;
+    const today = E.todayStr();
+    let start = E.snapMin(E.nowMin());
+    let dur = 30;
+    if (kind === 'todo') {
+      try { const r = await API.todos(); const t = (r.todos || []).find((x) => x.id === id); if (t && t.estimatedMinutes) dur = Math.max(15, t.estimatedMinutes); } catch (_) {}
+    } else if (kind === 'daily') {
+      const g = store.goals.find((x) => x.id === id);
+      if (g) { if (g.windowStart) start = E.hhmmToMin(g.windowStart); if (g.durationMin) dur = g.durationMin; }
+    }
+    const srcMap = { todo: 'todo', daily: 'daily', mini: 'mini', big: 'custom' };
+    try {
+      await API.createBlock({ block_date: today, start_min: start, duration_min: dur, source_type: srcMap[kind] || 'custom', source_id: id, title });
+      if (window.FP_MOTION) FP_MOTION.burst({ x: window.innerWidth / 2, y: window.innerHeight / 2 }, { count: 8 });
+      toast(`已排入今天 ${E.minToHHMM(start)}`);
+    } catch (e) { toast(e.message || '排入失败'); }
+  }
+
+  /* 任务板：点卡牌 → 详情/打开既有弹层 */
+  function questOpen(id, kind) {
+    if (kind === 'todo') {
+      openSheet({
+        title: '待办详情', width: 380,
+        body: `<p class="sheet-text">自由委托，排入日程或标记完成。</p>`,
+        actions: `<button class="text-btn" type="button" data-cancel>关闭</button>
+          <button class="wood-btn wood-btn-danger" type="button" data-del>删除</button>`,
+      });
+      const s = sheetStack[sheetStack.length - 1];
+      $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+      $('[data-del]', s.el).addEventListener('click', () => {
+        API.removeTodo(id).then(() => { s.close(); _questTodos = null; toast('已删除'); renderView('goals'); })
+          .catch((e) => toast(e.message || '删除失败'));
+      });
+    } else if (kind === 'daily' || kind === 'mini') {
+      const g = store.goals.find((x) => x.id === id);
+      if (g) openGoalForm(id, g.type);
+    } else if (kind === 'big') {
+      openBigGoalForm(id);
+    }
   }
 
   function renderWishView() {
@@ -4853,6 +4966,15 @@
   /* 视图内事件委托 */
   /* 愿望卡片支持键盘：聚焦后按回车/空格也打开编辑 */
   mount.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && e.target.closest && e.target.closest('#qbInput')) {
+      e.preventDefault();
+      const v = ($('#qbInput').value || '').trim();
+      if (!v) return;
+      API.createTodo({ title: v, date_tag: 'anytime' }).then(() => {
+        _questTodos = null; toast('已加入自由委托'); renderView('goals');
+      }).catch((er) => toast(er.message || '创建失败'));
+      return;
+    }
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const card = e.target.closest && e.target.closest('[data-edit-wish]');
     if (!card || e.target.closest('[data-redeem]')) return;
@@ -4891,6 +5013,36 @@
     if (meTabBtn) { store.meTab = meTabBtn.dataset.meTab; renderView('data'); return; }
     const goalsTabBtn = t.closest('[data-goals-tab]');
     if (goalsTabBtn) { store.goalsTab = goalsTabBtn.dataset.goalsTab; renderView('goals'); return; }
+
+    // ── Plan B 任务板交互：快建待办 / 排入日程 / 完成 ──
+    if (t.closest('#qbAdd')) {
+      const input = $('#qbInput'); if (!input) return;
+      const v = (input.value || '').trim();
+      if (!v) return;
+      API.createTodo({ title: v, date_tag: 'anytime' }).then(() => {
+        _questTodos = null; toast('已加入自由委托'); renderView('goals');
+      }).catch((e) => toast(e.message || '创建失败'));
+      return;
+    }
+    const schBtn = t.closest('[data-quest-act="schedule"]');
+    if (schBtn) {
+      const card = schBtn.closest('.qb-card');
+      questSchedule(Number(card.dataset.id), card.dataset.kind, card.dataset.title);
+      return;
+    }
+    const doneBtn = t.closest('[data-quest-act="done"]');
+    if (doneBtn) {
+      const card = doneBtn.closest('.qb-card');
+      API.updateTodo(Number(card.dataset.id), { done: true }).then(() => {
+        _questTodos = null; toast('已完成'); renderView('goals');
+      }).catch((e) => toast(e.message || '失败'));
+      return;
+    }
+    const qbCard = t.closest('.qb-card');
+    if (qbCard && store.goalsTab === 'quest') {
+      questOpen(Number(qbCard.dataset.id), qbCard.dataset.kind);
+      return;
+    }
     const usTabBtn = t.closest('[data-us-tab]');
     if (usTabBtn) { store.usTab = usTabBtn.dataset.usTab; renderView('us'); return; }
     if (t.closest('[data-chat-open]')) { openChat(); return; }
