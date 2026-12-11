@@ -315,16 +315,22 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('is-on'), handler ? 5200 : 2600);
   }
+  let walletFrame = 0;
+  function stopWalletAnimation() {
+    cancelAnimationFrame(walletFrame);
+    walletFrame = 0;
+  }
+
   function rollNumber(el, from, to, ms = 420) {
+    stopWalletAnimation();
     const start = performance.now();
     const frame = (now) => {
       const p = Math.min(1, (now - start) / ms);
       const v = Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3)));
       el.textContent = fmt(v);
-      if (p < 1) requestAnimationFrame(frame);
-      else el.textContent = fmt(to);
+      walletFrame = p < 1 ? requestAnimationFrame(frame) : 0;
     };
-    requestAnimationFrame(frame);
+    walletFrame = requestAnimationFrame(frame);
   }
 
   /* ═══════════════════════════════════════════════════════
@@ -781,11 +787,12 @@
     if (isGuest() || !store.loggedIn) return;
     const uid = store.currentUser;
     const generation = API.generation;
+    const isCurrent = () => generation === API.generation && uid === store.currentUser && !isGuest();
 
     try {
       const [
         home, goalsRes, bigRes, wishRes, statusRes, pairRes, statsRes, ledgerRes,
-        checkinsRes, verifRes, usageTodayRes, usagePartnerRes, usageRangeRes, chatRes, diaryRes,
+        checkinsRes, verifRes, usageTodayRes, usagePartnerRes, usageRangeRes, chatRes, diaryRes, groupsRes, pRes, profileRes,
       ] = await Promise.all([
         API.home().catch(() => null),
         API.goals().catch(() => ({ goals: [] })),
@@ -809,54 +816,61 @@
         API.chat().catch(() => ({ messages: [], unread: 0 })),
         // 补：日记
         API.get('/diaries?limit=7').catch(() => ({ diaries: [] })),
+        API.get('/groups/mine').catch(() => null),
+        API.partner().catch(() => null),
+        API.profile().catch(() => null),
       ]);
+      if (!isCurrent()) return;
+      const bgs = (bigRes && (bigRes.bigGoals || bigRes.goals)) || [];
+      const bigGoals = bgs.map(AD.adaptBigGoal);
+      await Promise.all(bigGoals.map(async (b) => {
+        try {
+          const detail = await API.bigGoal(b.id);
+          b.chain = ((detail && (detail.chain || detail.goals)) || []).map(AD.adaptChainItem);
+          if (typeof detail?.done === 'number') b.done = detail.done;
+          if (typeof detail?.total === 'number') b.total = detail.total;
+        } catch (_) { b.chain = b.chain || []; }
+      }));
 
       // 账号与搭档
-      if (generation !== API.generation || uid !== store.currentUser || isGuest()) return;
+      if (!isCurrent()) return;
+      // 先落搭档，后面 /api/partner 的判空与合并都依赖它
+      store.me = home?.me || store.me;
+      store.partnerUser = home?.partner || null;
+      if (pairRes) store.pair = pairRes;
       if (home) {
-        store.me = home.me || store.me;
-        store.partnerUser = home.partner || null;
         store.balance = AD.num(home.balance, 0);
         store.monthPoints = AD.num(home.monthPoints, 0);
         store.currentStreak = AD.num(home.currentStreak, 0);
         store.bestStreak = AD.num(home.bestStreak, 0);
       }
-      if (pairRes) store.pair = pairRes;
       // 小组（多人小组维度）
-      try { const g = await API.get('/groups/mine'); store.groups = (g && g.groups) || []; }
-      catch (_) { store.groups = []; }
+      store.groups = groupsRes?.groups || [];
 
       // 目标（日常 + 小目标）
       const allGoals = (goalsRes && goalsRes.goals) || [];
       store.goals = allGoals.map(AD.adaptGoal);
 
-      // 大目标：列表接口不带 chain，需要逐个拉详情
-      const bgs = (bigRes && (bigRes.bigGoals || bigRes.goals)) || [];
-      store.biggoals = bgs.map(AD.adaptBigGoal);
-      // 搭档的目标 / 今日打卡 / 统计（/api/goals 只返回自己的，需要单独拉）
-      try {
-        const pRes = await API.partner();
-        if (pRes) {
-          store.partnerGoals = (pRes.partnerGoals || []).map((g) => AD.adaptGoal(g));
-          store.partnerStats = pRes.partnerStats || null;
-          store.partnerBigGoals = (pRes.partnerBigGoals || []).map((b) => AD.adaptBigGoal(b));
-          store.sharedProfile = pRes.sharedProfile || null;
-          store.sharedDiaries = pRes.sharedDiaries || [];
-          // 对方今天的打卡：稍后并入 store.checks（/api/checkins 只返回自己的）
-          store.partnerToday = pRes.partnerToday || [];
-        }
-      } catch (e) { store.partnerGoals = []; store.partnerToday = []; }
+      // 大目标：chain 已在 Promise.all 里并发补完（列表接口只给计数，详情才有路线）
+      store.biggoals = bigGoals;
 
-      // 补 chain（列表接口只给计数，详情才有路线）
-      await Promise.all(store.biggoals.map(async (b) => {
-        try {
-          const detail = await API.bigGoal(b.id);
-          const chain = (detail && (detail.chain || detail.goals)) || [];
-          b.chain = chain.map(AD.adaptChainItem);
-          if (typeof detail.done === 'number') b.done = detail.done;
-          if (typeof detail.total === 'number') b.total = detail.total;
-        } catch (e) { b.chain = b.chain || []; }
-      }));
+      // 搭档的目标 / 今日打卡 / 统计：/api/goals 只返回自己的，需要单独拉 /api/partner
+      if (pRes) {
+        store.partnerGoals = (pRes.partnerGoals || []).map(AD.adaptGoal);
+        store.partnerStats = pRes.partnerStats || null;
+        store.partnerBigGoals = (pRes.partnerBigGoals || []).map(AD.adaptBigGoal);
+        store.sharedProfile = pRes.sharedProfile || null;
+        store.sharedDiaries = pRes.sharedDiaries || [];
+        // 对方今天的打卡：稍后并入 store.checks（/api/checkins 只返回自己的）
+        store.partnerToday = pRes.partnerToday || [];
+      } else {
+        store.partnerGoals = [];
+        store.partnerBigGoals = [];
+        store.partnerStats = null;
+        store.sharedProfile = null;
+        store.sharedDiaries = [];
+        store.partnerToday = [];
+      }
 
       // 愿望单
       if (wishRes) {
@@ -964,25 +978,12 @@
 
       // 聊天（/api/chat 结构：{ partner, unread, messages: [{ id, senderId, content, createdAt, readAt }] }）
       const rawMsgs = (chatRes && (chatRes.messages || chatRes.items)) || [];
-      store.chat = rawMsgs.map((m) => ({
-        id: m.id,
-        from: m.senderId ?? m.sender_id ?? m.from,
-        text: m.content || m.text || '',
-        at: m.createdAt ? new Date(m.createdAt).getTime() : (m.created_at ? new Date(m.created_at).getTime() : Date.now()),
-        read: !!(m.readAt || m.read_at),
-      }));
+      store.chat = rawMsgs.map(chatMessage);
       // 未读数：后端 /api/chat 直接给
       const pidForChat = store.partnerUser ? store.partnerUser.id : null;
       store.chatUnread = (chatRes && typeof chatRes.unread === 'number')
         ? chatRes.unread
         : store.chat.filter((m) => pidForChat && String(m.from) === String(pidForChat) && !m.read).length;
-      // 调试：记录原始数据
-      if (window.__debugChat) {
-        console.log('[chat] 总消息', store.chat.length, '搭档ID', pidForChat,
-          '对方发的', store.chat.filter((m) => String(m.from) === String(pidForChat)).length,
-          '未读', store.chatUnread);
-        console.log('[chat] 原始', rawMsgs.slice(0, 3));
-      }
       store.chatReadAt = Date.now();
 
       // 日记
@@ -995,31 +996,12 @@
       }));
       store.diary = store.diaries.map((x) => ({ date: x.date, from: uid, text: x.mine }));
 
-      // 日记 + 画像（真实接口）
-      try {
-        const [diaryRes, profileRes] = await Promise.all([
-          API.get('/diaries?limit=7').catch(() => null),
-          API.profile().catch(() => null),
-        ]);
-        if (diaryRes && Array.isArray(diaryRes.diaries)) {
-          store.diaries = diaryRes.diaries.map((d) => ({
-            date: d.date || d.diaryDate || '',
-            mine: d.mine || d.content || '',
-            partner: d.partner || d.partnerContent || '',
-            shared: !!d.shared,
-          }));
-        }
-        if (profileRes && Array.isArray(profileRes.blocks)) {
-          const blocks = {};
-          // 后端块名 → 前端块名
-          const nameMap = { goal_progress: 'goal', basic: 'basic', resume: 'resume', skills: 'skills', important: 'important' };
-          profileRes.blocks.forEach((b) => {
-            const k = nameMap[b.block] || b.block;
-            blocks[k] = b.content || '';
-          });
-          store.profiles[uid] = { blocks, history: [] };
-        }
-      } catch (e) { /* 日记/画像失败不阻塞主流程 */ }
+      if (Array.isArray(profileRes?.blocks)) {
+        const blocks = {};
+        const nameMap = { goal_progress: 'goal', basic: 'basic', resume: 'resume', skills: 'skills', important: 'important' };
+        for (const b of profileRes.blocks) blocks[nameMap[b.block] || b.block] = b.content || '';
+        store.profiles[uid] = { blocks, history: [] };
+      }
 
       // 统计与流水
       if (statsRes && statsRes.stats) store.stats = statsRes.stats;
@@ -1034,6 +1016,7 @@
       store.loaded = true;
       renderAll();
     } catch (e) {
+      if (!isCurrent()) return;
       console.error('loadAll failed', e);
       toast(e.message || '数据加载失败，检查后端是否运行');
     }
@@ -1544,7 +1527,7 @@
     if (numEl) {
       const prev = Number(numEl.textContent.replace(/,/g, '')) || 0;
       if (prev !== bal) rollNumber(numEl, prev, bal);
-      else numEl.textContent = fmt(bal);
+      else { stopWalletAnimation(); numEl.textContent = fmt(bal); }
     }
     const subEl = $('#walletSub');
     if (subEl) subEl.textContent = `≈ ¥${(bal / 10).toFixed(1)}`;
@@ -1577,9 +1560,12 @@
 
   /* 访客右栏：不显示任何演示数据 */
   function renderGuestRail() {
+    stopWalletAnimation();
     const set = (sel, fn) => { const el = $(sel); if (el) fn(el); };
     set('#walletNum', (el) => { el.textContent = '0'; });
     set('#walletSub', (el) => { el.textContent = '≈ ¥0.0'; });
+    set('#walletStreak', (el) => { el.textContent = '🔥 0 天连续'; });
+    set('#walletMonth', (el) => { el.textContent = '本月 +0'; });
     set('#verifyCard', (el) => { el.hidden = true; });
     set('#noticeList', (el) => {
       el.innerHTML =
@@ -2771,6 +2757,26 @@
   let zoowyStatus = '';
   let zoowyHistoryGeneration = 0;
   window.addEventListener('footprint:auth-change', (event) => {
+    stopWalletAnimation();
+    Object.assign(store, {
+      me: null, partnerUser: null, pair: null, stats: null, partnerStats: null, partnerToday: null,
+      balance: 0, monthPoints: 0, currentStreak: 0, bestStreak: 0, wishBalance: 0, loaded: false,
+      goals: [], partnerGoals: [], biggoals: [], partnerBigGoals: [], checks: [], ledger: [],
+      wishes: [], partnerWishes: null, wishTab: 'mine', redemptions: [], verifications: [],
+      groups: [], pairRequests: [], chat: [], chatUnread: 0, chatReadAt: 0,
+      usage: {}, status: {}, profiles: {}, sharedProfile: null, settings: {},
+      diary: [], diaries: [], dailyReports: [], sharedDiaries: [], backups: [],
+      // 待办 / 日程相关：Tab2 页内状态回到总览板，日历视图回到本月今天
+      goalsPane: null, goalsTab: 'daily', goalsTodoFilter: 'open', goalsMiniFilter: 'all', goalsRange: 'month',
+      calCursor: '', selDay: '', weekStart: '',
+    });
+    // 待办缓存不挂在 store 上（走 _qbData 懒加载），单独清空，保证退出后零残留
+    _qbData = null;
+    _qbLoading = false;
+    while (sheetStack.length) {
+      const { el } = sheetStack.pop();
+      el.remove();
+    }
     store.zoowyMsgs = [];
     store.zoowyOpen = false;
     zoowyBusy = false;
@@ -2783,6 +2789,7 @@
       store.currentUser = '';
       store.me = null;
       store.guest = true;
+      document.body.classList.remove('is-logged-in');
       renderAll();
     }
   });
@@ -4003,7 +4010,7 @@
     if (!pid) { toast('还没有搭档，配对了才能聊'); return; }
 
     const renderMsgs = () => store.chat.slice(-20).map((m) => {
-      const mine = m.from === uid;
+      const mine = String(m.from) === String(uid);
       return `<div class="chat-row${mine ? ' is-mine' : ''}">
         <div class="chat-bubble">${esc(m.text)}</div>
         <span class="chat-time">${new Date(m.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span>
@@ -4031,24 +4038,42 @@
 
     const listEl = $('#chatList', s.el);
     listEl.scrollTop = listEl.scrollHeight;
+    const openedGeneration = API.generation;
+    const isCurrent = () => openedGeneration === API.generation && !isGuest() && s.el.isConnected
+      && String(partnerId()) === String(pid);
+    API.chat().then(async (res) => {
+      if (!isCurrent() || String(res?.partner?.id) !== String(pid)) return;
+      mergeChatMessages(res.messages.map(chatMessage));
+      listEl.innerHTML = renderMsgs();
+      listEl.scrollTop = listEl.scrollHeight;
+      const last = store.chat.at(-1);
+      if (last) await API.chatRead(last.id);
+    }).catch((e) => { if (isCurrent()) toast(e.message || '聊天记录加载失败'); });
 
-    const pushMsg = async (text) => {
-      const t = String(text || '').trim();
+    const input = $('#chatInput', s.el);
+    const sendButton = $('[data-chat-send]', s.el);
+    let sending = false;
+    const pushMsg = async (phrase) => {
+      if (sending) return;
+      const draft = input.value;
+      const t = (phrase ?? draft).trim();
       if (!t) { toast('说点什么再发'); return; }
+      const generation = API.generation;
+      sending = true;
+      sendButton.disabled = true;
       try {
-        await API.sendChat(t);
-        const res = await API.chatMessages();
-        const msgs = (res && res.messages) || [];
-        store.chat = msgs.map((m) => ({
-          id: m.id,
-          from: m.senderId ?? m.sender_id ?? m.from,
-          text: m.content || m.text || '',
-          at: m.created_at ? new Date(m.created_at).getTime() : Date.now(),
-        }));
+        const res = await API.sendChat(t);
+        if (generation !== API.generation || isGuest()) return;
+        const message = chatMessage(res.message);
+        mergeChatMessages([message]);
+        if (phrase === undefined && input.value === draft) input.value = '';
         listEl.innerHTML = renderMsgs();
         listEl.scrollTop = listEl.scrollHeight;
       } catch (e) {
-        toast(e.message || '发送失败');
+        if (generation === API.generation) toast(e.message || '发送失败');
+      } finally {
+        sending = false;
+        sendButton.disabled = false;
       }
     };
 
@@ -4056,20 +4081,30 @@
       const b = e.target.closest('[data-phrase]');
       if (b) { pushMsg(b.dataset.phrase); return; }
       if (e.target.closest('[data-chat-send]')) {
-        const input = $('#chatInput', s.el);
-        pushMsg(input.value);
-        input.value = '';
-        input.focus();
+        pushMsg();
       }
     });
-    $('#chatInput', s.el).addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
-        const input = $('#chatInput', s.el);
-        pushMsg(input.value);
-        input.value = '';
+        pushMsg();
       }
     });
+  }
+
+  function chatMessage(m) {
+    return {
+      id: m.id,
+      from: m.senderId ?? m.sender_id ?? m.from,
+      text: m.content || m.text || '',
+      at: new Date(m.createdAt ?? m.created_at ?? Date.now()).getTime(),
+      read: Boolean(m.readAt || m.read_at),
+    };
+  }
+
+  function mergeChatMessages(messages) {
+    const byId = new Map([...store.chat, ...messages].map((m) => [m.id, m]));
+    store.chat = [...byId.values()].sort((a, b) => a.id - b.id).slice(-40);
   }
 
   const STATUS_GROUPS = [
@@ -5970,7 +6005,11 @@
     closeSheet();
     document.body.classList.remove('is-logged-in');
     renderAll();
-    try { await request; } catch (e) { /* 本地身份和私有缓存已经清除 */ }
+    try { await request; }
+    catch (e) {
+      if (e.payload?.code !== 'session_changed') toast('本页数据已清除，但服务器退出未确认。请恢复网络后重试退出。');
+      return;
+    }
     toast('已退出，现在是访客模式');
   }
 
@@ -6102,6 +6141,8 @@
       return n;
     },
     sweep() { return sweepAutoApprove(false); },
+    openChat() { openChat(); },
+    getStore() { return store; },
     stats() {
       return {
         pending: store.checks.filter((c) => c.status === 'pending').length,
