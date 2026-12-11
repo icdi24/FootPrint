@@ -1,7 +1,11 @@
 // 首页（Tab1）：像素拖拽日程表 + 问候横幅 + 打牌式手牌抽屉。
 // 红线：时间块只改排程/完成态，不写积分；日常打卡走 goals 既有链路。
-// 本轮（Phase A）：默认紧凑窗口 07:00–22:00（36px/h 一屏零滚动）+ Dwell-Zoom
+// Phase A：默认紧凑窗口 07:00–22:00（36px/h 一屏零滚动）+ Dwell-Zoom
 // 拖拽悬停 380ms 局部放大 ±2h 到 112px/h + 手牌真跨区拖拽 + 手机「日↔周」切换。
+// Phase A-2（手机首页瘦身，老板目视审查后拍板）：
+//   ① 删掉手机首页顶部大绿「可用积分」卡，顶部问候与两行木栏合并成一条 ≤56px 像素顶栏；
+//   ② 日历窗口在手机上按首屏剩余高度自适应算 px/h（夹在 34–40），07:00–22:00 零截断；
+//   ③ 周视图去掉底部横排刻度，改最左侧竖排 07/10/13/16/19/22 时间轴 + 每小时水平虚线。
 const HomePage = {
   state: {
     date: null,
@@ -89,39 +93,28 @@ const HomePage = {
     const dateStr = `${E.fmtDateCN(this.state.date)} 周${E.wdayCN(this.state.date)}`;
     const isToday = this.state.date === E.todayStr();
     const isWeek = this.state.view === 'week';
+    // 顶栏单行标签：日视图「12月11日 周五」；周视图「12/7–12/13」精简跨度
+    const navLabel = isWeek ? this.weekBarLabel() : dateStr;
 
     root.innerHTML = `
-      <header class="page-head home-head"><div>
-        <div class="hello">${UI.greeting()}，${UI.esc(me.username)} <span class="hello-avatar">${UI.esc(me.avatar)}</span></div>
-        <div class="date-line">${dateStr}</div>
-      </div></header>
-
-      <section class="balance-banner"><div class="bb-left">
-        <div class="bb-label">${window.icon('coin')} 可用积分</div>
-        <div class="bb-balance" id="bb-balance">${UI.fmtNum(balance)}</div>
-        <div class="bb-yuan">≈ ¥${UI.fmtYuan(balance)}</div>
-      </div><div class="bb-right">
-        <div class="bb-chip">${window.icon('flame')}<b id="bb-streak">${currentStreak}</b> 天连续</div>
-        <div class="bb-chip">本月 +${UI.fmtNum(monthPoints)}</div>
-      </div></section>
+      <div class="sch-topbar">
+        <div class="sch-view-seg" id="sch-view-seg" role="group" aria-label="视图切换">
+          <button type="button" data-view="day" class="${isWeek ? '' : 'on'}">日</button>
+          <button type="button" data-view="week" class="${isWeek ? 'on' : ''}">周</button>
+        </div>
+        <div class="sch-date-nav">
+          <button class="nav-btn" id="sch-prev" aria-label="前一天">${window.icon('left')}</button>
+          <span class="sch-date-label" id="sch-date-label">${navLabel}</span>
+          <button class="nav-btn" id="sch-next" aria-label="后一天">${window.icon('right')}</button>
+        </div>
+        <div class="sch-actions">
+          <button class="sch-tbtn" id="sch-import" title="导入今天的日常目标" aria-label="导入今日">${window.icon('download')}<span>导入</span></button>
+          <button class="sch-tbtn primary" id="sch-add" title="新建时间块" aria-label="新建时间块">${window.icon('plus')}<span>新建</span></button>
+        </div>
+      </div>
 
       <div class="sch-layout">
         <div>
-          <div class="sch-header">
-            <div class="sch-view-seg" id="sch-view-seg" role="group" aria-label="视图切换">
-              <button type="button" data-view="day" class="${isWeek ? '' : 'on'}">日</button>
-              <button type="button" data-view="week" class="${isWeek ? 'on' : ''}">周</button>
-            </div>
-            <div class="sch-date-nav">
-              <button class="nav-btn" id="sch-prev">${window.icon('left')}</button>
-              <span class="sch-date-label">${isWeek ? this.weekLabel() : dateStr}</span>
-              <button class="nav-btn" id="sch-next">${window.icon('right')}</button>
-            </div>
-            <div class="sch-actions">
-              <button class="btn outline" id="sch-import">${window.icon('download')} 导入今日</button>
-              <button class="btn primary" id="sch-add">${window.icon('plus')} 新建</button>
-            </div>
-          </div>
           <div id="sch-stage"></div>
           <div class="sch-body" id="sch-scroll-wrap" ${isWeek ? 'hidden' : ''}>
             <div id="sch-grid"></div>
@@ -145,6 +138,10 @@ const HomePage = {
       </section>` : ''}
     `;
 
+    // 顶栏副标题里的问候只做 aria-label（视觉上单行，绝不再占一屏高度）
+    const bar = root.querySelector('.sch-topbar');
+    if (bar) bar.setAttribute('aria-label', `${UI.greeting()}，${me.username}`);
+
     if (isWeek) this.renderWeek();
     else this.renderTimeline();
     this.renderPool();
@@ -158,6 +155,28 @@ const HomePage = {
     return `${a}–${b}`;
   },
 
+  /* 顶栏用的极简周跨度「12/7–12/13」：单行放得下，完整日期只留在 aria-label */
+  weekBarLabel() {
+    const E = window.SCH_ENGINE;
+    const short = (s) => `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}`;
+    return `${short(this.state.weekStart)}–${short(E.addDaysStr(this.state.weekStart, 6))}`;
+  },
+
+  /* 手机首屏剩余高度 → 日视图每小时像素。
+     基准：首屏 844 - 顶栏(≤56) - 手牌细条(≈44) - 6-Tab 导航(64) - 页内上下留白(≈30) ≈ 650px，
+     再减容器上下 padding 24px，15 小时窗口 → 约 41.7px/h；夹在 34–40，保证 07:00–22:00 零截断，
+     最小 34px/h 下整表 534px，仍是「一眼看完全天」的紧凑总览。桌面端固定保持 36px/h。 */
+  timelinePxPerHour() {
+    const isMobile = !window.matchMedia || window.matchMedia('(max-width: 959px)').matches;
+    if (!isMobile) return 36;
+    const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 844;
+    // 移动浏览器按 390×844 设计；地址栏收缩后的更矮视口按 844 基准算，避免表格被压得过扁
+    const base = Math.max(vh, 780);
+    const avail = base - 56 - 44 - 64 - 30;
+    const px = (avail - 24) / 15;
+    return Math.max(34, Math.min(40, Math.floor(px)));
+  },
+
   renderTimeline() {
     // 重绘前先销毁旧实例的监听（避免同一 DOM 被多次挂载后重复响应手势）
     if (this._timeline && this._timeline.destroy) { try { this._timeline.destroy(); } catch (_) {} }
@@ -167,16 +186,33 @@ const HomePage = {
     const grid = this._root.querySelector('#sch-grid');
     if (!grid) return;
     const wrap = this._root.querySelector('#sch-scroll-wrap');
+    const pxH = this.timelinePxPerHour();
     const tl = window.SCH_TIMELINE.mount(grid, {
       date: this.state.date,
       blocks: this.state.blocks,
       api: api,
       scrollParent: wrap,
+      pxPerHour: pxH,
       onChange: () => this.refresh(),
       onTap: (b) => this.openDetail(b),
       onDrop: (todoId, startMin, dur) => this.placeAt(todoId, startMin, dur),
     });
     this._timeline = tl;
+    // 首屏可用高度 = 视口 - 顶栏 - 手牌抽屉 - Tab 导航：直接锁在 .sch-body 上，
+    // 让「07:00–22:00 一整段」严格落在一屏内，只有块越出默认窗口扩窗时才允许滚动。
+    if (wrap && pxH && pxH !== window.SCH_ENGINE.DENSITY.compact) {
+      const win = (tl.segstate && tl.segstate.win) || window.SCH_ENGINE.windowFor(this.state.blocks);
+      const bar = this._root.querySelector('.sch-topbar');
+      const barH = bar ? bar.getBoundingClientRect().height : 52;
+      const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+      // 56px = 手牌细条的「允许露出」上限（收起态只露把手 + 一行卡槽）
+      const avail = vh - barH - 56 - 64 - 12;
+      const need = ((win.to - win.from) / 60) * pxH + 24;
+      // 默认窗口刚好收成一屏（need ≤ avail）：地址栏收缩等导致 avail 变小时，
+      // 窗口外扩等导致 need 变大时才允许滚动，绝不把 07:00–22:00 截成需要滚动才看得到
+      wrap.style.maxHeight = Math.round(need) + 'px';
+      wrap.dataset.avail = String(Math.round(avail));
+    }
     // 手牌 → 时间轴真跨区拖拽
     const hand = this._root.querySelector('#pool-list');
     if (hand && window.SCH_TIMELINE.makeHandDrag) {
@@ -204,8 +240,10 @@ const HomePage = {
     }
   },
 
-  /* 手机端整周迷你栅格：7 列 × 14h × 20px/h，只画块不编辑；
-     点击某列 → 切到该日精细编辑 */
+  /* 手机端整周栅格：左侧竖排时间刻度栏 + 周一~周日 7 列（与日视图同一套 07:00–22:00 窗口），
+     只画块不编辑；点击某列 → 切到该日精细编辑。
+     老板指令：时间刻度必须竖排在最左侧、底部不许再出现横排的 08:00/14:00/22:00；
+     每小时淡虚线由 CSS 在每列背景上画，因此块与刻度天然同高对齐。 */
   renderWeek() {
     const E = window.SCH_ENGINE;
     const stage = this._root.querySelector('#sch-stage');
@@ -214,6 +252,8 @@ const HomePage = {
     const w0 = E.WEEK_WINDOW.start;
     const w1 = E.WEEK_WINDOW.end;
     const pxH = E.DENSITY.week;
+    const bodyH = Math.round(((w1 - w0) / 60) * pxH);
+    const RAIL_LABELS = [7, 10, 13, 16, 19, 22];   // 每 3 小时一档
     const today = E.todayStr();
     const days = [];
     for (let i = 0; i < 7; i++) days.push(E.addDaysStr(start, i));
@@ -223,14 +263,34 @@ const HomePage = {
       if (byDay.has(d)) byDay.get(d).push(b);
     }
     const has = this.state.weekDays.length > 0;
+
+    // 左侧时间刻度：07:00 顶对齐、22:00 底对齐，其余居中压在对应的小时线上
+    let rail = '<div class="swr-ticks">';
+    for (const h of RAIL_LABELS) {
+      const y = Math.round(((h * 60 - w0) / 60) * pxH);
+      const cls = h * 60 === w0 ? ' is-top' : (h * 60 === w1 ? ' is-bot' : '');
+      rail += `<span class="swr-tick${cls}" data-min="${h * 60}" style="top:${y}px">${E.minToHHMM(h * 60)}</span>`;
+    }
+    rail += '</div>';
+    // 每小时水平参考线（覆盖刻度栏右侧 7 列，块与刻度靠它肉眼对齐）
+    let lines = '<div class="swr-lines">';
+    for (let m = w0; m <= w1; m += 60) {
+      const y = Math.round(((m - w0) / 60) * pxH);
+      const major = (m - w0) % 180 === 0;
+      lines += `<div class="swr-line${major ? ' is-major' : ''}" style="top:${y}px"></div>`;
+    }
+    lines += '</div>';
+
     let html = `
-      <div class="sch-week">
-        <div class="sch-week-top">
-          <span class="sw-title">${this.weekLabel()}</span>
-          <span>点某天 → 回到当天精细编辑</span>
-        </div>
-        <div class="sch-week-grid" id="sch-week-grid">`;
-    days.forEach((d, i) => {
+      <div class="sch-week" data-px-hour="${pxH}" data-w0="${w0}" data-w1="${w1}">
+        <div class="sch-week-top"><span class="sw-hint">点某天 → 回到当天精细编辑</span></div>
+        <div class="sch-week-grid" id="sch-week-grid">
+          <div class="sch-week-rail" style="--swr-body-h:${bodyH}px">
+            <div class="swr-head"></div>
+            ${rail}
+          </div>
+          <div class="sch-week-cols">${lines}`;
+    days.forEach((d) => {
       const list = (byDay.get(d) || []).filter((b) => {
         const s = Number(b.startMin) || 0;
         return s + (Number(b.durationMin) || 0) > w0 && s < w1;
@@ -239,7 +299,7 @@ const HomePage = {
       const isToday = d === today;
       html += `<div class="sch-week-col${isToday ? ' is-today' : ''}" data-date="${d}">
         <div class="sch-week-head"><b>周${E.wdayCN(d)}</b><small>${Number(d.slice(8))}日</small></div>
-        <div class="sch-week-body" data-count="${list.length}" data-hours="${Math.round(totalMin / 6) / 10}">`;
+        <div class="sch-week-body" style="height:${bodyH}px" data-count="${list.length}" data-hours="${Math.round(totalMin / 6) / 10}">`;
       for (const b of list) {
         const s = Math.max(w0, Number(b.startMin) || 0);
         const e = Math.min(w1, (Number(b.startMin) || 0) + (Number(b.durationMin) || 0));
@@ -250,10 +310,10 @@ const HomePage = {
       }
       html += `</div></div>`;
     });
-    html += `</div>
-        <div class="sch-week-axis"><span>${E.minToHHMM(w0)}</span><span></span><span></span><span>14:00</span><span></span><span></span><span>${E.minToHHMM(w1)}</span></div>
-        ${has ? '' : '<div class="sch-week-empty">这一周还没排任何时间块，点「导入今日」或拖手牌上来试试</div>'}
-      </div>`;
+    // 空周提示压在表体正中（不额外撑高一屏，保证整周 07:00–22:00 落在一屏内）
+    html += `${has ? '' : `<div class="sch-week-empty" style="top:${32 + bodyH / 2}px">这一周还没排时间块，点某天进去排一下</div>`}
+      </div>
+    </div>`;
     stage.innerHTML = html;
     stage.querySelectorAll('.sch-week-col').forEach((col) => {
       col.addEventListener('click', () => {

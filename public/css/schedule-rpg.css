@@ -41,7 +41,61 @@
    Tab 1 · 像素拖拽日程表
    ═══════════════════════════════════════════════════════════════ */
 
-/* ── 1. 日程顶栏：像素卷轴 ─────────────────────────────────── */
+/* ── 1. 手机首页顶栏：单行像素条（≤56px）─────────────────────
+   老板目视审查结论：问候 + 大绿积分卡 + 两行木纹控制栏要吃掉 330px，首屏根本看不到 22:00。
+   现在整条顶栏只放：日|周 切换 + ‹ 12月11日 周五 › + 导入 / 新建，一行排完。
+   桌面端日程顶栏（.sch-header）保持原样，桌面工作台各自有头图。 */
+.sch-topbar {
+  display: flex; align-items: center; gap: 6px;
+  width: 100%; min-width: 0;
+  box-sizing: border-box;
+  height: 52px; flex: none;
+  margin: 6px 0 6px; padding: 0 6px;
+  background:
+    repeating-linear-gradient(93deg, rgba(78,50,32,.05) 0 2px, transparent 2px 11px),
+    linear-gradient(178deg, #E8C89A 0%, #D6B680 100%);
+  border: 2px solid var(--ol);
+  border-bottom: 3px solid var(--ol);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.3), 0 3px 0 rgba(78,50,32,.28);
+}
+.sch-topbar .sch-view-seg { flex: none; box-shadow: 0 2px 0 var(--ol); }
+.sch-topbar .sch-view-seg button { padding: 5px 7px; }
+.sch-topbar .sch-date-nav { flex: 1 1 auto; min-width: 0; justify-content: center; gap: 3px; }
+.sch-topbar .sch-date-nav .nav-btn { width: 24px; height: 24px; flex: none; box-shadow: 0 2px 0 var(--ol); }
+.sch-topbar .sch-date-nav .nav-btn .ic { width: 12px; height: 12px; }
+.sch-topbar .sch-date-label {
+  min-width: 0; flex: 1 1 auto;
+  font-size: 11px; letter-spacing: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 紧凑工具按钮：图标 + 极短字，绝不再折成两行大框 */
+.sch-tbtn {
+  flex: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  height: 28px; padding: 0 6px;
+  font-family: var(--fmono); font-size: 10px; line-height: 1;
+  color: var(--ink);
+  background: var(--crd);
+  border: 2px solid var(--ol);
+  box-shadow: 0 2px 0 var(--ol);
+  cursor: pointer;
+  transition: transform 60ms linear, box-shadow 60ms linear, background .12s linear;
+}
+.sch-tbtn .ic { width: 12px; height: 12px; }
+.sch-tbtn:hover { background: var(--org-s); }
+.sch-tbtn:active { transform: translateY(2px); box-shadow: 0 0 0 var(--ol); }
+.sch-tbtn.primary { background: var(--grn); color: var(--crd); }
+.sch-tbtn.primary:hover { background: var(--grn-d); }
+.sch-actions { display: flex; gap: 4px; flex-wrap: nowrap; flex: none; }
+
+/* 手机外壳：六 Tab 导航占 64px，页面底部留白再收一点（桌面端的 #app-shell 不动） */
+@media (max-width: 959px) {
+  #app-shell { padding-bottom: calc(var(--tab-h) + 12px); }
+  #app-shell .page { padding: 0 12px; }
+}
+
+/* 桌面端旧的日程木栏（.sch-header）保留给桌面工作台使用；
+   手机端改用上面的 .sch-topbar，这里只宽屏生效，避免桌面样式被裁。 */
 .sch-header {
   position: relative;
   display: flex; align-items: center; justify-content: space-between;
@@ -86,8 +140,8 @@
 /* ── 2. 时间轴主体：羊皮纸 + 栅格 ─────────────────────────── */
 .sch-body {
   position: relative;
-  /* 紧凑档：07:00–22:00 × 36px/h = 540px（+ 容器上下各 12px 内边距 = 564px），
-     恰好一屏零滚动；仅当块越出 07:00–22:00 自动扩窗时才出现滚动条 */
+  /* 手机端由 home.js 按「首屏剩余高度」把 07:00–22:00 精确收成一屏（MAX 内联），
+     这里只给宽屏兜底：15h × 36px/h + 上下各 12px = 564px */
   max-height: 564px;
   overflow: auto;
   overscroll-behavior: contain;
@@ -499,6 +553,9 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
     padding: 0;
     background: var(--bg-2, #F3E9D2);
     box-shadow: 0 -3px 0 var(--ol), 0 -8px 14px rgba(0,0,0,.1);
+    /* 收起态是「细条」：只留把手一行；卡槽隐藏，绝不让卡牌在自己后面漏出一条毛边 */
+    overflow: hidden;
+    flex: none;
   }
   .sch-pool-drawer .sch-pool-head {
     padding: 6px 10px; margin-bottom: 0;
@@ -511,6 +568,10 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
   .sch-pool-drawer .sch-pool-head .dp-caret { transition: transform .16s steps(3); }
   .sch-pool-drawer.is-open .sch-pool-head .dp-caret { transform: rotate(180deg); }
   .sch-pool-drawer .sch-pool-list {
+    display: none;                 /* 收起态只露把手：首屏把高度全留给 07:00–22:00 */
+  }
+  .sch-pool-drawer.is-open .sch-pool-list {
+    display: flex;
     flex-direction: row; gap: 8px;
     overflow-x: auto; overflow-y: hidden;
     padding: 8px 10px;
@@ -554,32 +615,77 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
   .sch-view-seg { display: none; }
 }
 
-/* ── 5d. 手机端整周迷你栅格（7 列 × 14h × 20px/h） ──────────────── */
+/* ── 5d. 手机端整周栅格：最左竖排时间轴 + 周一~周日 7 列（15h × 20px/h = 300px）
+   纵轴=时间、横轴=星期，和日视图同一套 07:00–22:00 窗口；底部不再有任何横排刻度。 */
 .sch-week {
   border: 2px solid var(--ol);
   box-shadow: 0 3px 0 var(--ol);
   background-color: var(--bg);
   background-image: radial-gradient(rgba(201,168,117,.26) 1px, transparent 1px);
   background-size: 9px 9px;
-  padding: 6px 6px 4px;
+  padding: 4px 4px 6px;
   min-width: 0;
+  margin-bottom: 6px;
 }
+/* 极简提示行：不再重复「12月7日–12月13日」副标题（跨度已在顶栏单行显示） */
 .sch-week-top {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: 6px; padding: 2px 2px 6px;
-  font-family: var(--fmono); font-size: 10px; color: var(--ink-2, #6E5C46);
+  display: flex; align-items: center; justify-content: flex-end;
+  gap: 6px; height: 16px; padding: 0 2px 2px;
+  font-family: var(--fmono); font-size: 9px; color: var(--ink-3, #8A7A62);
 }
-.sch-week-top .sw-title { font-weight: 700; color: var(--ol); }
 .sch-week-grid {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 0;
+  min-width: 0;
+  border-top: 2px solid var(--ol);
+}
+/* 最左竖排时间刻度栏：宽 36px，FusionPixelMono 10px */
+.sch-week-rail {
+  position: relative;
+  width: 36px;
+  border-right: 2px solid var(--ol);
+  background: rgba(250,243,227,.82);
+  font-family: var(--fmono);
+}
+.sch-week-rail .swr-head { height: 32px; border-bottom: 2px solid var(--ol); }
+.sch-week-rail .swr-ticks {
+  position: relative; height: var(--swr-body-h, 300px);
+}
+.sch-week-rail .swr-tick {
+  position: absolute; left: 0; width: 100%;
+  transform: translateY(-50%);
+  font-size: 10px; line-height: 1.1; color: var(--ink-2, #6E5C46);
+  text-align: center; letter-spacing: -.3px;
+  white-space: nowrap;
+}
+/* 首尾刻度向内对齐，07:00 / 22:00 不被边框裁半行 */
+.sch-week-rail .swr-tick.is-top { transform: translateY(0); }
+.sch-week-rail .swr-tick.is-bot { transform: translateY(-100%); }
+
+.sch-week-cols {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0;
-  border-top: 2px solid var(--ol);
+  min-width: 0;
 }
+/* 每小时一条水平参考线，跨满 7 列：让每列里的时间块与左侧刻度肉眼对齐 */
+.sch-week-cols .swr-lines {
+  position: absolute; left: 0; right: 0; top: 32px;
+  height: var(--swr-body-h, 300px);
+  pointer-events: none; z-index: 0;
+}
+.sch-week-cols .swr-line {
+  position: absolute; left: 0; right: 0; height: 0;
+  border-top: 1px dashed rgba(138,122,98,.22);
+}
+.sch-week-cols .swr-line.is-major { border-top: 1px dashed rgba(138,122,98,.44); }
 .sch-week-col {
-  position: relative; min-width: 0;
+  position: relative; min-width: 0; z-index: 1;
   border-right: 2px solid var(--line-strong, #D8C9A6);
   cursor: pointer;
+  background: transparent;
   transition: background .1s linear;
 }
 .sch-week-col:last-child { border-right: 0; }
@@ -591,12 +697,14 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
   border-bottom: 2px solid var(--ol);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   line-height: 1.15;
+  background: rgba(250,243,227,.7);
 }
 .sch-week-head b { font-size: 11px; color: var(--ol); }
 .sch-week-col.is-today .sch-week-head b { color: var(--org-d, #8A4E0F); }
 .sch-week-head small { font-size: 9px; color: var(--ink-3, #8A7A62); }
 .sch-week-body {
-  position: relative; height: 280px;      /* 14h × 20px/h */
+  position: relative;
+  height: 300px;                          /* 15h × 20px/h（JS 同步写入精确高度） */
   overflow: hidden;
 }
 /* 每列内的块：4px 左侧色条 + 半透明底，只画不拖 */
@@ -611,18 +719,16 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
 .sch-week-block[data-st="todo"] { border-left-color: var(--gld); background: rgba(242,184,75,.26); }
 .sch-week-block[data-st="custom"] { border-left-color: var(--ink-3, #8A7A62); background: rgba(138,122,98,.22); }
 .sch-week-block.done { opacity: .55; }
-.sch-week-axis {
-  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
-  border-top: 2px solid var(--ol);
-  font-family: var(--fmono); font-size: 9px; color: var(--ink-3, #8A7A62);
-  padding-top: 2px;
-}
-.sch-week-axis span { text-align: center; }
-.sch-week-axis span:nth-child(1) { text-align: left; }
-.sch-week-axis span:nth-child(7) { text-align: right; }
-.sch-week-empty {
-  padding: 22px 8px; text-align: center;
-  font-size: 11px; color: var(--ink-3, #8A7A62);
+/* 旧版底部横排刻度（08:00 / 14:00 / 22:00）已废弃：容器早已删除，这里留空规则兜底 */
+.sch-week-axis { display: none; }
+/* 空周提示：绝对定位在表体中线，不占高度、不打断 07:00–22:00 一屏 */
+.sch-week-cols .sch-week-empty {
+  position: absolute; left: 0; right: 0;
+  transform: translateY(-50%);
+  padding: 0 8px; text-align: center;
+  font-size: 11px; line-height: 1.5;
+  color: var(--ink-3, #8A7A62);
+  pointer-events: none; z-index: 2;
 }
 
 /* 屏幕阅读器专用播报节点（放大/回缩状态） */

@@ -24,14 +24,20 @@
   const EDGE_SCROLL_SPEED = 6;     // px / frame（基础速度）
 
   // 三档密度：compact 一屏总览 / zoom 局部精修 / week 手机整周
+  // compact 只是「默认值」：手机首页会按首屏剩余高度传入 34–40 的自适应值（见 mount 的 pxPerHour），
+  // 所以窗口内每一段都以「该段自己的 pxPerHour」判定档位，绝不拿常量去比。
   const DENSITY = {
-    compact: 36,                   // px / 小时 → 15h × 36 = 540px（零滚动）
+    compact: 36,                   // px / 小时（默认值） → 15h × 36 = 540px（零滚动）
     zoom: 112,                     // px / 小时 → ±2h 共 4h × 112 = 448px
-    week: 20,                      // px / 小时 → 14h × 20 = 280px
+    week: 20,                      // px / 小时 → 15h × 20 = 300px（手机整周栅格）
     foldH: 28,                     // 折叠条高度（可点击展开，拖拽时不可落位）
   };
+  // 判定阈值集中在两个函数里，任何自适应密度都不会被误判成「放大档」或「不插整点线」
+  const isZoomDensity = (px) => px >= DENSITY.zoom;
+  const isCompactDensity = (px) => px > 0 && px < DENSITY.zoom && px >= 20;
   const WINDOW = { defStart: 7 * 60, defEnd: 22 * 60 };   // 默认窗口 07:00–22:00
-  const WEEK_WINDOW = { start: 8 * 60, end: 22 * 60 };    // 手机整周栅格 08:00–22:00
+  // 手机整周栅格窗口：与日视图同一套 07:00–22:00，纵轴=时间、横轴=周一到周日
+  const WEEK_WINDOW = { start: 7 * 60, end: 22 * 60 };
   const PAD_Y = 12;               // 时间轴容器上下内边距（吸附后与 CSS padding 保持一致）
   const ZOOM = {
     dwellMs: 380,                  // 停留触发时长（老板拍板 0.38s）
@@ -328,12 +334,15 @@
     const blocks = opts.blocks || [];
     const scrollParent = opts.scrollParent || container.parentElement;
     const win = opts.window || E.windowFor(blocks);
+    // 紧凑档密度可由调用方指定（手机首页按首屏剩余高度自适应 34–40px/h）；缺省仍是 36
+    const pxCompact = (Number(opts.pxPerHour) > 0 ? Number(opts.pxPerHour) : DENSITY.compact);
     const instance = {
       container, scrollParent, blocks,
       api: opts.api, date: opts.date,
       onChange: opts.onChange, onTap: opts.onTap, onDrop: opts.onDrop,
+      pxCompact,
       segstate: {
-        segs: E.compactSegments(win.from, win.to, DENSITY.compact),
+        segs: E.compactSegments(win.from, win.to, pxCompact),
         win, zoomed: false, zoomCenter: null, animating: false,
       },
       els: new Map(),
@@ -417,7 +426,7 @@
     for (const s of segs) {
       if (s.collapsed) continue;
       // 紧凑档每 2 小时标一次（07/09/…/21），放大档每小时标一次
-      const stepH = s.pxPerHour >= DENSITY.zoom ? 1 : (s.pxPerHour >= DENSITY.compact ? 2 : 1);
+      const stepH = isZoomDensity(s.pxPerHour) ? 1 : (isCompactDensity(s.pxPerHour) ? 2 : 1);
       const startH = Math.ceil(s.from / 60);
       for (let h = startH; h * 60 <= s.to; h += stepH) {
         if (h * 60 === s.to && s.to !== 1440) continue;
@@ -432,7 +441,7 @@
         if (h * 60 + 60 >= segs[segs.length - 1].to) tick.classList.add('edge-bot');
         axis.appendChild(tick);
       }
-      if (zoomed && s.pxPerHour >= DENSITY.zoom) {
+      if (zoomed && isZoomDensity(s.pxPerHour)) {
         for (let m = s.from; m <= s.to; m += 15) {
           if (m % 60 === 0) continue;
           const tk = document.createElement('div');
@@ -453,8 +462,8 @@
     lanes.className = 'sch-lanes';
     for (const s of segs) {
       if (s.collapsed) continue;
-      const zoomed = s.pxPerHour >= DENSITY.zoom;
-      const stepMin = zoomed ? 15 : 60;      // 紧凑档 36px/h 下只留整点线，30 分线太密
+      const zoomed = isZoomDensity(s.pxPerHour);
+      const stepMin = zoomed ? 15 : 60;      // 紧凑档（34–40px/h）下只留整点线，30 分线太密
       for (let m = Math.ceil(s.from / stepMin) * stepMin; m <= s.to; m += stepMin) {
         if (m === s.to && s.to !== 1440) continue;
         const line = document.createElement('div');
@@ -946,7 +955,7 @@
     if (!inst.segstate.zoomed) return;
     const E = window.SCH_ENGINE;
     const win = inst.segstate.win;
-    const next = E.compactSegments(win.from, win.to, DENSITY.compact);
+    const next = E.compactSegments(win.from, win.to, inst.pxCompact || DENSITY.compact);
     inst.segstate.zoomed = false;
     inst.segstate.zoomCenter = null;
     inst.container.style.paddingTop = '';
