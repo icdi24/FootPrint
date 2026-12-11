@@ -4,6 +4,8 @@
 > 对齐方：Android（`android/app/src/main/java/me/footprint/app/`，Kotlin + Compose）
 > 全程只读比对；五个栏目各由独立子代理逐行核对，并用 ego-browser 抓取了云端手机端 Web 五个 tab 的真实 DOM 文本交叉验证。
 
+当前 Web 试用版的手机底栏随六个入口定位。桌面私聊打开时读取最新消息，发送成功后使用服务端确认的消息更新会话，发送失败时保留草稿。退出桌面端会清除账号缓存，并丢弃退出前发起的页面数据请求。以上验证覆盖 Web，清单中的历史 Android 证据仍以各条记录的日期为准。
+
 ## 0. 先说结论（三个决定性事实）
 
 1. **不是 APK 陈旧**。云端 `app-debug.apk` = `FootPrint-v1.9`，`Last-Modified: 2026-11-09 14:25`，14420052 字节，与本地 `footprint-android/.../app-debug.apk` 完全一致；`android/` 最后一次提交也是 `aa0845e 11-09 14:25`。**APK 就是当前源码的构建产物**。
