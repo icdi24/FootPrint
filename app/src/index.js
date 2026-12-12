@@ -20,6 +20,8 @@ const usageRoutes = require('./routes/usage');
 const bigGoalsRoutes = require('./routes/biggoals');
 const diariesRoutes = require('./routes/diaries');
 const zoowyRoutes = require('./routes/zoowy');
+const todosRoutes = require('./routes/todos');
+const scheduleRoutes = require('./routes/schedule');
 const { scheduleDaily } = require('./agent/workflows/daily');
 const { scheduleAutoApprove } = require('./verify-auto');
 
@@ -64,6 +66,8 @@ async function main() {
   app.use('/api', bigGoalsRoutes(db));
   app.use('/api', diariesRoutes(db));
   app.use('/api', zoowyRoutes(db));
+  app.use('/api', todosRoutes(db));
+  app.use('/api', scheduleRoutes(db));
   app.use('/api', require('./routes/pair')(db));
   app.use('/api', require('./routes/chat')(db));
   app.use('/api', require('./routes/hall')(db));

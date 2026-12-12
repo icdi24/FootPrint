@@ -505,6 +505,46 @@ CREATE TABLE IF NOT EXISTS group_invites (
   revoked_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_group_invites_group ON group_invites(group_id);
+
+-- ===== Tab1 日程表 / Tab2 公告板（自由委托 + 日程时间块）=====
+-- 红线：todos 绝不写 point_ledger，不提供任何手工加分入口（AGENTS.md §7-1）。
+
+-- 自由委托 / 待办：不绑死今天，不计监督积分
+CREATE TABLE IF NOT EXISTS todos (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  title TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  date_tag TEXT NOT NULL DEFAULT 'anytime',   -- anytime | today | date
+  due_date TEXT,                                -- date_tag='date' 时的指定日期（TEXT，对齐 §2 日期约定）
+  estimated_minutes INTEGER NOT NULL DEFAULT 30,
+  big_goal_id INTEGER,                          -- 可空，关联大目标（刻意不加 FK，对齐 point_ledger 轻约束风格）
+  done INTEGER NOT NULL DEFAULT 0,              -- 0/1，布尔统一 INTEGER（§2）
+  done_at TEXT,
+  deleted_at TEXT,                              -- 软删除，NULL = 未删
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_todos_user ON todos(user_id, id DESC);
+
+-- 日程时间块：拖拽排程的落点，按 Asia/Shanghai 日期存
+CREATE TABLE IF NOT EXISTS schedule_blocks (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  block_date TEXT NOT NULL,                     -- 业务日期 'YYYY-MM-DD'（上海时区，TEXT 对齐 §2）
+  start_min INTEGER NOT NULL,                   -- 当天起始分钟 0–1439
+  duration_min INTEGER NOT NULL,                -- 时长 ≥ 15
+  source_type TEXT NOT NULL DEFAULT 'custom',   -- daily | mini | todo | custom
+  source_id INTEGER,                            -- 可空，关联 goals.id 或 todos.id（无 FK）
+  title TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  remind INTEGER NOT NULL DEFAULT 0,            -- 0/1
+  done INTEGER NOT NULL DEFAULT 0,              -- 0/1
+  deleted_at TEXT,                              -- 软删除，NULL = 未删
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_schedule_blocks_user_date ON schedule_blocks(user_id, block_date);
 `;
 
 // 打开连接池并建表（异步）。
@@ -562,6 +602,7 @@ async function openDb(connString) {
     'diaries', 'zoowy_sessions', 'zoowy_messages', 'ai_calls', 'user_settings',
     'profile_changes',
     'planning_drafts', 'zoowy_compactions', 'zoowy_turns', 'zoowy_offers',
+    'todos', 'schedule_blocks',
   ];
   for (const t of pairTables) {
     await pool.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS pair_id INTEGER`);

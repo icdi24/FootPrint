@@ -1,6 +1,6 @@
 // 应用壳：启动、认证门、Tab 路由、滑动指示条。
 const App = (() => {
-  const state = { me: null, partner: null, tab: 'home', refresh: {}, pointsCfg: null, chatUnread: 0 };
+  const state = { me: null, partner: null, tab: 'home', usSub: 'partner', refresh: {}, pointsCfg: null, chatUnread: 0 };
 
   // 客户端积分预览（与服务端同公式，用于弹层即时反馈）
   window.__DEFAULT_CFG = {
@@ -32,13 +32,14 @@ const App = (() => {
   };
 
   const TABS = [
-    { key: 'home', label: '今天', icon: 'home' },
+    { key: 'home', label: '首页', icon: 'home' },
     { key: 'goals', label: '目标', icon: 'target' },
-    { key: 'wish', label: '愿望单', icon: 'gift' },
-    { key: 'groups', label: '小组', icon: 'flag' },
-    { key: 'partner', label: '我们', icon: 'us' },
+    { key: 'us', label: '荔行', icon: 'us' },
     { key: 'me', label: '我的', icon: 'me' },
   ];
+  // 旧栏目键 → 「荔行」子页签：showTab('wish'|'groups'|'partner') 与 ?tab= 深链统一走这里，
+  // 旧调用点（groups.js / home.js / hall.js）无需改动。
+  const US_SUB_KEYS = { partner: 'partner', wish: 'wish', groups: 'groups' };
   const pages = {}; // key -> {render(el)}
 
   function register(key, page) { pages[key] = page; }
@@ -48,7 +49,7 @@ const App = (() => {
     if (!bar) return;
     bar.innerHTML = `<div class="tab-slider"></div>` + TABS.map((t) => `
       <button class="tab-item ${state.tab === t.key ? 'active' : ''}" data-key="${t.key}">
-        <span class="tab-ico">${window.pixelIcon ? window.pixelIcon(t.icon, 'tab-art') : window.icon(t.icon)}${t.key === 'partner' && state.chatUnread ? `<i class="tab-badge">${Math.min(state.chatUnread, 99)}</i>` : ''}</span>
+        <span class="tab-ico">${window.pixelIcon ? window.pixelIcon(t.icon, 'tab-art') : window.icon(t.icon)}${t.key === 'us' && state.chatUnread ? `<i class="tab-badge">${Math.min(state.chatUnread, 99)}</i>` : ''}</span>
         <span class="tab-label">${t.label}</span>
       </button>`).join('');
     bar.style.setProperty('--tab-count', TABS.length);
@@ -92,7 +93,8 @@ const App = (() => {
     const obs = new MutationObserver(() => {
       if (!holder.querySelector('.page-loading')) finish();
     });
-    obs.observe(holder, { childList: true });
+    // 「荔行」栏的子视图内容嵌在 .us-body 里，需观察子树才能等到真实内容落定
+    obs.observe(holder, { childList: true, subtree: true });
     const timer = setTimeout(finish, 1500); // 接口卡住时兜底，绝不让页面一直隐身
     function finish() {
       if (done) return;
@@ -105,6 +107,7 @@ const App = (() => {
   }
 
   function showTab(key) {
+    if (US_SUB_KEYS[key]) { state.usSub = US_SUB_KEYS[key]; key = 'us'; }
     if (!pages[key]) return;
     const prev = TABS.findIndex((t) => t.key === state.tab);
     const next = TABS.findIndex((t) => t.key === key);
@@ -158,10 +161,11 @@ const App = (() => {
   }
 
   async function boot() {
-    // 支持 ?tab=xxx 直接落到指定栏目（调试/路演用）；不传仍是「今天」
+    // 支持 ?tab=xxx 直接落到指定栏目（调试/路演用）；不传仍是「首页」
     try {
       const wanted = new URLSearchParams(location.search).get('tab');
-      if (wanted && TABS.some((t) => t.key === wanted)) state.tab = wanted;
+      if (wanted && US_SUB_KEYS[wanted]) { state.usSub = US_SUB_KEYS[wanted]; state.tab = 'us'; }
+      else if (wanted && TABS.some((t) => t.key === wanted)) state.tab = wanted;
     } catch (_) { /* 忽略 */ }
     // 先探测登录态，但无论是否登录都进壳：未登录即「访客可逛」模式
     try {

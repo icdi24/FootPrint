@@ -1,4 +1,4 @@
-// zoowy 聊天弹层（融合 v2）：常驻问答 + 提议卡片 + 草案确认 + 停止本轮。
+﻿// 荔子 聊天弹层（融合 v2）：常驻问答 + 提议卡片 + 草案确认 + 停止本轮。
 // 会话、任务编号与提议/草案确认全部走 /api/zoowy/*；Key 录入、图片、
 // 摘要上下文 / 深度思考 / 智能搜索均不提供（第二批）。
 const ZoowyChat = {
@@ -8,7 +8,7 @@ const ZoowyChat = {
     this.views.clear();
     window.ZoowyFloat?.close();
   },
-  open({ bigGoalId = null, title = 'zoowy', onApplied, surface } = {}) {
+  open({ bigGoalId = null, title = '荔子', onApplied, surface } = {}) {
     const generation = api.generation;
     const body = UI.el(`
       <div class="zc-body">
@@ -240,7 +240,7 @@ const ZoowyChat = {
 
     async function applyCard(action) {
       if (!action || busy) return;
-      const pending = action.type === 'draft' ? '正在应用这版…' : (action.profile ? '正在更新画像…' : action.goal ? '正在确认目标…' : 'zoowy 正在准备草案…');
+      const pending = action.type === 'draft' ? '正在应用这版…' : (action.profile ? '正在更新画像…' : action.goal ? '正在确认目标…' : '荔子 正在准备草案…');
       const requestId = action.type === 'offer' ? ZoowyChat.newRequestId() : null;
       await run(pending, async (operation) => {
         const id = encodeURIComponent(action.id);
@@ -266,7 +266,7 @@ const ZoowyChat = {
       const requestId = ZoowyChat.newRequestId();
       messages.push({ role: 'user', content: message });
       input.value = '';
-      await run('zoowy 正在回复…', async (operation) => {
+      await run('荔子 正在回复…', async (operation) => {
         const r = await api.post('/api/zoowy/chat', {
           message,
           requestId,

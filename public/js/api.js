@@ -54,6 +54,25 @@ const api = {
   put(url, body) { return this.req('PUT', url, body); },
   patch(url, body) { return this.req('PATCH', url, body); },
   delete(url) { return this.req('DELETE', url); },
+
+  /* ── 待办 CRUD（Tab2 自由委托栏，红线：纯完成态，不写积分）── */
+  todos(includeDone = false) {
+    return this.get(`/api/todos${includeDone ? '?include_done=1' : ''}`);
+  },
+  createTodo(payload) { return this.post('/api/todos', payload); },
+  updateTodo(id, patch) { return this.patch(`/api/todos/${id}`, patch); },
+  removeTodo(id) { return this.delete(`/api/todos/${id}`); },
+
+  /* ── 日程时间块（Tab1 拖拽日程表；本身不计积分，打卡走 goals 既有链路）── */
+  scheduleGetRange(from, to) {
+    const q = from ? `?from=${from}&to=${to || from}` : '';
+    return this.get(`/api/schedule${q}`);
+  },
+  scheduleGetPool() { return this.get('/api/schedule/pool'); },
+  createBlock(payload) { return this.post('/api/schedule/blocks', payload); },
+  updateBlock(id, patch) { return this.patch(`/api/schedule/blocks/${id}`, patch); },
+  deleteBlock(id) { return this.delete(`/api/schedule/blocks/${id}`); },
+  importDaily(date) { return this.post('/api/schedule/import-daily', date ? { date } : {}); },
   async upload(file, kind) {
     let ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
     if (['jpeg'].includes(ext)) ext = 'jpg';

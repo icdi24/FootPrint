@@ -10,6 +10,7 @@
   <title>荔程碑 · 两个人的桌面工作台</title>
   <link rel="stylesheet" href="/web/styles.css"/>
   <link rel="stylesheet" href="/web/motion.css"/>
+  <link rel="stylesheet" href="/css/schedule-rpg.css"/>
 </head>
 <body data-view="today" data-auth="pair" data-chart="today">
   <div class="bunting" aria-hidden="true"></div>
@@ -25,7 +26,7 @@
       <span class="tab-ink" id="tabInk" aria-hidden="true"></span>
       <button class="tab is-active" data-view="today" type="button" aria-current="page">
         <span class="tab-ico" data-icon="home" data-icon-kind="mono" aria-hidden="true"></span>
-        <span>今日</span><span class="tab-badge" id="navBadge">3</span>
+        <span>首页</span><span class="tab-badge" id="navBadge">3</span>
       </button>
       <button class="tab" data-view="goals" type="button">
         <span class="tab-ico" data-icon="target" data-icon-kind="mono" aria-hidden="true"></span><span>目标</span>
@@ -110,6 +111,41 @@
             <span class="goals-hint" id="goalsHint"></span>
           </div>
         </section>
+
+        <!-- 像素拖拽日程表（Tab1 落地·桌面端）
+             紧凑总览：默认窗口 07:00–24:00 × 32px/h = 544px，一屏零滚动；
+             拖拽停留 380ms 自动局部放大到 112px/h（Dwell-Zoom）。 -->
+        <section class="board wood-panel sch-compact-board" id="schBoard" aria-label="像素日程表">
+          <div class="panel-head board-head">
+            <h2><span class="wood-tag">像素排程</span></h2>
+            <div class="panel-actions">
+              <button class="text-btn" type="button" id="schImport">导入今日</button>
+              <button class="text-btn" type="button" id="schAdd">＋ 新建</button>
+            </div>
+          </div>
+          <div class="sch-layout">
+            <div>
+              <div class="sch-header">
+                <div class="sch-title">今日排程</div>
+                <div class="sch-date-nav">
+                  <button class="nav-btn" id="schPrev">‹</button>
+                  <span class="sch-date-label" id="schDateLabel">—</span>
+                  <button class="nav-btn" id="schNext">›</button>
+                </div>
+              </div>
+              <div class="sch-body" id="schScrollWrap" style="max-height:70vh;overflow:auto;">
+                <div id="schGrid"></div>
+              </div>
+            </div>
+            <div class="sch-pool" id="schPool">
+              <div class="sch-pool-head">
+                <span class="sch-pool-title">待排入日程</span>
+                <span class="sch-pool-count" id="schPoolCount">0 项</span>
+              </div>
+              <div class="sch-pool-list" id="schPoolList"></div>
+            </div>
+          </div>
+        </section>
       </div>
 
       <!-- 其余视图由 app.js 渲染 -->
@@ -148,9 +184,12 @@
   <div class="auth-layer" id="authLayer" hidden></div>
   <script src="/js/icons.js"></script>
   <script src="/fp-config.js"></script>
+  <script src="/js/schedule-engine.js"></script>
+  <script src="/js/schedule-rpg-ui.js"></script>
   <script src="/web/icons.js"></script>
   <script src="/web/api.js"></script>
   <script src="/web/adapter.js"></script>
+  <script src="/web/schedule-panel.js"></script>
   <script src="/web/app.js"></script>
   <script src="/web/motion.js"></script>
 </body>
