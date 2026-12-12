@@ -2438,6 +2438,7 @@ body { line-height: 22px; }
   max-width: calc(100vw - 4px);
 }
 .zf-dock[hidden] { display: none; }
+#app-shell.hidden ~ .zf-dock { visibility: hidden; }
 .zf-dock:hover { right: 0; }          /* 鼠标靠近时从边边滑出来一点 */
 .zf-dock.is-open { display: none; }   /* 对话窗打开时让位，用面板上的 ✕ 收起 */
 .zf-fab {

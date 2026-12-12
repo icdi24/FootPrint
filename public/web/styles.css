@@ -2281,7 +2281,7 @@ textarea:focus-visible { outline: none; }
 /* ═══════════════════════════════════════════════════════
    zoowy 常驻助手：右下角悬浮球 + 聊天窗
    ═══════════════════════════════════════════════════════ */
-#荔子Host, #zoowyHost { position: fixed; right: 24px; bottom: 24px; z-index: 150; }
+#荔子Host, #zoowyHost { position: fixed; right: 24px; bottom: 24px; z-index: 59; }
 
 .zoowy-fab {
   display: grid; place-items: center;

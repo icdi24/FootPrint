@@ -355,7 +355,6 @@
       </div>`;
     layer.appendChild(el);
     paintIcons(el);
-    requestAnimationFrame(() => el.classList.add('is-on'));
     const api = {
       id, el,
       close: () => closeSheet(el),
@@ -363,6 +362,9 @@
       root: el,
     };
     sheetStack.push(api);
+    requestAnimationFrame(() => {
+      if (sheetStack.includes(api)) el.classList.add('is-on');
+    });
     el.addEventListener('click', (e) => {
       // 点遮罩空白处关闭
       if (e.target === el && closeOnBackdrop) closeSheet(el);
@@ -602,9 +604,12 @@
      访客模式：先逛，写入时才提示登录
      ═══════════════════════════════════════════════════════ */
   const isGuest = () => store.guest || !store.loggedIn;
+  let accountSheet;
 
   /* 就地弹一个不打断浏览的提示：可以关掉继续看 */
   function needAccount(actionText) {
+    if (accountSheet?.el.isConnected) return accountSheet;
+    if ($('#authLayer').classList.contains('is-open')) return;
     const s = openSheet({
       title: '这个要登录才能记下来',
       width: 430,
@@ -614,6 +619,7 @@
       actions: `<button class="text-btn" type="button" data-keep>先逛逛</button>
         <button class="wood-btn" type="button" data-register>建个账号</button>`,
     });
+    accountSheet = s;
     $('[data-keep]', s.el).addEventListener('click', () => s.close());
     $('[data-register]', s.el).addEventListener('click', () => { s.close(); openAuth('register'); });
     return s;
