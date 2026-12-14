@@ -494,7 +494,7 @@ const HomePage = {
       <div class="sd-row"><span class="sd-label">类型</span><span class="sd-val">${({ daily: '日常修行', mini: '小目标', todo: '待办', custom: '自定义' })[block.sourceType] || '自定义'}</span></div>
       <div class="sd-row"><span class="sd-label">状态</span><span class="sd-val">${block.done ? '已完成' : '进行中'}</span></div>
       ${block.note ? `<div class="sd-row"><span class="sd-label">备注</span><span class="sd-val">${UI.esc(block.note)}</span></div>` : ''}
-      <div style="margin-top:10px;font-size:11px;color:var(--ink-3);">拖拽移动改时段，拖上下边缘精准调时长（拖动时停留 1.5 秒会放大）。</div>`;
+      <div style="margin-top:10px;font-size:11px;color:var(--ink-3);">拖块主体移动，拖右侧上、下手柄调整开始或结束时间。</div>`;
     const actions = [];
     if (isDaily && !block.done && block.sourceId) {
       actions.push({ label: '去打卡', kind: 'primary', onClick: async (c) => {

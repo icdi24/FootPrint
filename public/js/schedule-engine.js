@@ -5,7 +5,7 @@
         日常目标打卡走 goals 既有链路（含积分）。
    本轮（Phase A）新增：
      ① 分段密度时间轴 SEGMENTS：minToY / yToMin 双向映射，默认 07:00–24:00（17h）× 32px/h；
-     ② Dwell-Zoom：拖拽停留在时间轴 1.5 秒 → 指针前后 ±2h 平滑放大到 112px/h（15′ 刻度），
+     ② Dwell-Zoom：手牌拖拽停留在时间轴 1.5 秒 → 指针前后 ±2h 平滑放大到 112px/h（15′ 刻度），
         锚点补偿保证指针下的时间点零漂移；边缘自动跟滚；松手保持放大、调时长免二次放大；
      ③ 手牌 → 时间轴真跨区拖拽（makeHandDrag），点击快排（quickPlace）保留为无障碍兜底；
      ④ 30 分 / 15 分双档渲染密度。
@@ -631,211 +631,164 @@
       <div class="sb-title">${esc(block.title)}</div>
       <div class="sb-time">${minToHHMM(block.startMin)}–${minToHHMM(block.startMin + block.durationMin)}</div>
       ${block.done ? `<span class="sb-check is-done">${window.icon ? window.icon('check') : '✓'}</span>` : ''}
-      <div class="sch-handle top"></div>
-      <div class="sch-handle bot"></div>`;
+      <div class="sch-handle top" title="调整开始时间"></div>
+      <div class="sch-handle bot" title="调整结束时间"></div>`;
     return el;
   }
 
-  /* ── 拖拽引擎：时间轴内的块（移动 / 拉伸）+ Dwell-Zoom + 边缘跟滚 ── */
+  /* ── 时间轴内现有块的移动与拉伸 ── */
   function gridY(inst, clientY) {
     const { container } = inst;
     return clientY - container.getBoundingClientRect().top - container.clientTop;
   }
 
   function makeDrag(inst) {
-    const container = inst.container;
-    const scrollParent = inst.scrollParent;
+    const { container } = inst;
     let drag = null;
     let tipEl = null;
-
-    const yOf = (e) => gridY(inst, e.clientY);
-    function removeTracking() {
-      document.removeEventListener('pointermove', onPointerMove);
-      document.removeEventListener('pointerup', onPointerUp);
-      document.removeEventListener('pointercancel', onPointerUp);
-    }
-    function inAxis(e) {
-      const r = container.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right) return false;
-      const axisW = parseFloat(getComputedStyle(container).getPropertyValue('--sch-axis-w')) || 46;
-      return e.clientX - r.left >= axisW + 2;      // 左侧刻度栏不算「在时间轴内」
-    }
-    function inAxisBand(e) {
-      if (!inAxis(e)) return false;
-      const r = container.getBoundingClientRect();
-      return e.clientY >= r.top && e.clientY <= r.bottom;
-    }
+    let saving = false;
 
     function onPointerDown(e) {
-      if (drag || e.button !== 0) return;
-      const el = e.target.closest('.sch-block');
+      if (drag || saving || e.button !== 0 || !e.isPrimary) return;
+      const segments = inst.segstate.segs;
+      let handle = e.target.closest('.sch-handle');
+      if (handle) {
+        // 相邻短块的触屏热区可能相交，优先抓离按下位置最近的时间边界。
+        const y = gridY(inst, e.clientY);
+        const distance = (node) => {
+          const block = inst.blocks.find((b) => b.id === Number(node.closest('.sch-block').dataset.id));
+          const minute = node.classList.contains('top') ? block.startMin : block.startMin + block.durationMin;
+          return Math.abs(y - minToY(minute, segments));
+        };
+        handle = document.elementsFromPoint(e.clientX, e.clientY)
+          .filter((node) => node.matches('.sch-handle') && container.contains(node))
+          .sort((a, b) => distance(a) - distance(b))[0] || handle;
+      }
+      const el = (handle || e.target).closest('.sch-block');
       if (!el) return;
-      const handle = e.target.closest('.sch-handle');
-      const id = Number(el.dataset.id);
-      const block = inst.blocks.find((b) => b.id === id);
+      const block = inst.blocks.find((b) => b.id === Number(el.dataset.id));
       if (!block) return;
       e.preventDefault();
       const mode = handle ? (handle.classList.contains('top') ? 'resize-top' : 'resize-bot') : 'move';
-      const pickMin = window.SCH_ENGINE.yToMin(yOf(e), inst.segstate.segs);
-      // 记录「按下时指针所处的分钟」；拖拽按分钟差算，跨密度不累积误差
+      const start = block.startMin;
+      const end = start + block.durationMin;
+      const edge = mode === 'resize-bot' ? end : start;
+      // 放大后的折叠条没有等比例刻度，现有块在抓取的可见时段内调整。
+      const visible = segments.find((s) => !s.collapsed && edge >= s.from && edge <= s.to);
       drag = {
-        mode, block, el, pointerId: e.pointerId, moved: false,
-        origStart: block.startMin, origDur: block.durationMin,
-        pickMin, lastClientY: e.clientY, lastClientX: e.clientX,
-        pressX: e.clientX, pressY: e.clientY,
-        // 径向吸附基准：每帧重设，保证指针下的分钟精确跟随
-        grabStart: block.startMin, grabDur: block.durationMin,
-        scrollRAF: null,
-        dwell: makeDwell(inst, () => {
-          // 放大后：指针下的分钟变成新基准（径向吸附），块几何保持不变、零漂移
-          if (!drag) return;
-          const m = window.SCH_ENGINE.yToMin(yOf({ clientY: drag.lastClientY }), inst.segstate.segs);
-          if (m != null) drag.pickMin = m;
-        }),
+        mode, block, el, start, end, edge, segments,
+        edgeY: minToY(edge, segments), snapped: edge,
+        min: Math.max(visible?.from ?? segments[0].from, mode === 'resize-bot' ? start + MIN_DUR : 0),
+        max: Math.min(visible?.to ?? 1440, mode === 'resize-top' ? end - MIN_DUR : mode === 'move' ? 1440 - block.durationMin : 1440),
+        pointerId: e.pointerId, pressY: e.clientY, moved: false,
+        threshold: e.pointerType === 'touch' ? 8 : 4,
       };
-      // 追踪当前指针，拖出时间轴时也能收尾。
-      try { el.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      // 先结束可能仍在播放的布局动画。重绘保留抓取节点与当前指针。
+      if (inst.segstate.animating) inst.segstate.tl?.progress(1);
+      try { el.setPointerCapture(e.pointerId); } catch (_) { /* document 监听仍能收尾 */ }
+      el.addEventListener('lostpointercapture', cancelDrag);
       document.addEventListener('pointermove', onPointerMove);
       document.addEventListener('pointerup', onPointerUp);
-      document.addEventListener('pointercancel', onPointerUp);
-      el.classList.add('dragging');
-      inst.container.classList.add('is-dragging');
+      document.addEventListener('pointercancel', cancelDrag);
+    }
+
+    function slot(d, edge) {
+      if (d.mode === 'move') return { startMin: edge, durationMin: d.end - d.start };
+      if (d.mode === 'resize-top') return { startMin: edge, durationMin: d.end - edge };
+      return { startMin: d.start, durationMin: edge - d.start };
     }
 
     function onPointerMove(e) {
-      if (!drag || drag.pointerId !== e.pointerId) return;
-      drag.lastClientY = e.clientY; drag.lastClientX = e.clientX;
-      inst._pointer = { x: e.clientX, y: e.clientY };
-      liziLook(inst, e.clientX, e.clientY);   // 荔子看向正在拖的落点
-      const E = window.SCH_ENGINE;
-      // 移动判定：相对按下位置（不是相对上一次 move，否则每帧只差几像素永远攒不到阈值）
-      if (Math.abs(e.clientY - drag.pressY) > 4 || Math.abs(e.clientX - drag.pressX) > 4) drag.moved = true;
-      const segs = inst.segstate.segs;
-      const curMin = E.yToMin(yOf(e), segs);   // 每帧重算，跨密度安全
-
-      if (curMin != null) {
-        const deltaMin = curMin - drag.pickMin;  // 相对「本帧指针」的分钟差
-        if (drag.mode === 'move') {
-          let newStart = snapMin(drag.grabStart + deltaMin);
-          newStart = Math.max(0, Math.min(1440 - drag.origDur, newStart));
-          drag.el.style.top = E.minToY(newStart, segs) + 'px';
-          drag.el.querySelector('.sb-time').textContent = `${minToHHMM(newStart)}–${minToHHMM(newStart + drag.origDur)}`;
-          drag._newStart = newStart;
-          showTip(e, `${minToHHMM(newStart)}–${minToHHMM(newStart + drag.origDur)}`);
-          // 关键：每帧把「抓取点」重设到指针位置（径向吸附），
-          // 无论密度怎么变，指针下方的分钟永远精确跟随，绝不累积漂移
-          drag.grabStart = newStart; drag.pickMin = curMin;
-        } else if (drag.mode === 'resize-top') {
-          // 顶边跟着指针走，底边固定
-          const bottom = drag.origStart + drag.origDur;
-          let newStart = snapMin(drag.grabStart + deltaMin);
-          newStart = Math.max(0, Math.min(bottom - MIN_DUR, newStart));
-          const newDur = bottom - newStart;
-          drag.el.style.top = E.minToY(newStart, segs) + 'px';
-          drag.el.style.height = Math.max(hOf({ startMin: newStart, durationMin: newDur }, segs) - 2, 4) + 'px';
-          drag.el.querySelector('.sb-time').textContent = `${minToHHMM(newStart)}–${minToHHMM(newStart + newDur)}`;
-          drag._newStart = newStart; drag._newDur = newDur;
-          showTip(e, `${minToHHMM(newStart)}–${minToHHMM(bottom)} · ${newDur}′`);
-          drag.grabStart = newStart; drag.pickMin = curMin;
-        } else if (drag.mode === 'resize-bot') {
-          let newDur = snapMin(drag.grabDur + deltaMin);
-          newDur = Math.max(MIN_DUR, Math.min(1440 - drag.origStart, newDur));
-          drag.el.style.height = Math.max(hOf({ startMin: drag.origStart, durationMin: newDur }, segs) - 2, 4) + 'px';
-          drag.el.querySelector('.sb-time').textContent = `${minToHHMM(drag.origStart)}–${minToHHMM(drag.origStart + newDur)}`;
-          drag._newDur = newDur;
-          showTip(e, `${minToHHMM(drag.origStart)}–${minToHHMM(drag.origStart + newDur)} · ${newDur}′`);
-          drag.grabDur = newDur; drag.pickMin = curMin;
-        }
+      const d = drag;
+      if (!d || d.pointerId !== e.pointerId) return;
+      const delta = e.clientY - d.pressY;
+      if (!d.moved) {
+        if (Math.abs(delta) < d.threshold) return;
+        d.moved = true;
+        d.el.classList.add('dragging');
+        container.classList.add('is-dragging');
       }
-      if (drag.moved) showPreview(inst, drag._newStart ?? drag.origStart, drag._newDur ?? drag.origDur, drag.block.id);
-      // Dwell 只在时间轴内、拖过 4px 后计时
-      if (drag.moved && inAxisBand(e)) drag.dwell.schedule(e.clientY, e.clientX);
-      else drag.dwell.cancel();
-      edgeScroll(e);
+      const clamp = (value) => Math.max(d.min, Math.min(d.max, value));
+      // 始终使用按下时的边界/抓取偏移，视觉跟随原始位移，吸附仅用于预览和保存。
+      const raw = clamp(yToMin(d.edgeY + delta, d.segments));
+      const nearest = clamp(snapMin(raw));
+      // 两个候选刻度的中点两侧留 2 分钟回差，避免手抖让预览来回换档。
+      if (raw === d.min || raw === d.max) d.snapped = raw;
+      else if (Math.abs(raw - d.snapped) - Math.abs(raw - nearest) >= 4) d.snapped = nearest;
+      const visual = slot(d, raw);
+      d.el.style.top = minToY(visual.startMin, d.segments) + 'px';
+      d.el.style.height = Math.max(hOf(visual, d.segments) - 2, 4) + 'px';
+      const { startMin, durationMin } = slot(d, d.snapped);
+      const label = `${minToHHMM(startMin)}–${minToHHMM(startMin + durationMin)}`;
+      d.el.querySelector('.sb-time').textContent = label;
+      inst._pointer = { x: e.clientX, y: e.clientY };
+      showTip(e, d.mode === 'move' ? label : `${label} · ${durationMin}′`);
+      showPreview(inst, startMin, durationMin, d.block.id);
+    }
+
+    function finishDrag() {
+      const d = drag;
+      drag = null;
+      document.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointerup', onPointerUp);
+      document.removeEventListener('pointercancel', cancelDrag);
+      d.el.removeEventListener('lostpointercapture', cancelDrag);
+      try { d.el.releasePointerCapture(d.pointerId); } catch (_) { /* 指针已结束 */ }
+      d.el.classList.remove('dragging');
+      container.classList.remove('is-dragging');
+      hideTip();
+      if (d.moved) hidePreview();
+      return d;
+    }
+
+    function cancelDrag(e) {
+      if (!drag || (e && drag.pointerId !== e.pointerId)) return;
+      const d = finishDrag();
+      if (d.moved && !inst.destroyed) paint(inst);
     }
 
     function onPointerUp(e) {
       if (!drag || drag.pointerId !== e.pointerId) return;
-      const d = drag; drag = null;
-      removeTracking();
-      d.dwell.cancel();
-      if (d.scrollRAF) cancelAnimationFrame(d.scrollRAF);
-      d.el.classList.remove('dragging');
-      inst.container.classList.remove('is-dragging');
-      try { d.el.releasePointerCapture(d.pointerId); } catch (_) { /* ignore */ }
-      hideTip();
-      hidePreview();
-      if (e.type === 'pointercancel' || (d.moved && !inAxisBand(e))) { paint(inst); return; }
-      // 调试钩子（仅当 window.__SCH_DEBUG_ON 打开时记录，生产无副作用）
+      // 触屏的最后一次位移有时只出现在 pointerup。
+      onPointerMove(e);
+      const d = finishDrag();
+      const { startMin, durationMin } = slot(d, d.snapped);
       if (window.__SCH_DEBUG_ON) {
-        window.__SCH_LAST_DRAG = { mode: d.mode, moved: d.moved, origStart: d.origStart,
-          newStart: d._newStart, origDur: d.origDur, newDur: d._newDur };
+        window.__SCH_LAST_DRAG = { mode: d.mode, moved: d.moved, origStart: d.start,
+          newStart: startMin, origDur: d.end - d.start, newDur: durationMin };
       }
-      if (!d.moved) { if (inst.onTap) inst.onTap(d.block); return; }
+      if (!d.moved) {
+        if (d.mode === 'move') inst.onTap?.(d.block);
+        return;
+      }
+      if (!hitAxis(inst, e)) { paint(inst); return; }
       const patch = {};
-      if (d.mode === 'move') {
-        const ns = d._newStart == null ? d.origStart : d._newStart;
-        if (ns !== d.origStart) patch.start_min = ns;
-      } else if (d.mode === 'resize-top') {
-        const ns = d._newStart == null ? d.origStart : d._newStart;
-        const nd = d._newDur == null ? d.origDur : d._newDur;
-        if (ns !== d.origStart || nd !== d.origDur) { patch.start_min = ns; patch.duration_min = nd; }
-      } else if (d.mode === 'resize-bot') {
-        const nd = d._newDur == null ? d.origDur : d._newDur;
-        if (nd !== d.origDur) patch.duration_min = nd;
-      }
+      if (startMin !== d.start) patch.start_min = startMin;
+      if (durationMin !== d.end - d.start) patch.duration_min = durationMin;
       if (!Object.keys(patch).length) { paint(inst); return; }
       patch.revision = d.block.revision;
-      commit(d.block, patch);
-      // 松手后保持放大（老板规则 3）：方便紧接着拖上下边缘微调时长
+      d.el.style.top = minToY(startMin, d.segments) + 'px';
+      d.el.style.height = Math.max(hOf({ startMin, durationMin }, d.segments) - 2, 4) + 'px';
+      void commit(d.block, patch);
     }
 
     async function commit(block, patch) {
+      saving = true;
       try {
         const updated = await inst.api.updateBlock(block.id, patch);
         if (inst.destroyed) return;
         Object.assign(block, updated.block || updated);
+        paint(inst);
         dust(window.innerWidth / 2, window.innerHeight / 2, { count: 6 });
-        if (inst.onChange) await inst.onChange('success', '挪好啦');
+        await inst.onChange?.('success', '挪好啦');
       } catch (err) {
-        if (!inst.destroyed && inst.onChange) await inst.onChange('conflict', err.message || '保存失败');
-      }
-    }
-
-    // 边缘自动跟滚：靠近可视区上下边缘时滚动，并在放大态下平滑移动放大视野
-    function edgeScroll(e) {
-      if (!scrollParent) return;
-      const r = scrollParent.getBoundingClientRect();
-      let dir = 0;
-      if (e.clientY < r.top + EDGE_SCROLL_ZONE) dir = -1;
-      else if (e.clientY > r.bottom - EDGE_SCROLL_ZONE) dir = 1;
-      if (!dir) { if (drag && drag.scrollRAF) { cancelAnimationFrame(drag.scrollRAF); drag.scrollRAF = null; } return; }
-      if (!drag) return;
-      drag._edgeDir = dir;
-      if (drag.scrollRAF) return;
-      const step = () => {
-        if (!drag) return;
-        const maxScroll = Math.max(0, scrollParent.scrollHeight - scrollParent.clientHeight);
-        const sp = scrollParent;
-        if (dir > 0) {
-          if (sp.scrollTop >= maxScroll - 0.5) {
-            // 已到滚到底：放大态下把放大视野往下平移（动态延伸），不卡死
-            if (inst.segstate.zoomed) shiftZoom(inst, +SNAP_MIN);
-            else { drag.scrollRAF = null; return; }
-          } else {
-            sp.scrollTop = Math.min(maxScroll, sp.scrollTop + EDGE_SCROLL_SPEED);
-          }
-        } else {
-          if (sp.scrollTop <= 0.5) {
-            if (inst.segstate.zoomed) shiftZoom(inst, -SNAP_MIN);
-            else { drag.scrollRAF = null; return; }
-          } else {
-            sp.scrollTop = Math.max(0, sp.scrollTop - EDGE_SCROLL_SPEED);
-          }
+        if (!inst.destroyed) {
+          paint(inst);
+          await inst.onChange?.('conflict', err.message || '保存失败');
         }
-        if (drag) drag.scrollRAF = requestAnimationFrame(step);
-      };
-      drag.scrollRAF = requestAnimationFrame(step);
+      } finally {
+        saving = false;
+      }
     }
 
     function showTip(e, text) {
@@ -850,16 +803,8 @@
     return {
       activeElement: () => drag?.el,
       destroy() {
-        if (drag) {
-          drag.dwell.cancel();
-          cancelAnimationFrame(drag.scrollRAF);
-          drag.el.classList.remove('dragging');
-          container.classList.remove('is-dragging');
-          drag = null;
-        }
+        cancelDrag();
         container.removeEventListener('pointerdown', onPointerDown);
-        removeTracking();
-        hideTip();
       },
     };
   }
@@ -904,6 +849,7 @@
 
   /* ⭐ 放大：生成四段 + 锚点补偿（指针下的时间点零漂移） */
   function applyZoomAt(inst, centerMin, slot) {
+    if (inst._drag?.activeElement()) return;
     const E = window.SCH_ENGINE;
     const segs0 = inst.segstate.segs;
     const win = inst.segstate.win;
@@ -998,7 +944,7 @@
 
   /* 收起放大 → 紧凑总览（180ms） */
   function clearZoom(inst, animate) {
-    if (!inst.segstate.zoomed) return;
+    if (!inst.segstate.zoomed || inst._drag?.activeElement()) return;
     const E = window.SCH_ENGINE;
     const win = inst.segstate.win;
     const next = E.compactSegments(win.from, win.to, inst.pxCompact || DENSITY.compact);

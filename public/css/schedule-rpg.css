@@ -221,20 +221,22 @@
 
 /* ── 3. 时间块卡牌：三色 + 像素硬投影 ────────────────────────── */
 .sch-block {
+  --sch-grip-width: 30px;
+  --sch-grip-half-height: 12px;
   position: absolute;
   left: var(--sch-axis-w); right: 6px;
   box-sizing: border-box;
-  padding: 2px 26px 2px 8px;
+  padding: 2px calc(var(--sch-grip-width) * 2) 2px 8px;
   background: var(--crd);
   /* 紧凑档只留左侧色条（9px 高的块放 2px 上下边框会只剩 5px 内容） */
   border: 0;
   border-left: 4px solid var(--grn);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 2px 0 rgba(59,46,34,.22);
   cursor: grab;
-  overflow: hidden;
+  overflow: visible;
   z-index: 10;
   touch-action: none;
-  transition: transform 60ms linear, box-shadow 60ms linear, height .14s steps(3);
+  transition: box-shadow 60ms linear;
 }
 /* 放大档：恢复完整像素卡边框（28px 的 15 分钟格放得下） */
 .sch-grid-wrap[data-density="zoom"] .sch-block {
@@ -246,11 +248,11 @@
 .sch-block:active { cursor: grabbing; }
 .sch-block.dragging {
   opacity: .9;
-  transform: rotate(1.5deg) scale(1.015);
   box-shadow: 0 8px 0 rgba(59,46,34,.35), 0 12px 24px rgba(0,0,0,.15);
   z-index: 100;
   cursor: grabbing;
   background: rgba(255,253,246,.96);
+  transition: none;
 }
 /* 来源类型着色：日常（草绿）/ 小目标（琥珀）/ 待办（卡其）/ 自定义 */
 .sch-block[data-st="daily"] { border-left-color: var(--grn); background: var(--crd); }
@@ -278,32 +280,31 @@
 .sch-grid-wrap[data-density="zoom"] .sb-time { display: block; }
 .sch-block.done .sb-title { text-decoration: line-through; opacity: .8; }
 .sb-check {
-  position: absolute; right: 4px; top: 4px;
+  position: absolute; right: calc(var(--sch-grip-width) * 2 + 4px); top: 4px;
   width: 14px; height: 14px; display: grid; place-items: center;
   background: var(--grn); color: var(--crd);
   border: 2px solid var(--ol);
   font-size: 9px; line-height: 1;
 }
-/* 拉伸把手：命中区 22px、视觉条 6px —— 用 ::before 扩大热区不改视觉，
-   手机上 7px 的热区根本抓不住（低于 44px 可点标准）。 */
+/* 右侧两列分开操作，短块的上下命中区也不互相覆盖。 */
 .sch-block .sch-handle {
-  position: absolute; left: 0; right: 0; height: 22px;
+  position: absolute;
+  width: min(var(--sch-grip-width), 30%); height: calc(var(--sch-grip-half-height) * 2);
   cursor: ns-resize; z-index: 3;
+  touch-action: none;
 }
-.sch-block .sch-handle.top { top: -8px; }
-.sch-block .sch-handle.bot { bottom: -8px; }
+.sch-block .sch-handle.top { top: calc(-1 * var(--sch-grip-half-height)); right: min(var(--sch-grip-width), 30%); }
+.sch-block .sch-handle.bot { bottom: calc(-1 * var(--sch-grip-half-height)); right: 0; }
 .sch-block .sch-handle::before {
-  content: ''; position: absolute; left: 0; right: 0; height: 6px;
-  background: transparent; transition: background .1s linear;
+  content: ''; position: absolute; left: 50%; top: 50%;
+  width: 12px; height: 2px; transform: translate(-50%, -50%);
+  background: var(--ink-3); box-shadow: 0 1px 0 var(--crd);
+  pointer-events: none;
 }
-.sch-block .sch-handle.top::before { top: 8px; }
-.sch-block .sch-handle.bot::before { bottom: 8px; }
-.sch-block:hover .sch-handle::before { background: rgba(59,46,34,.28); }
-/* 超短块把手收窄，避免两个把手互相重叠吃掉整个块 */
-.sch-block.tiny .sch-handle { height: 12px; }
-.sch-block.tiny .sch-handle.top { top: -4px; }
-.sch-block.tiny .sch-handle.bot { bottom: -4px; }
-.sch-block.tiny .sch-handle::before { display: none; }
+.sch-block .sch-handle:hover::before { background: var(--ink); }
+@media (pointer: coarse) {
+  .sch-block { --sch-grip-width: 44px; --sch-grip-half-height: 16px; }
+}
 /* 短块：隐藏时间行，避免拥挤 */
 .sch-block.short { padding-top: 2px; padding-bottom: 2px; }
 .sch-block.short .sb-time { display: none; }
@@ -1285,7 +1286,6 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
   .qb-quick input { padding: 7px 10px; }
   /* 桌面端卡牌更紧凑 */
   .sb-title { font-size: 12px; }
-  .sch-block { padding-right: 30px; }
 }
 
 /* 桌面端 & 平板横屏：四栏 + 双栏在 1180px 以上达到设计宽度 */

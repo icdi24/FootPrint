@@ -243,7 +243,7 @@
         <div><b>类型：</b>${typeLabel}</div>
         <div><b>状态：</b>${block.done ? '已完成' : '进行中'}</div>
         ${block.note ? `<div><b>备注：</b>${esc(block.note)}</div>` : ''}
-        <p style="font-size:11px;color:var(--ink-3);margin:8px 0 0;">拖拽移动改时段，拖顶/底把手改时长。</p>
+        <p style="font-size:11px;color:var(--ink-3);margin:8px 0 0;">拖块主体移动，拖右侧上、下手柄调整开始或结束时间。</p>
       </div>
       <div class="sheet-actions">
         <button class="text-btn" type="button" data-cancel>关闭</button>
