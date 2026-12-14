@@ -498,11 +498,12 @@
         axis.appendChild(tick);
       }
       if (zoomed && zoom) {
-        for (let m = s.from; m <= s.to; m += 15) {
-          if (m % 60 === 0) continue;
+        // 放大窗口随指针偏移。刻度仍对齐日历上的整刻，与网格线共用分钟落点。
+        for (let m = Math.ceil(s.from / E.SNAP_MIN) * E.SNAP_MIN; m <= s.to; m += E.SNAP_MIN) {
+          if (m % 60 === 0 || (m === s.to && s.to !== lastTo)) continue;
           const tk = document.createElement('div');
           tk.className = 'sch-axis-tick sch-tick-minor';
-          tk.textContent = pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+          tk.textContent = E.minToHHMM(m);
           tk.style.top = E.minToY(m, segs) + 'px';
           axis.appendChild(tk);
         }

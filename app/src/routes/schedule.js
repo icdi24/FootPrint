@@ -96,6 +96,7 @@ module.exports = function scheduleRoutes(db) {
 
   // 查询日期区间内的日程块 + 当前用户未排程手牌池
   r.get('/schedule', mw.requireUser, async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
     try {
       const from = isValidDate(req.query.from) ? req.query.from : todayStr();
       const to = isValidDate(req.query.to) ? req.query.to : from;
@@ -133,6 +134,7 @@ module.exports = function scheduleRoutes(db) {
 
   // 独立手牌池接口
   r.get('/schedule/pool', mw.requireUser, async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
     try {
       const poolTodos = await db.all(
         `SELECT t.* FROM todos t

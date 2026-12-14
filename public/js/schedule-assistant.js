@@ -109,18 +109,29 @@
       }, '正在读取你的待办…');
     }
 
-    function refreshSchedule() {
-      if (active()) Promise.resolve(connection.refresh()).catch(() => {});
+    async function showReceipt(receipt, committed) {
+      tell(`${committed}，正在刷新日程…`);
+      let refreshed;
+      try {
+        refreshed = active() && await connection.refresh();
+      } catch {
+        refreshed = false;
+      }
       void refreshNotifications();
+      if (!current()) return;
+      renderReceipt(receipt);
+      if (refreshed === false) {
+        tell(`${committed}，首页刷新失败。`);
+        content.append(button('重试刷新日程', () => run(() => showReceipt(receipt, committed))));
+        return;
+      }
+      tell(receipt.status === 'undone' ? '已撤销这次排程。' : '已应用这次排程。');
     }
 
     function undoPlan() {
       return run(async () => {
         const result = await request('post', `/schedule/assistant/previews/${planner.latest.id}/undo`, {});
-        refreshSchedule();
-        if (!current()) return;
-        renderReceipt(result);
-        tell('已撤销这次排程。');
+        await showReceipt(result, '排程已撤销');
       }, '正在撤销…');
     }
 
@@ -206,11 +217,8 @@
         if (option.changes.length) section.append(button(`确认${option.label}`, () => run(async () => {
           const result = await request('post', `/schedule/assistant/previews/${proposal.id}/confirm`, { option: option.key });
           selected.clear();
-          refreshSchedule();
-          if (!current()) return;
           planner.latest = result;
-          renderReceipt(result);
-          tell('已应用这次排程。');
+          await showReceipt(result, '排程已应用');
         }, '正在应用…'), true));
         content.append(section);
       }

@@ -3,7 +3,21 @@
 - 基线 `93618c118774913e8309831a51c7a971f673c129`，当前工作区分支 `icdi24/mussel`。本地工作分支从 `6db8076` 只快进至该基线。
 - 排程业务提交 `42dac5c`。前端协作提交 `cefa1389f6e7726bff120c5eb0e9fc0e698830e6` 已摘取为 `0c0bce0`。本文件所在提交包含静态审阅及集成修复。
 - 排程计算、事务和提醒分别在 `app/src/schedule-planner.js`、`schedule-lock.js`、`schedule-reminders.js`。接口在 `app/src/routes/schedule-assistant.js`，数据库和接口契约见《数据库设计实现文档》4.9。双端共用 `public/js/schedule-assistant.js`，手动落位共用 `public/js/schedule-engine.js`。山谷历程见 `public/js/journey.js`。
-- 本地静态检查包括 JS 语法、数据库表清单和 Agent 文档校验。浏览器、真机、运行时数据库与并发路径待人工验收。飞书由协调方另行处理。
+- 初次集成完成 JS 语法、数据库表清单和 Agent 文档校验。后续完成下列桌面与手机 Web 定向复验。飞书由协调方另行处理。
+
+## 子任务 task_c334438f5175 定向复验
+
+使用独立 PostgreSQL 17.12（55481）和 Express（34681），按同一流程对基线 `72ac637` 与修复后的版本分别验证。使用独立的合成账号和日程。
+
+| 场景 | 基线证据 | 修复后证据 |
+|---|---|---|
+| 逾期 40 分钟、长任务 180 分钟分到明后天后撤销 | 确认与撤销均返回 200。将撤销后的首页读取延迟 1.5 秒，成功提示出现时数据库已将两块软删除，但首页仍显示旧块、手牌为空。读取完成后两张手牌才恢复 | 两端先显示正在刷新，读取完成后才显示成功。固定块原时段保留、两张手牌恢复、积分流水仍为 0。模拟读取返回 503 后可仅重试读取，未重发撤销。原时段被占用时撤销返回 409；让出空档后可恢复原块，重复撤销返回同一状态 |
+| 手机日周切换 | CSS viewport 和 visual viewport 均为 390×844。周视图中读取已隐藏日网格尺寸时得到 0×0 | 日、周网格分别为 366×568 与 354×544。点击周、日、再次点击周以及点击周内日期，四个浏览器点击事件均为 `isTrusted=true`、`pointerType=touch`。0×0 仅发生在日网格被 `#sch-scroll-wrap[hidden]` 隐藏时 |
+| 停留放大后拖拽 | 桌面刻度出现 `12:24.898897058823536`，手机出现 `12:28.125` | 两端放大刻度全部是整刻。桌面落点预览与保存为 13:45–15:15，手机为 14:00–15:30。两端 PATCH 返回 200，数据库起始分钟与预览一致 |
+
+原始证据在本工作区的 `app/data/schedule-review-418700/`（Git 忽略）。[修复前证据](app/data/schedule-review-418700/before.json)和[修复后证据](app/data/schedule-review-418700/after.json)记录请求结果、数据库和 UI。截图包括[桌面基线撤销](app/data/schedule-review-418700/before-desktop-stale-success.png)、[桌面恢复手牌](app/data/schedule-review-418700/after-desktop-restored.png)、[手机日视图](app/data/schedule-review-418700/after-mobile-day.png)、[手机周视图](app/data/schedule-review-418700/after-mobile-week.png)、[手机放大](app/data/schedule-review-418700/after-mobile-zoom.png)和[桌面放大](app/data/schedule-review-418700/after-desktop-zoom.png)。
+
+本轮未覆盖实体手机、Safari、提醒重启补偿、跨账号隔离、山谷回放和 Android。Chrome 定向复验未捕获页面异常；变更 JS 语法、数据库表清单和 Agent 文档校验均通过。
 
 ## 双端人工验收
 
