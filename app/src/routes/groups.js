@@ -9,6 +9,7 @@ const { nowIso, todayStr } = require('../tz');
 const log = require('../log');
 
 const METRIC_TYPES = ['count', 'duration', 'checkin_days'];
+const ORG_TYPES = ['', 'class', 'club', 'college'];
 const MAX_NAME = 40;
 const MAX_DESC = 500;
 const MAX_NOTE = 500;
@@ -92,6 +93,8 @@ function groupBrief(g, memberCount, myRole) {
     emoji: g.emoji,
     description: g.description,
     isPublic: Number(g.is_public) === 1,
+    isOfficial: Number(g.is_official) === 1,
+    orgType: g.org_type || '',
     status: g.status,
     memberCount,
     myRole,
@@ -157,12 +160,14 @@ module.exports = function groupsRoutes(db) {
       const emoji = String(b.emoji || '🏕️').slice(0, 8);
       const description = String(b.description || '').slice(0, MAX_DESC);
       const isPublic = b.isPublic ? 1 : 0;
+      const orgType = String(b.orgType || '').trim();
+      if (orgType && !ORG_TYPES.includes(orgType)) return res.status(400).json({ error: '组织类型无效' });
       const now = nowIso();
       let groupId;
       await tx(db, async (c) => {
         const info = await c.run(
-          'INSERT INTO groups (owner_id, name, emoji, description, is_public, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
-          [req.user.id, name, emoji, description, isPublic, 'active', now, now]
+          'INSERT INTO groups (owner_id, name, emoji, description, is_public, is_official, org_type, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?, ?) RETURNING id',
+          [req.user.id, name, emoji, description, isPublic, orgType, 'active', now, now]
         );
         groupId = Number(info.id);
         await c.run(
@@ -274,11 +279,32 @@ module.exports = function groupsRoutes(db) {
       if (b.emoji !== undefined) { fields.push('emoji = ?'); params.push(String(b.emoji).slice(0, 8)); }
       if (b.description !== undefined) { fields.push('description = ?'); params.push(String(b.description).slice(0, MAX_DESC)); }
       if (b.isPublic !== undefined) { fields.push('is_public = ?'); params.push(b.isPublic ? 1 : 0); }
+      if (b.orgType !== undefined) {
+        const v = String(b.orgType || '').trim();
+        if (v && !ORG_TYPES.includes(v)) return res.status(400).json({ error: '组织类型无效' });
+        fields.push('org_type = ?'); params.push(v);
+      }
       if (!fields.length) return res.json(groupBrief(req.group, await memberCountOf(db, req.group.id), 'owner'));
       fields.push('updated_at = ?'); params.push(nowIso());
       params.push(req.group.id);
       await db.run(`UPDATE groups SET ${fields.join(', ')} WHERE id = ?`, params);
       const g = await db.get('SELECT * FROM groups WHERE id = ?', [req.group.id]);
+      res.json(groupBrief(g, await memberCountOf(db, g.id), 'owner'));
+    } catch (e) { next(e); }
+  });
+
+  // 学校认证官方小组（管理端）：置 is_official=1 + 组织类型
+  r.post('/groups/:id/official', mw.requireUser, mw.requireAdmin, loadGroup, async (req, res, next) => {
+    try {
+      const b = req.body || {};
+      const orgType = String(b.orgType || '').trim();
+      if (orgType && !ORG_TYPES.includes(orgType)) return res.status(400).json({ error: '组织类型无效' });
+      await db.run(
+        'UPDATE groups SET is_official = 1, org_type = ?, updated_at = ? WHERE id = ?',
+        [orgType, nowIso(), req.group.id]
+      );
+      const g = await db.get('SELECT * FROM groups WHERE id = ?', [req.group.id]);
+      log.log('group_official', `${req.user.login_name} 认证小组 #${req.group.id} 为官方（${orgType || '未分类'}）`);
       res.json(groupBrief(g, await memberCountOf(db, g.id), 'owner'));
     } catch (e) { next(e); }
   });

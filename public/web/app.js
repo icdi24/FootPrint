@@ -4842,8 +4842,8 @@
     return `
       <div class="group-detail-head">
         <span class="group-detail-emoji">${esc(d.emoji || '🏕️')}</span>
-        <div><b>${esc(d.name)}</b>
-          <small>${d.memberCount} 人 · ${isOwner ? '我是组长' : '我是成员'}${d.isPublic ? ' · 公开组' : ' · 私密组'}</small></div>
+        <div><b>${esc(d.name)}${d.isOfficial ? ' 🏛️' : ''}</b>
+          <small>${d.memberCount} 人 · ${isOwner ? '我是组长' : '我是成员'}${d.isPublic ? ' · 公开组' : ' · 私密组'}${d.isOfficial ? ' · 官方' : ''}${d.orgType ? ' · ' + ({ class: '班级', club: '社团', college: '学院' }[d.orgType] || d.orgType) : ''}</small></div>
       </div>
       ${d.description ? `<p class="fg-note">${esc(d.description)}</p>` : ''}
       <div class="ng-actions" style="margin-top:8px">

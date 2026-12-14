@@ -427,6 +427,8 @@ CREATE TABLE IF NOT EXISTS groups (
   emoji TEXT NOT NULL DEFAULT '🏕️',
   description TEXT NOT NULL DEFAULT '',
   is_public INTEGER NOT NULL DEFAULT 0,
+  is_official INTEGER NOT NULL DEFAULT 0,   -- 0=普通小组，1=官方认证小组
+  org_type TEXT NOT NULL DEFAULT '',        -- ''=无；class=班级；club=社团；college=学院
   status TEXT NOT NULL DEFAULT 'active',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -638,6 +640,9 @@ async function openDb(connString) {
   const duplicate = await pool.query("SELECT user_id FROM zoowy_turns WHERE kind='foreground' AND state IN ('running','cancelling') GROUP BY user_id HAVING COUNT(*)>1");
   if (duplicate.rowCount) throw new Error('存在重复的活动 Agent 任务，请停止旧实例并等待任务过期后重启');
   await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS uq_zoowy_active_foreground ON zoowy_turns(user_id) WHERE kind='foreground' AND state IN ('running','cancelling')");
+  // 迁移：官方小组 —— 官方认证标记 + 班级/社团/学院分类
+  await pool.query('ALTER TABLE groups ADD COLUMN IF NOT EXISTS is_official INTEGER NOT NULL DEFAULT 0');
+  await pool.query("ALTER TABLE groups ADD COLUMN IF NOT EXISTS org_type TEXT NOT NULL DEFAULT ''");
   const pairTables = [
     'goals', 'check_ins', 'point_ledger', 'goal_milestones', 'verifications',
     'wish_items', 'wish_history', 'redemptions', 'uploads', 'usage_daily',

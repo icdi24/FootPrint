@@ -1,4 +1,5 @@
 // 小组：我的小组 + 搜索公开小组 + 建组入口。单组详情见 group.js 的 GroupDetail。
+const ORG_TYPE_LABEL = { class: '班级', club: '社团', college: '学院' };
 const GroupsPage = {
   async render(root) {
     if (App.isGuest()) {
@@ -76,8 +77,8 @@ const GroupsPage = {
         <div class="hall-card-head">
           <span class="hall-avatar">${UI.esc(g.emoji)}</span>
           <div class="hall-who">
-            <div class="hall-nick">${UI.esc(g.name)}</div>
-            <div class="hall-time">${g.memberCount} 人 · ${g.myRole === 'owner' ? '组长' : '成员'}</div>
+            <div class="hall-nick">${UI.esc(g.name)}${g.isOfficial ? ' 🏛️' : ''}</div>
+            <div class="hall-time">${g.orgType ? (ORG_TYPE_LABEL[g.orgType] || g.orgType) + ' · ' : ''}${g.memberCount} 人 · ${g.myRole === 'owner' ? '组长' : '成员'}</div>
           </div>
         </div>
         ${g.description ? `<div class="hall-note">${UI.esc(g.description)}</div>` : ''}
