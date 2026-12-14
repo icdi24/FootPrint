@@ -2732,3 +2732,7 @@ button.zf-fab:not(:disabled):hover:not(:active):not(.longpressing) { z-index: 60
 /* 聊天输入（私聊弹层 / zoowy 浮窗）：与表单字段同高，发送按钮对齐 */
 .zc-input-row textarea { min-height: 44px; }
 .zc-input-row > .btn { height: 44px; flex: none; }
+
+/* 校园积分 */
+.campus-balance { font-size: 15px; padding: 6px 2px; color: #6b5b3e; }
+.campus-balance b { font-size: 24px; color: #3f7c37; margin: 0 2px; }

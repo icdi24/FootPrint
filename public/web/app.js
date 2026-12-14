@@ -4525,6 +4525,8 @@
             </div>
             <p class="fg-note">这个码是你的，不会变。让对方在「我的」里输入，再点同意就配对了。</p>
           </div>
+          <div class="me-row"><span class="me-label">校园积分</span><b>学校发放 · 兑礼品</b>
+            <button class="text-btn" type="button" data-campus>查看 →</button></div>
         </section>
 <section class="wood-panel sub-panel">
         <div class="panel-head"><h2><span class="wood-tag">我的画像</span></h2>
@@ -5074,6 +5076,47 @@
     });
   }
 
+  function openCampusSheet() {
+    const s = openSheet({
+      title: '校园积分', width: 560,
+      body: '<p class="sheet-text">加载中…</p>',
+      actions: '<button class="wood-btn" type="button" data-cancel>关闭</button>',
+    });
+    $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+    Promise.all([API.get('/campus/me'), API.get('/campus/gifts')])
+      .then(([me, gifts]) => {
+        const balance = me.balance;
+        const giftList = (gifts.gifts || []).map((g) => {
+          const enough = balance >= g.pointsCost;
+          const stockText = g.stock === null ? '不限量' : `剩 ${g.stock} 件`;
+          return `<div class="hall-card">
+            <span class="hall-avatar">${esc(g.emoji || '🎁')}</span>
+            <div class="hall-info"><b>${esc(g.title)}</b><small>${fmt(g.pointsCost)} 积分 · ${stockText}</small></div>
+            <button class="chip-btn" type="button" data-camp-redeem="${g.id}" ${enough ? '' : 'disabled'}>${enough ? '兑换' : '积分不足'}</button>
+          </div>`;
+        }).join('') || emptyBlock('暂时没有可兑换的礼品。', 'flag');
+        const redList = (me.redemptions || []).map((r) => {
+          const statusText = r.status === 'applied' ? '待学校确认' : r.status === 'done' ? '已发放' : '已取消';
+          return `<div class="hall-card"><span class="hall-avatar">${esc(r.giftEmoji || '🎁')}</span>
+            <div class="hall-info"><b>${esc(r.giftTitle || '（已下架）')}</b><small>-${fmt(r.pointsCharged)} 积分 · ${statusText}</small></div></div>`;
+        }).join('') || emptyBlock('还没有兑换记录。', 'flag');
+        s.body().innerHTML = `
+          <div class="campus-balance">我的校园积分 <b>${fmt(balance)}</b></div>
+          <div class="panel-head"><h2><span class="wood-tag">校内礼品</span></h2></div>
+          ${giftList}
+          <div class="panel-head" style="margin-top:12px"><h2><span class="wood-tag">兑换记录</span></h2></div>
+          ${redList}`;
+        $$('[data-camp-redeem]', s.el).forEach((btn) => btn.addEventListener('click', () => redeemCampusGift(s, Number(btn.dataset.campRedeem))));
+      })
+      .catch((e) => { s.body().innerHTML = `<p class="sheet-text">${esc(e.message || '加载失败')}</p>`; });
+  }
+
+  function redeemCampusGift(s, giftId) {
+    API.post(`/campus/gifts/${giftId}/redeem`)
+      .then(() => { toast('兑换成功，等学校确认发放'); s.close(); openCampusSheet(); })
+      .catch((e) => toast(e.message || '兑换失败'));
+  }
+
   function renderView(name) {
     const map = { goals: renderGoalsView, wish: renderWishView, groups: renderGroupsView, us: renderUsView, data: renderMeView };
     if (!map[name]) return;
@@ -5555,6 +5598,7 @@
     const sw = t.closest('[data-switch]');
     if (sw) { switchAccount(); return; }
     if (t.closest('[data-logout]')) { logout(); return; }
+    if (t.closest('[data-campus]')) { openCampusSheet(); return; }
     const acc = t.closest('[data-req-accept]');
     if (acc) {
       API.pairApprove(acc.dataset.reqAccept)

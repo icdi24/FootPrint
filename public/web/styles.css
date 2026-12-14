@@ -2914,3 +2914,7 @@ textarea:focus-visible { outline: none; }
   .us-chat-bar { flex-wrap: wrap; }
   .ucb-copy { min-width: 60%; }
 }
+
+/* 校园积分 */
+.campus-balance { font-size: 15px; padding: 6px 2px; color: #6b5b3e; }
+.campus-balance b { font-size: 22px; color: #3f7c37; margin: 0 2px; }
