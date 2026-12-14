@@ -214,3 +214,28 @@ dialog.jr-export { width: min(448px, 92vw); font-size: 16px; }
 @media (prefers-reduced-motion: reduce) {
   .journey *, .journey-entry { animation: none !important; transition: none !important; }
 }
+
+/* ── 按阶段回顾 + 自选高光：只给真实站点分段与标记 ─────────────── */
+.jr-stage {
+  padding: 6px 12px; font: 12px/1.4 "FusionPixel", "Microsoft YaHei", sans-serif;
+  color: #6d4826; background: #f3dfb6; border-bottom: 2px solid #d7ad71;
+}
+.jr-row { display: flex; align-items: stretch; border-bottom: 2px dashed #e7cea0; }
+.jr-row:last-child { border-bottom: 0; }
+.jr-row > button[data-row] { flex: 1 1 auto; width: auto; min-width: 0; border-bottom: 0; }
+.jr-row > button[data-row][aria-current="true"] { background: #fff0bc; box-shadow: inset 5px 0 #b85e21; }
+.jr-fav {
+  flex: 0 0 42px; width: 42px; min-height: 59px; padding: 0;
+  border-left: 2px dashed #e7cea0; color: #b58a4c; font-size: 18px;
+}
+.jr-fav[aria-pressed="true"] { color: #b85e21; background: #fff0bc; }
+/* 空日留景：山谷仍在，只是还没有脚印 */
+.jr-empty-scene {
+  background: linear-gradient(180deg, rgba(255,248,224,.86), rgba(255,248,224,.93)),
+    url("/assets/journey-valley.webp") center / cover;
+  border: 2px dashed #c28d4e; margin-bottom: 18px;
+}
+@media (max-width: 600px) {
+  .jr-stage { padding: 4px 8px; }
+  .jr-fav { flex-basis: 36px; width: 36px; min-height: 54px; }
+}
