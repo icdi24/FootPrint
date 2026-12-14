@@ -232,6 +232,7 @@ npm start
 | 验收接口冒烟 | 起测试库与 3001 服务后 node app/scripts/verify-smoke.js http://localhost:3001 |
 | 组间隔离回归 | REG_BASE_URL=... REG_ACCOUNTS=... node app/scripts/regression-isolation.js |
 | 个人导出边界 | node app/scripts/check-personal-export.js |
+| 个人成就历程统计 | 将 `JOURNEY_TEST_DATABASE_URL` 设为已初始化的本机测试库连接串，再运行 `node app/scripts/check-journey.js`（临时表） |
 | 演示数据（本地） | node app/scripts/seed-demo.js |
 | 演示数据（云端两账号） | 容器内 node scripts/seed-lizi-abai.js |
 | 重置口令 | node app/scripts/reset-password.js 栗子 |
