@@ -5,7 +5,7 @@
         日常目标打卡走 goals 既有链路（含积分）。
    本轮（Phase A）新增：
      ① 分段密度时间轴 SEGMENTS：minToY / yToMin 双向映射，默认 07:00–24:00（17h）× 32px/h；
-     ② Dwell-Zoom：拖拽停留在时间轴 380ms → 指针前后 ±2h 平滑放大到 112px/h（15′ 刻度），
+     ② Dwell-Zoom：拖拽停留在时间轴 1.5 秒 → 指针前后 ±2h 平滑放大到 112px/h（15′ 刻度），
         锚点补偿保证指针下的时间点零漂移；边缘自动跟滚；松手保持放大、调时长免二次放大；
      ③ 手牌 → 时间轴真跨区拖拽（makeHandDrag），点击快排（quickPlace）保留为无障碍兜底；
      ④ 30 分 / 15 分双档渲染密度。
@@ -46,7 +46,7 @@
   const AXIS_STEP_MIN = 120;
   const PAD_Y = 12;               // 时间轴容器上下内边距（吸附后与 CSS padding 保持一致）
   const ZOOM = {
-    dwellMs: 380,                  // 停留触发时长（老板拍板 0.38s）
+    dwellMs: 1500,                 // 停留触发时长：按住 1.5 秒才局部放大（避免路过误触发）
     dwellResetPx: 12,              // 停留期内位移 > 12px 视为「路过」，重置计时器
     halfSpan: 120,                 // 放大窗口 = 指针前后各 2 小时
     inMs: 260,                     // 展开补间
@@ -381,9 +381,12 @@
     instance.destroy = () => {
       if (instance._drag) instance._drag.destroy();
       if (instance._hand) instance._hand.destroy();
+      if (instance._phaseTimer) { clearInterval(instance._phaseTimer); instance._phaseTimer = null; }
+      if (instance._lizi && instance._lizi._signalTimer) clearTimeout(instance._lizi._signalTimer);
     };
 
     paint(instance);
+    setupScene(instance);
     instance._drag = makeDrag(instance);
     // 点击空白（时间轴内非块区）→ 收起放大，回到紧凑总览
     container.addEventListener('pointerdown', (ev) => {
@@ -567,7 +570,7 @@
     const hint = document.createElement('div');
     hint.className = 'sch-empty-hint';
     hint.style.top = (E.minToY(9 * 60, inst.segstate.segs)) + 'px';
-    hint.innerHTML = '<span>🃏 拖一张手牌上来</span><span class="seh-sub">停留 0.38 秒自动放大</span>';
+    hint.innerHTML = '<span>🃏 拖一张手牌上来</span><span class="seh-sub">停留 1.5 秒自动放大</span>';
     inst.container.appendChild(hint);
   }
 
@@ -675,6 +678,8 @@
     function onPointerMove(e) {
       if (!drag || drag.pointerId !== e.pointerId) return;
       drag.lastClientY = e.clientY; drag.lastClientX = e.clientX;
+      inst._pointer = { x: e.clientX, y: e.clientY };
+      liziLook(inst, e.clientX, e.clientY);   // 荔子看向正在拖的落点
       const E = window.SCH_ENGINE;
       // 移动判定：相对按下位置（不是相对上一次 move，否则每帧只差几像素永远攒不到阈值）
       if (Math.abs(e.clientY - drag.pressY) > 4 || Math.abs(e.clientX - drag.pressX) > 4) drag.moved = true;
@@ -758,9 +763,11 @@
         const updated = await inst.api.updateBlock(block.id, patch);
         Object.assign(block, updated.block || updated);
         dust(window.innerWidth / 2, window.innerHeight / 2, { count: 6 });
+        liziSignal(inst, 'success', '挪好啦');
         if (inst.onChange) inst.onChange();
       } catch (err) {
         if (window.UI && UI.toast) UI.toast(err.message || '保存失败', 'err');
+        liziSignal(inst, 'conflict', '没存上');
         if (inst.onChange) inst.onChange();
       }
     }
@@ -1100,6 +1107,8 @@
         e.preventDefault();
       }
       moveGhost(g.ghost, e.clientX, e.clientY);
+      inst._pointer = { x: e.clientX, y: e.clientY };
+      liziLook(inst, e.clientX, e.clientY);
       const inside = hitAxis(inst, e);
       if (inside) {
         const segs = inst.segstate.segs;
@@ -1138,7 +1147,15 @@
       }
       const start = window.SCH_ENGINE.snapMin(Math.max(0, Math.min(1440 - (ctx.durationOf ? ctx.durationOf(cur.id) : 30), cur.lastMin)));
       removeGhost(cur.ghost);
-      if (ctx.onDrop) ctx.onDrop(cur.id, start, ctx.durationOf ? ctx.durationOf(cur.id) : 30);
+      if (ctx.onDrop) {
+        // 只观察调用方返回的 Promise 来决定微光/冲突提示，不改变落位与保存逻辑
+        const dur = ctx.durationOf ? ctx.durationOf(cur.id) : 30;
+        let result;
+        try { result = ctx.onDrop(cur.id, start, dur); } catch (_) { result = null; }
+        if (result && typeof result.then === 'function') {
+          result.then(() => liziSignal(inst, 'success')).catch(() => liziSignal(inst, 'conflict', '没放成'));
+        } else liziSignal(inst, 'success');
+      }
       // 松手保持放大（不 clearZoom），方便紧接着调时长
     }
 
@@ -1233,8 +1250,99 @@
     previewEl.style.top = top + 'px';
     previewEl.style.height = Math.max(bot - top, 4) + 'px';
     previewEl.dataset.label = minToHHMM(start) + '–' + minToHHMM(start + durMin);
+    // 冲突只做视觉提示，不拦截落位，也不改后端校验
+    const clash = previewClash(inst, start, durMin);
+    previewEl.classList.toggle('is-conflict', clash);
+    if (inst._lizi) {
+      inst._lizi.classList.toggle('is-preview-conflict', clash);
+      const bubble = inst._lizi.querySelector('.lz-bubble');
+      if (bubble && clash) bubble.textContent = '时段重叠';
+      if (bubble && !clash && !inst._lizi.classList.contains('is-success')) bubble.textContent = '';
+      if (inst._pointer) liziLook(inst, inst._pointer.x, inst._pointer.y);
+    }
   }
-  function hidePreview() { if (previewEl) { previewEl.remove(); previewEl = null; } }
+  function hidePreview() {
+    if (previewEl) { previewEl.remove(); previewEl = null; }
+    const marked = document.querySelector('.sch-lizi.is-preview-conflict');
+    if (marked) {
+      marked.classList.remove('is-preview-conflict');
+      const bubble = marked.querySelector('.lz-bubble');
+      if (bubble && !marked.classList.contains('is-conflict')) bubble.textContent = '';
+    }
+  }
+
+  /* ═══════════════════════════════════════════════════════════════
+     沿途灯火：昼夜场景 + 荔子陪看（纯视觉，不碰排程业务与积分）
+     像素细节只落在边缘留白；减弱动效 / 触屏由 CSS 降级。
+     ═══════════════════════════════════════════════════════════════ */
+  function phaseOf() {
+    const h = new Date().getHours();
+    if (h >= 5 && h < 8) return 'dawn';    // 晨雾青绿
+    if (h >= 8 && h < 17) return 'day';    // 白昼天蓝
+    if (h >= 17 && h < 20) return 'dusk';  // 暮霞杏粉
+    return 'night';                        // 夜晚靛青暖灯
+  }
+
+  function setupScene(inst) {
+    const box = inst.container;
+    box.dataset.phase = phaseOf();
+    let lizi = box.querySelector('.sch-lizi');
+    if (!lizi) {
+      lizi = document.createElement('div');
+      lizi.className = 'sch-lizi';
+      lizi.setAttribute('aria-hidden', 'true');
+      // 原创 16×16 像素荔子：叶子 / 果身 / 奶油高光 / 会看向落点的眼睛
+      lizi.innerHTML = `<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+        <rect x="7" y="0" width="4" height="1" fill="#3F7A34"/>
+        <rect x="4" y="2" width="8" height="12" fill="#4E3220"/>
+        <rect x="5" y="3" width="6" height="10" fill="#E2605A"/>
+        <rect x="5" y="3" width="2" height="1" fill="#FFF6DC"/>
+        <rect x="9" y="11" width="2" height="1" fill="#A83531"/>
+        <g class="lz-eyes"><rect x="6" y="7" width="1" height="2" fill="#4E3220"/>
+        <rect x="9" y="7" width="1" height="2" fill="#4E3220"/></g></svg>
+        <span class="lz-bubble"></span>`;
+      box.appendChild(lizi);
+    }
+    inst._lizi = lizi;
+    if (!inst._phaseTimer) {
+      inst._phaseTimer = setInterval(() => {
+        if (!box.isConnected) { clearInterval(inst._phaseTimer); inst._phaseTimer = null; return; }
+        const next = phaseOf();
+        if (box.dataset.phase !== next) box.dataset.phase = next;
+      }, 60000);
+    }
+  }
+
+  function liziLook(inst, clientX, clientY) {
+    const lizi = inst && inst._lizi;
+    if (!lizi || clientX == null || clientY == null) return;
+    const r = lizi.getBoundingClientRect();
+    if (!r.width) return;
+    const dx = clientX - (r.left + r.width / 2);
+    const dy = clientY - (r.top + r.height / 2);
+    const len = Math.max(1, Math.hypot(dx, dy));
+    lizi.style.setProperty('--lz-x', Math.round(dx / len * 1.5) + 'px');
+    lizi.style.setProperty('--lz-y', Math.round(dy / len * 1.5) + 'px');
+  }
+
+  function liziSignal(inst, kind, text) {
+    const lizi = inst && inst._lizi;
+    if (!lizi) return;
+    lizi.classList.remove('is-conflict', 'is-success');
+    void lizi.offsetWidth;               // 连续同类信号也能重播微光
+    lizi.classList.add(kind === 'conflict' ? 'is-conflict' : 'is-success');
+    const bubble = lizi.querySelector('.lz-bubble');
+    if (bubble) bubble.textContent = text || (kind === 'conflict' ? '时段重叠' : '放好啦');
+    clearTimeout(lizi._signalTimer);
+    lizi._signalTimer = setTimeout(() => {
+      lizi.classList.remove('is-conflict', 'is-success');
+      lizi._signalTimer = null;
+    }, 1100);
+  }
+
+  function previewClash(inst, start, durMin) {
+    return (inst.blocks || []).some((b) => start < b.startMin + b.durationMin && start + durMin > b.startMin);
+  }
 
   window.SCH_TIMELINE = {
     mount, makeDrag, makeHandDrag, blockEl, buildAxis, buildLanes, buildNowLine,

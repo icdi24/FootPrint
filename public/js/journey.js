@@ -101,6 +101,7 @@ window.Journey = (() => {
     image.src = '/assets/journey-valley.webp';
     let data, trip, stops, current, timer, animation, controller;
     let span = 30, all = false, page = 0, cursor = 0;
+    const favorites = new Set();   // 自选高光：只存日期，仅在本地影响回放选站
     const pageCount = () => Math.ceil(trip.days.length / rangeSize);
     const active = () => dialog.open && dialog.isConnected;
 
@@ -136,7 +137,7 @@ window.Journey = (() => {
       $('[data-export]').disabled = !trip.days.length;
       if (!trip.days.length) {
         const older = data.days.length > 0;
-        body.innerHTML = `<section class="jr-empty">${badge('sun')}<h3>${older ? '这段时间还没有足迹' : '山谷在等你的第一步'}</h3>
+        body.innerHTML = `<section class="jr-empty jr-empty-scene">${badge('sun')}<h3>${older ? '这段时间还没有足迹' : '山谷在等你的第一步'}</h3>
           <p>${older ? '换个时间范围，看看之前的成就。' : '打一次卡、完成待办、通过验收或兑现愿望，这里就会留下记录。'}</p>
           <button class="jr-action" ${older ? 'data-span="0"' : 'data-close'}>${older ? '查看全部历程' : '返回我的'}</button></section>`;
         return;
@@ -170,7 +171,9 @@ window.Journey = (() => {
       stop();
       page = p;
       const end = trip.days.length - (pageCount() - 1 - page) * rangeSize;
-      stops = all ? trip.days.slice(Math.max(0, end - rangeSize), end) : trip.highlights;
+      // 自选高光优先；没有自选时仍按原有「高光 / 每日」两档，保持导出口径不变
+      stops = favorites.size ? trip.days.filter(d => favorites.has(d.day))
+        : all ? trip.days.slice(Math.max(0, end - rangeSize), end) : trip.highlights;
       $('[data-mode="best"]').setAttribute('aria-pressed', !all);
       $('[data-mode="all"]').setAttribute('aria-pressed', all);
       $('.jr-pages').hidden = !all || pageCount() <= 1;
@@ -182,9 +185,30 @@ window.Journey = (() => {
         return `<button data-pin="${i}" style="left:${x}%;top:${y}%" aria-label="${d.day} ${d.headline}"></button>`;
       }).join('');
       const years = trip.days[0].day.slice(0, 4) !== data.today.slice(0, 4);
-      $('.jr-rows').innerHTML = stops.map((d, i) => `<button data-row="${i}">${badge(d.emblem)}
-        <strong>${d.headline}</strong><time datetime="${d.day}">${years ? fmt(d.day) : short(d.day)}</time>
-        <small>${d.detail}</small></button>`).join('');
+      // 按阶段组织回顾：只给真实站点分段，不补任何不存在的日期或成就
+      const stageOf = i => stops.length <= 3 ? '' :
+        i < Math.ceil(stops.length / 3) ? '起步 · 第一脚印' :
+        i < Math.ceil(stops.length * 2 / 3) ? '积累 · 沿途灯火' : '最近 · 高光时刻';
+      let lastStage = '', rows = '';
+      stops.forEach((d, i) => {
+        const stage = stageOf(i);
+        if (stage && stage !== lastStage) { rows += `<div class="jr-stage">${stage}</div>`; lastStage = stage; }
+        const picked = favorites.has(d.day);
+        rows += `<div class="jr-row"><button data-row="${i}" aria-label="${fmt(d.day)} ${d.headline}">
+          ${badge(d.emblem)}<strong>${d.headline}</strong><time datetime="${d.day}">${years ? fmt(d.day) : short(d.day)}</time>
+          <small>${d.detail}</small></button>
+          <button class="jr-fav" data-fav="${i}" aria-pressed="${picked}"
+            aria-label="${picked ? '取消自选高光' : '自选高光'}"><span aria-hidden="true">★</span></button></div>`;
+      });
+      $('.jr-rows').innerHTML = rows;
+      if (!stops.length) {
+        // 自选日期不在当前时段：留白，不编造替补站点
+        const canvas = $('canvas');
+        canvas.getContext('2d').clearRect(0, 0, canvas.width, canvas.height);
+        $('.jr-now').textContent = '这段时间没有自选高光，点星标挑几站';
+        $('[data-play]').disabled = true;
+        return;
+      }
       $('[data-play]').disabled = stops.length <= 1;
       select(stops.length - 1, false);
     }
@@ -201,7 +225,8 @@ window.Journey = (() => {
       const d = stops[index];
       $('.jr-now').innerHTML = `${badge(d.emblem)}<span><strong>${fmt(d.day)}　${d.headline}</strong><small></small></span>`;
       $('.jr-now small').textContent = d.title
-        ? `${d.stages ? '通过验收' : '投入最多'} · ${d.title}` : d.detail;
+        ? `${d.stages ? '通过验收' : '投入最多'} · ${d.title} · 依据：${d.detail}`
+        : `依据：${d.detail}`;
       const ctx = $('canvas').getContext('2d');
       const duration = animate && !reduced() ? Math.min(880, Math.abs(cursor - index) * 440) : 0;
       const from = cursor, start = performance.now();
@@ -303,6 +328,13 @@ window.Journey = (() => {
         return;
       }
       if ('export' in d) return exportsPanel();
+      if ('fav' in d) {
+        const day = stops[Number(d.fav)]?.day;
+        if (!day) return;
+        if (favorites.has(day)) favorites.delete(day); else favorites.add(day);
+        if (data) showPage(page);   // 只用真实日期重建选站，导出仍走原始快照
+        return;
+      }
       if ('play' in d) return replay();
       stop();
       if (d.mode) {
