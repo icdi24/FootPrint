@@ -46,6 +46,7 @@ const MePage = {
         <button class="ghost-btn" id="change-pw">${window.icon('lock')} 改密码</button>
       </section>
 
+      ${Journey.entry()}
       <section class="sec st-sec">
         <div class="sec-head"><h2>我的状态</h2><span class="sec-count">对方可见</span></div>
         <div id="my-status-box">${StatusUI.mineChip(myStatus)}</div>
@@ -115,6 +116,7 @@ const MePage = {
       <p class="about-line">荔程碑 · 两个人互相看得见</p>
     `;
 
+    root.querySelector('[data-journey]').addEventListener('click', () => Journey.open(() => api.get('/api/me/journey')));
     root.querySelector('#change-username').addEventListener('click', () => this.changeUsername(root));
     root.querySelector('#change-pw').addEventListener('click', () => this.changePassword());
     root.querySelector('#m-points').addEventListener('click', () => this.pointsSettings());
@@ -172,6 +174,7 @@ const MePage = {
         <button class="ghost-btn">${window.icon('edit')} 改用户名</button>
         <button class="ghost-btn">${window.icon('lock')} 改密码</button>
       </section>
+      ${Journey.entry()}
       <section class="sec">
         <div class="sec-head"><h2>这个月</h2></div>
         <div class="stats-grid">
