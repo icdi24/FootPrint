@@ -545,6 +545,49 @@ CREATE TABLE IF NOT EXISTS schedule_blocks (
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_schedule_blocks_user_date ON schedule_blocks(user_id, block_date);
+
+-- ===== 校园积分：独立账 + 礼品兑换（学院联动方向）=====
+-- 红线：与个人积分 point_ledger 完全隔离，学校发放是校园积分的合法来源，绝不混入个人账。
+
+-- 校园积分账本：只增，学校发放 / 活动奖励入账，兑换扣分
+CREATE TABLE IF NOT EXISTS campus_point_ledger (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  delta INTEGER NOT NULL,
+  balance_after INTEGER NOT NULL,
+  type TEXT NOT NULL,                 -- school_grant / activity_reward / gift_redeem
+  ref_type TEXT NOT NULL DEFAULT '',
+  ref_id INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_campus_point_ledger_user ON campus_point_ledger(user_id, id DESC);
+
+-- 校园礼品：学校管理的商品目录（学生只兑换，不自建）
+CREATE TABLE IF NOT EXISTS campus_gifts (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  emoji TEXT NOT NULL DEFAULT '🎁',
+  image_id INTEGER,
+  points_cost INTEGER NOT NULL,
+  stock INTEGER,                      -- 库存；NULL = 不限；兑换一次 -1，减到 0 下架
+  status TEXT NOT NULL DEFAULT 'active',   -- active / archived
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- 校园礼品兑换记录：简化流程（扣分 → applied → 学校确认 done）
+CREATE TABLE IF NOT EXISTS campus_redemptions (
+  id SERIAL PRIMARY KEY,
+  gift_id INTEGER NOT NULL REFERENCES campus_gifts(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  points_charged INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'applied',   -- applied / done / cancelled
+  applied_at TEXT NOT NULL,
+  fulfilled_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_campus_redemptions_user ON campus_redemptions(user_id, id DESC);
 `;
 
 // 打开连接池并建表（异步）。
