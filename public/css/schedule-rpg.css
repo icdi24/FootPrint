@@ -1380,7 +1380,7 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
   38% { filter: drop-shadow(0 0 6px #FFF3B0) brightness(1.18); }
   70% { filter: drop-shadow(0 0 3px #F6D365); }
 }
-/* 冲突预览：虚线 + 淡红，不改落位规则 */
+/* 冲突预览：虚线 + 淡红；服务端确认最终落点 */
 .sch-snap-preview.is-conflict {
   outline: 2px dashed #C45A4C; outline-offset: 1px;
   background: rgba(196,90,76,.16);
@@ -1404,6 +1404,7 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
   .sch-lizi { width: 26px; height: 26px; right: 6px; bottom: 5px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sch-lizi, .sch-lizi .lz-eyes, .sch-lizi .lz-bubble { animation: none !important; transition: none !important; }
+  .sch-lizi, .sch-lizi svg, .sch-lizi .lz-eyes, .sch-lizi .lz-bubble { animation: none !important; transition: none !important; }
+  .sch-lizi .lz-eyes { transform: none; }
   .sch-pool-card:hover:not(.is-selected) { animation: none !important; }
 }

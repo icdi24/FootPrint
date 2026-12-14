@@ -88,7 +88,7 @@ dialog.journey button:not(:disabled):hover:not(:active):not(.longpressing) { tra
 .jr-count { font-size: 17px; margin-left: 4px; white-space: nowrap; }
 .jr-tip { color: #69401e; margin-left: auto; font-size: 14px; }
 .jr-book { display: flex; flex-direction: column; background: #fffbec; min-height: 100%; }
-.jr-tabs { display: grid; grid-template-columns: 1fr 1fr; }
+.jr-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .jr-tabs button { background: #f8e4b9; color: #75502a; min-height: 48px; border: 0; }
 .jr-tabs button[aria-pressed="true"] { color: #fffbee; background: var(--jr-green); box-shadow: inset 0 -4px #12472b; }
 .jr-rows { display: flex; flex-direction: column; flex: 1; }
@@ -224,9 +224,10 @@ dialog.jr-export { width: min(448px, 92vw); font-size: 16px; }
 .jr-row:last-child { border-bottom: 0; }
 .jr-row > button[data-row] { flex: 1 1 auto; width: auto; min-width: 0; border-bottom: 0; }
 .jr-row > button[data-row][aria-current="true"] { background: #fff0bc; box-shadow: inset 5px 0 #b85e21; }
-.jr-fav {
+.jr-rows .jr-fav {
   flex: 0 0 42px; width: 42px; min-height: 59px; padding: 0;
-  border-left: 2px dashed #e7cea0; color: #b58a4c; font-size: 18px;
+  display: grid; place-items: center; grid-template-columns: 1fr;
+  border-left: 2px dashed #e7cea0; color: #88622f; font-size: 18px;
 }
 .jr-fav[aria-pressed="true"] { color: #b85e21; background: #fff0bc; }
 /* 空日留景：山谷仍在，只是还没有脚印 */
@@ -237,5 +238,5 @@ dialog.jr-export { width: min(448px, 92vw); font-size: 16px; }
 }
 @media (max-width: 600px) {
   .jr-stage { padding: 4px 8px; }
-  .jr-fav { flex-basis: 36px; width: 36px; min-height: 54px; }
+  .jr-rows .jr-fav { flex-basis: 36px; width: 36px; min-height: 54px; }
 }

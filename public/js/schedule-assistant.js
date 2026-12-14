@@ -1,15 +1,16 @@
 // Shared by mobile and desktop Web. All slot calculations and writes live on the server.
 (() => {
   const dateTime = new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   });
   const formatClock = (minute) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
-  const formatDate = (date) => date.slice(5).replace('-', '/');
-  const formatSlot = (slot) => slot ? `${formatDate(slot.date)} ${formatClock(slot.start)}–${formatClock(slot.start + slot.minutes)}` : '未安排';
+  const formatSlot = (slot) => slot ? `${slot.date} ${formatClock(slot.start)}–${formatClock(slot.start + slot.minutes)}` : '未安排';
   let connection;
   let dialog;
   let badge;
   let notificationVersion = 0;
+  let authChanging = false;
+  const active = () => !authChanging && connection?.active();
 
   function element(tag, className, value) {
     const node = document.createElement(tag);
@@ -37,7 +38,7 @@
   }
 
   function open(tab) {
-    if (!connection?.active()) return;
+    if (!active()) return;
     close();
     const modal = element('dialog', 'fp-schedule-dialog');
     modal.setAttribute('aria-labelledby', 'fp-schedule-heading');
@@ -109,7 +110,7 @@
     }
 
     function refreshSchedule() {
-      if (connection.active()) Promise.resolve(connection.refresh()).catch(() => {});
+      if (active()) Promise.resolve(connection.refresh()).catch(() => {});
       void refreshNotifications();
     }
 
@@ -139,7 +140,7 @@
         const labelText = element('span');
         labelText.append(element('strong', '', item.title));
         labelText.append(element('small', '', [
-          `${item.minutes} 分钟`, formatSlot(item.from), item.dueDate ? `截止 ${formatDate(item.dueDate)}` : '',
+          `${item.minutes} 分钟`, formatSlot(item.from), item.dueDate ? `截止 ${item.dueDate}` : '',
           item.overdue ? '已逾期' : '', item.reason,
         ].filter(Boolean).join(' · ')));
         label.append(input, labelText);
@@ -191,14 +192,14 @@
         for (const change of option.changes) {
           const row = element('li');
           row.append(element('strong', '', change.title));
-          const next = change.deferredUntil ? `暂缓至 ${formatDate(change.deferredUntil)}，留在待排列表` : formatSlot(change.to);
+          const next = change.deferredUntil ? `暂缓至 ${change.deferredUntil}，留在待排列表` : formatSlot(change.to);
           row.append(element('p', '', `${formatSlot(change.from)} → ${next}`));
-          if (change.afterDeadline) row.append(element('small', '', `新时段晚于 ${formatDate(change.dueDate)} 截止日`));
+          if (change.afterDeadline) row.append(element('small', '', `新时段晚于 ${change.dueDate} 截止日`));
           rows.append(row);
         }
         for (const item of option.unplaced) {
           const row = element('li');
-          row.append(element('strong', '', item.title), element('p', '', item.reason));
+          row.append(element('strong', '', item.title), element('p', '', `${formatSlot(item.from)} · ${item.reason}`));
           rows.append(row);
         }
         section.append(rows);
@@ -304,11 +305,11 @@
   }
 
   async function refreshNotifications() {
-    if (!connection?.active() || document.hidden) return;
+    if (!active() || document.hidden) return;
     const version = ++notificationVersion;
     try {
       const result = await request('get', '/schedule/reminders');
-      if (version === notificationVersion && connection.active()) setBadge(result.reminders.length);
+      if (version === notificationVersion && active()) setBadge(result.reminders.length);
     } catch (error) {
       if (version === notificationVersion && error.status === 401) setBadge(0);
     }
@@ -322,6 +323,7 @@
   document.addEventListener('visibilitychange', refreshNotifications);
   window.addEventListener('focus', refreshNotifications);
   window.addEventListener('footprint:auth-change', () => {
+    authChanging = true;
     notificationVersion++;
     if (badge) badge.hidden = true;
     close();
@@ -333,6 +335,9 @@
       connection = options;
       void refreshNotifications();
     },
-    refreshNotifications,
+    resumeNotifications() {
+      authChanging = false;
+      void refreshNotifications();
+    },
   };
 })();

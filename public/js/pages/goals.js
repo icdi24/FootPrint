@@ -408,12 +408,12 @@ const GoalsPage = {
     } catch (e) { UI.toast(e.message || '操作失败', 'err'); }
   },
 
-  /* 排入日程：两端共用 SCH_ENGINE，找不到时回落到本地实现 */
+  /* 排入日程：两端共用 SCH_ENGINE */
   async _schedule(kind, id, title) {
     const E = window.SCH_ENGINE;
     if (!E) return;
     const c = this._cache || {};
-    let start = E.snapMin(E.nowMin());
+    let start;
     let dur = 30;
     if (kind === 'todo') {
       const t = (c.todos || []).find((x) => x.id === id);
@@ -424,9 +424,9 @@ const GoalsPage = {
     }
     const srcMap = { todo: 'todo', daily: 'daily', mini: 'mini', big: 'custom' };
     try {
-      await api.createBlock({ block_date: E.todayStr(), start_min: start, duration_min: dur, source_type: srcMap[kind] || 'custom', source_id: id, title });
+      const { block } = await E.scheduleFrom({ id, title, sourceType: srcMap[kind], durationMin: dur }, api, { startMin: start });
       E.dust(window.innerWidth / 2, window.innerHeight / 2, { count: 8 });
-      UI.toast(`已排入今天 ${E.minToHHMM(start)}`, 'ok');
+      UI.toast(`已排入今天 ${E.minToHHMM(block.startMin)}`, 'ok');
     } catch (e) { UI.toast(e.message || '排入失败', 'err'); }
   },
 

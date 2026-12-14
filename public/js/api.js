@@ -71,7 +71,9 @@ const api = {
   scheduleGetPool() { return this.get('/api/schedule/pool'); },
   createBlock(payload) { return this.post('/api/schedule/blocks', payload); },
   updateBlock(id, patch) { return this.patch(`/api/schedule/blocks/${id}`, patch); },
-  deleteBlock(id) { return this.delete(`/api/schedule/blocks/${id}`); },
+  deleteBlock(id, revision) {
+    return this.delete(`/api/schedule/blocks/${id}${Number.isInteger(revision) ? `?revision=${revision}` : ''}`);
+  },
   importDaily(date) { return this.post('/api/schedule/import-daily', date ? { date } : {}); },
   async upload(file, kind) {
     let ext = (file.name.split('.').pop() || 'jpg').toLowerCase();

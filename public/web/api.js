@@ -197,7 +197,7 @@
     scheduleGetPool: () => api.get('/schedule/pool'),
     createBlock: (payload) => api.post('/schedule/blocks', payload),
     updateBlock: (id, patch) => api.patch(`/schedule/blocks/${id}`, patch),
-    deleteBlock: (id) => api.del(`/schedule/blocks/${id}`),
+    deleteBlock: (id, revision) => api.del(`/schedule/blocks/${id}${Number.isInteger(revision) ? `?revision=${revision}` : ''}`),
     importDaily: (date) => api.post('/schedule/import-daily', date ? { date } : {}),
   };
 

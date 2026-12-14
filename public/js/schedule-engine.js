@@ -59,7 +59,7 @@
   const pad = (n) => String(n).padStart(2, '0');
   function hourLabel(h) { return (h >= 24 ? '24' : pad(h)) + ':00'; }
   function minToHHMM(m) {
-    m = Math.max(0, Math.min(1439, Math.round(m)));
+    m = Math.max(0, Math.min(1440, Math.round(m)));
     return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
   }
   function hhmmToMin(s) {
@@ -67,8 +67,7 @@
     return mt ? Number(mt[1]) * 60 + Number(mt[2]) : null;
   }
   function todayStr() {
-    const d = new Date();
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
   }
   function dateStrOf(d) {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -86,8 +85,8 @@
     return `${Number(m)}月${Number(d)}日`;
   }
   function nowMin() {
-    const d = new Date();
-    return d.getHours() * 60 + d.getMinutes();
+    const d = new Date(Date.now() + 8 * 3600000);
+    return d.getUTCHours() * 60 + d.getUTCMinutes();
   }
   function snapMin(m) { return Math.round(m / SNAP_MIN) * SNAP_MIN; }
   // 周一为一周起点（与 goals.js 的 _monday 一致）
@@ -314,12 +313,23 @@
   }
 
   /* ── 七、tab2 排入日程的公共入口（两端共用，消除重复实现） ── */
+  function firstQuickSlot(date, dur, blocks) {
+    const snapUp = (minute) => Math.ceil(minute / SNAP_MIN) * SNAP_MIN;
+    let start = date === todayStr() ? Math.max(WINDOW.defStart, snapUp(nowMin() + 1)) : WINDOW.defStart;
+    for (const block of [...blocks].sort((a, b) => a.startMin - b.startMin)) {
+      if (start + dur <= block.startMin) break;
+      start = Math.max(start, snapUp(block.startMin + block.durationMin));
+    }
+    return start + dur <= 1440 ? start : null;
+  }
+
   // src: { title, durationMin }；返回创建好的 block（失败抛出）
   async function scheduleFrom(src, apiLike, opts = {}) {
     const date = opts.date || todayStr();
     const dur = Math.max(MIN_DUR, Number(src && src.durationMin) || 30);
-    let start = snapMin(nowMin());
-    if (start + dur > 1440) start = snapMin(Math.max(0, 1440 - dur));
+    const { blocks } = await apiLike.scheduleGetRange(date, date);
+    const start = opts.startMin ?? firstQuickSlot(date, dur, blocks || []);
+    if (start == null || start + dur > 1440) throw new Error('当天没有足够空档，请换个时段');
     const res = await apiLike.createBlock({
       block_date: date, start_min: start, duration_min: dur,
       source_type: src.sourceType || 'todo', source_id: src.id || null, title: src.title || '',
@@ -335,7 +345,7 @@
     windowFor, compactSegments, buildSegments, minToY, yToMin, strictToMin, segmentsHeight, buildZoomSegments,
     compactPxPerHour, timelinePxPerHourFor, AXIS_STEP_MIN,
     totalHeightPx: () => (WINDOW.defEnd - WINDOW.defStart) / 60 * DENSITY.compact,
-    scheduleFrom, reducedMotion,
+    scheduleFrom, firstQuickSlot, reducedMotion,
   };
 
   /* ═══════════════════════════════════════════════════════════════
@@ -378,9 +388,20 @@
     instance.refresh = () => paint(instance);
     instance.clearZoom = (animate) => clearZoom(instance, animate);
     instance.zoomAt = (min, optsZ) => applyZoomAt(instance, min, optsZ || {});
+    instance.signal = (kind, message) => liziSignal(instance, kind, message);
+    const onBlankPointer = (ev) => {
+      if (ev.target.closest('.sch-block') || ev.target.closest('.sch-fold-bar')) return;
+      if (instance.segstate.zoomed) clearZoom(instance, true);
+    };
     instance.destroy = () => {
+      instance.destroyed = true;
+      container.removeEventListener('pointerdown', onBlankPointer);
       if (instance._drag) instance._drag.destroy();
       if (instance._hand) instance._hand.destroy();
+      instance.segstate.animGen = (instance.segstate.animGen || 0) + 1;
+      instance.segstate.tl?.kill();
+      clearTimeout(instance.segstate.safetyTimer);
+      clearScrollParentRoom(instance);
       if (instance._phaseTimer) { clearInterval(instance._phaseTimer); instance._phaseTimer = null; }
       if (instance._lizi && instance._lizi._signalTimer) clearTimeout(instance._lizi._signalTimer);
     };
@@ -389,10 +410,7 @@
     setupScene(instance);
     instance._drag = makeDrag(instance);
     // 点击空白（时间轴内非块区）→ 收起放大，回到紧凑总览
-    container.addEventListener('pointerdown', (ev) => {
-      if (ev.target.closest('.sch-block') || ev.target.closest('.sch-fold-bar')) return;
-      if (instance.segstate.zoomed) clearZoom(instance, true);
-    });
+    container.addEventListener('pointerdown', onBlankPointer);
     return instance;
   }
 
@@ -408,7 +426,8 @@
       const old = inst.container.querySelector('.' + c);
       if (old) old.remove();
     });
-    Array.from(inst.container.querySelectorAll('.sch-block')).forEach((el) => el.remove());
+    const grabbed = inst._drag?.activeElement();
+    Array.from(inst.container.querySelectorAll('.sch-block')).forEach((el) => { if (el !== grabbed) el.remove(); });
     Array.from(inst.container.querySelectorAll('.sch-empty-hint')).forEach((el) => el.remove());
 
     buildAxis(inst, segs);
@@ -420,6 +439,10 @@
     const els = [];
     inst.els.clear();
     for (const b of laid) {
+      if (grabbed?.dataset.id === String(b.id)) {
+        inst.els.set(b.id, grabbed);
+        continue;
+      }
       const el = blockEl(b, segs);
       inst.container.appendChild(el);
       inst.els.set(b.id, el);
@@ -613,15 +636,22 @@
   }
 
   /* ── 拖拽引擎：时间轴内的块（移动 / 拉伸）+ Dwell-Zoom + 边缘跟滚 ── */
+  function gridY(inst, clientY) {
+    const { container } = inst;
+    return clientY - container.getBoundingClientRect().top - container.clientTop;
+  }
+
   function makeDrag(inst) {
     const container = inst.container;
     const scrollParent = inst.scrollParent;
     let drag = null;
     let tipEl = null;
 
-    function yOf(e) { // 指针相对容器内容区（padding box 内的内容坐标）的 y，含滚动与顶部内边距
-      const r = container.getBoundingClientRect();
-      return e.clientY - r.top - PAD_Y + (scrollParent ? scrollParent.scrollTop : 0);
+    const yOf = (e) => gridY(inst, e.clientY);
+    function removeTracking() {
+      document.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointerup', onPointerUp);
+      document.removeEventListener('pointercancel', onPointerUp);
     }
     function inAxis(e) {
       const r = container.getBoundingClientRect();
@@ -636,6 +666,7 @@
     }
 
     function onPointerDown(e) {
+      if (drag || e.button !== 0) return;
       const el = e.target.closest('.sch-block');
       if (!el) return;
       const handle = e.target.closest('.sch-handle');
@@ -661,16 +692,11 @@
           if (m != null) drag.pickMin = m;
         }),
       };
-      // 捕获指针：拖到容器/元素外也能收到 pointermove/up。
-      // 捕获后事件 target 恒为该元素，所以监听挂在元素上（只挂一次），
-      // 再在容器上兜底（未捕获成功时从容器冒泡上来）。
+      // 追踪当前指针，拖出时间轴时也能收尾。
       try { el.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-      if (!el._schBound) {
-        el._schBound = true;
-        el.addEventListener('pointermove', onPointerMove);
-        el.addEventListener('pointerup', onPointerUp);
-        el.addEventListener('pointercancel', onPointerUp);
-      }
+      document.addEventListener('pointermove', onPointerMove);
+      document.addEventListener('pointerup', onPointerUp);
+      document.addEventListener('pointercancel', onPointerUp);
       el.classList.add('dragging');
       inst.container.classList.add('is-dragging');
     }
@@ -720,8 +746,9 @@
           drag.grabDur = newDur; drag.pickMin = curMin;
         }
       }
+      if (drag.moved) showPreview(inst, drag._newStart ?? drag.origStart, drag._newDur ?? drag.origDur, drag.block.id);
       // Dwell 只在时间轴内、拖过 4px 后计时
-      if (inAxisBand(e)) drag.dwell.schedule(e.clientY, e.clientX);
+      if (drag.moved && inAxisBand(e)) drag.dwell.schedule(e.clientY, e.clientX);
       else drag.dwell.cancel();
       edgeScroll(e);
     }
@@ -729,12 +756,15 @@
     function onPointerUp(e) {
       if (!drag || drag.pointerId !== e.pointerId) return;
       const d = drag; drag = null;
+      removeTracking();
       d.dwell.cancel();
       if (d.scrollRAF) cancelAnimationFrame(d.scrollRAF);
       d.el.classList.remove('dragging');
       inst.container.classList.remove('is-dragging');
       try { d.el.releasePointerCapture(d.pointerId); } catch (_) { /* ignore */ }
       hideTip();
+      hidePreview();
+      if (e.type === 'pointercancel' || (d.moved && !inAxisBand(e))) { paint(inst); return; }
       // 调试钩子（仅当 window.__SCH_DEBUG_ON 打开时记录，生产无副作用）
       if (window.__SCH_DEBUG_ON) {
         window.__SCH_LAST_DRAG = { mode: d.mode, moved: d.moved, origStart: d.origStart,
@@ -753,7 +783,8 @@
         const nd = d._newDur == null ? d.origDur : d._newDur;
         if (nd !== d.origDur) patch.duration_min = nd;
       }
-      if (!Object.keys(patch).length) return;
+      if (!Object.keys(patch).length) { paint(inst); return; }
+      patch.revision = d.block.revision;
       commit(d.block, patch);
       // 松手后保持放大（老板规则 3）：方便紧接着拖上下边缘微调时长
     }
@@ -761,21 +792,19 @@
     async function commit(block, patch) {
       try {
         const updated = await inst.api.updateBlock(block.id, patch);
+        if (inst.destroyed) return;
         Object.assign(block, updated.block || updated);
         dust(window.innerWidth / 2, window.innerHeight / 2, { count: 6 });
-        liziSignal(inst, 'success', '挪好啦');
-        if (inst.onChange) inst.onChange();
+        if (inst.onChange) await inst.onChange('success', '挪好啦');
       } catch (err) {
-        if (window.UI && UI.toast) UI.toast(err.message || '保存失败', 'err');
-        liziSignal(inst, 'conflict', '没存上');
-        if (inst.onChange) inst.onChange();
+        if (!inst.destroyed && inst.onChange) await inst.onChange('conflict', err.message || '保存失败');
       }
     }
 
     // 边缘自动跟滚：靠近可视区上下边缘时滚动，并在放大态下平滑移动放大视野
     function edgeScroll(e) {
       if (!scrollParent) return;
-      const r = container.getBoundingClientRect();
+      const r = scrollParent.getBoundingClientRect();
       let dir = 0;
       if (e.clientY < r.top + EDGE_SCROLL_ZONE) dir = -1;
       else if (e.clientY > r.bottom - EDGE_SCROLL_ZONE) dir = 1;
@@ -817,21 +846,24 @@
     function hideTip() { if (tipEl) { tipEl.remove(); tipEl = null; } }
 
     container.addEventListener('pointerdown', onPointerDown);
-    container.addEventListener('pointermove', onPointerMove);
-    container.addEventListener('pointerup', onPointerUp);
-    container.addEventListener('pointercancel', onPointerUp);
     return {
+      activeElement: () => drag?.el,
       destroy() {
+        if (drag) {
+          drag.dwell.cancel();
+          cancelAnimationFrame(drag.scrollRAF);
+          drag.el.classList.remove('dragging');
+          container.classList.remove('is-dragging');
+          drag = null;
+        }
         container.removeEventListener('pointerdown', onPointerDown);
-        container.removeEventListener('pointermove', onPointerMove);
-        container.removeEventListener('pointerup', onPointerUp);
-        container.removeEventListener('pointercancel', onPointerUp);
+        removeTracking();
         hideTip();
       },
     };
   }
 
-  /* ── Dwell 计时器：380ms 停留（位移 > 12px 重置） ─────────── */
+  /* ── Dwell 计时器：1.5 秒停留（位移 > 12px 重置） ─────────── */
   function makeDwell(inst, onFire) {
     let timer = null;
     let lastX = 0; let lastY = 0;
@@ -858,9 +890,7 @@
         if (!inst.container.isConnected || inst.segstate.zoomed) return;
         const E2 = window.SCH_ENGINE;
         const segs = inst.segstate.segs;
-        const r = inst.container.getBoundingClientRect();
-        const sp = inst.scrollParent;
-        const y = clientY - r.top - PAD_Y + (sp ? sp.scrollTop : 0);
+        const y = gridY(inst, clientY);
         const anchorMin = E2.yToMin(y, segs);
         if (anchorMin == null) return;                    // 在折叠条上：不放大
         // 锚点：指针分钟 + 指针当前屏幕位置；放大后必须回到同一屏幕 y
@@ -878,13 +908,9 @@
     const win = inst.segstate.win;
     const sp = inst.scrollParent;
     const slotUse = slot || {};
-    // 1. 记录锚点：指针分钟 + 指针相对内容区的 y
-    let anchorMin = slotUse.anchorMin;
-    if (anchorMin == null) anchorMin = centerMin;
-    let anchorY = slotUse.anchorY;
-    if (anchorY == null) anchorY = E.minToY(anchorMin, segs0) - (sp ? sp.scrollTop : 0);
-    const anchorClientY = slotUse.anchorClientY;
-    // 先给滚动容器腾出上下余量，否则锚点贴顶/贴底时 scrollTop 被夹住、对齐无从谈起
+    const anchorMin = slotUse.anchorMin ?? centerMin;
+    const anchorClientY = slotUse.anchorClientY ??
+      inst.container.getBoundingClientRect().top + inst.container.clientTop + E.minToY(anchorMin, segs0);
     scrollParentRoom(inst, ZOOM.foldPad);
     // 2. 生成新分段
     const next = E.buildZoomSegments(centerMin, win);
@@ -892,32 +918,12 @@
     if (!focus) return;
     inst.segstate.zoomed = true;
     inst.segstate.zoomCenter = centerMin;
-    /* 3. 锚点补偿函数：让 anchorMin 的屏幕位置 = 停留触发时的指针屏幕位置。
-       先用滚动做「粗对齐」，滚到顶/底仍差的部分全部交给顶部 padding 兜底，
-       保证 07:00 附近与 22:00 附近也不会出现「对齐不了 → 块跳」的死角。 */
+    // 对齐新刻度的屏幕坐标，滚动父容器的偏移只计算一次。
     const align = () => {
       if (!sp) return;
-      const anchorNewY = E.minToY(anchorMin, next);
-      inst.container.style.paddingTop = '';
-      const rect0 = inst.container.getBoundingClientRect();
-      let extra = 0;
-      // 容器顶部内边距 PAD_Y 是锚点在屏幕上的固定偏移
-      const expand = Math.max(0, ZOOM.foldPad - anchorNewY);   // 顶部余量，保证能滚到位
-      const prevMin = parseFloat(inst.container.style.minHeight) || 0;
-      const minH = Math.round(E.segmentsHeight(next) + expand + PAD_Y * 2);
-      if (Math.abs(minH - prevMin) > 0.5) inst.container.style.minHeight = minH + 'px';
-      // 粗对齐：scrollTop 让锚点回到原屏幕 y
-      sp.scrollTop = Math.max(0, Math.min(sp.scrollHeight, PAD_Y + anchorNewY - anchorY));
-      // 精对齐：剩余偏差用额外 padding-top 兜底（贴顶/贴底时滚动到不了）
-      const anchorClient = rect0.top + PAD_Y + anchorNewY - sp.scrollTop;
-      const drift = anchorClientY - anchorClient;
-      if (Math.abs(drift) > 0.5) {
-        extra = Math.max(0, Math.min(ZOOM.foldPad, Math.round(drift)));
-        inst.container.style.paddingTop = (PAD_Y + extra) + 'px';
-        const r2 = inst.container.getBoundingClientRect();
-        const drift2 = anchorClientY - (r2.top + PAD_Y + extra + anchorNewY - sp.scrollTop);
-        if (Math.abs(drift2) > 0.5) sp.scrollTop = Math.max(0, Math.min(sp.scrollHeight, sp.scrollTop - drift2));
-      }
+      inst.container.style.minHeight = Math.round(E.segmentsHeight(next) + PAD_Y * 2) + 'px';
+      const screenY = inst.container.getBoundingClientRect().top + inst.container.clientTop + E.minToY(anchorMin, next);
+      sp.scrollTop += screenY - anchorClientY;
     };
     align();                       // 先对齐一次，动画起点就是正确位置
     animateSegments(inst, next, ZOOM.inMs, 'power2.out', () => {
@@ -961,10 +967,9 @@
     const E = window.SCH_ENGINE;
     const segs = inst.segstate.segs;
     const r = inst.container.getBoundingClientRect();
-    const sp = inst.scrollParent;
     if (clientX != null && clientX < r.left + 52) return;
     if (clientY < r.top || clientY > r.bottom) return;
-    const y = clientY - r.top - PAD_Y + (sp ? sp.scrollTop : 0);
+    const y = gridY(inst, clientY);
     const seg = segs.find((s) => y >= s.y && y < s.y + s.h);
     if (!seg || seg.collapsed) return;              // 指针在折叠条上：不动
     const min = E.yToMin(y, segs);
@@ -1073,9 +1078,17 @@
     const inst = ctx.timeline;
     if (!handRoot || !inst) return { destroy() { } };
     let g = null;      // { card, id, ghost, startX, startY, armed, dwell, scrollRAF }
+    let suppressClickUntil = 0;
+
+    function onClickCapture(e) {
+      if (e.detail && performance.now() < suppressClickUntil && e.target.closest('.sch-pool-card')) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    }
 
     function onDown(e) {
-      if (e.button != null && e.button !== 0) return;
+      if (g || (e.button != null && e.button !== 0)) return;
       const card = e.target.closest('.sch-pool-card');
       if (!card) return;
       if (inst.segstate.zoomed) {
@@ -1087,7 +1100,7 @@
       g = {
         card, id: Number(card.dataset.id), pointerId: e.pointerId,
         startX: e.clientX, startY: e.clientY, armed: false,
-        ghost: null, dwell: makeDwell(inst), lastMin: null,
+        ghost: null, dwell: makeDwell(inst),
       };
       // 不 preventDefault：让浏览器仍可判定 click（无障碍快排兜底）
       document.addEventListener('pointermove', onMove, { passive: false });
@@ -1112,18 +1125,19 @@
       const inside = hitAxis(inst, e);
       if (inside) {
         const segs = inst.segstate.segs;
-        const r = inst.container.getBoundingClientRect();
-        const sp = inst.scrollParent;
-        const y = e.clientY - r.top - PAD_Y + (sp ? sp.scrollTop : 0);
+        const y = gridY(inst, e.clientY);
         // 新增落位必须严格：落在折叠条上 = 不可落位（返回 null）
         const rawMin = window.SCH_ENGINE.strictToMin(y, segs);
-        g.lastMin = rawMin;
         showPreview(inst, rawMin, ctx.durationOf ? ctx.durationOf(g.id) : 30);
         g.dwell.schedule(e.clientY, e.clientX);
         edgeScrollHand(e);
       } else {
         hidePreview();
         g.dwell.cancel();
+        if (g.scrollRAF) {
+          cancelAnimationFrame(g.scrollRAF);
+          g.scrollRAF = null;
+        }
       }
     }
 
@@ -1139,23 +1153,18 @@
       document.body.classList.remove('sch-dragging');
       cur.card.classList.remove('is-dragging-src');
       if (!cur.armed) { if (cur.ghost) removeGhost(cur.ghost); return; }  // 未起拖 → click 走快排
-      const inside = hitAxis(inst, e);
-      if (!inside || cur.lastMin == null) {
+      suppressClickUntil = performance.now() + 350;
+      const rawMin = e.type === 'pointerup' && hitAxis(inst, e)
+        ? strictToMin(gridY(inst, e.clientY), inst.segstate.segs) : null;
+      if (rawMin == null) {
         // 拖到轴外 / 落在折叠条 → 幽灵卡飞回，不创建块
         flyBack(cur.ghost, cur.card);
         return;
       }
-      const start = window.SCH_ENGINE.snapMin(Math.max(0, Math.min(1440 - (ctx.durationOf ? ctx.durationOf(cur.id) : 30), cur.lastMin)));
+      const dur = ctx.durationOf ? ctx.durationOf(cur.id) : 30;
+      const start = fitStart(rawMin, dur);
       removeGhost(cur.ghost);
-      if (ctx.onDrop) {
-        // 只观察调用方返回的 Promise 来决定微光/冲突提示，不改变落位与保存逻辑
-        const dur = ctx.durationOf ? ctx.durationOf(cur.id) : 30;
-        let result;
-        try { result = ctx.onDrop(cur.id, start, dur); } catch (_) { result = null; }
-        if (result && typeof result.then === 'function') {
-          result.then(() => liziSignal(inst, 'success')).catch(() => liziSignal(inst, 'conflict', '没放成'));
-        } else liziSignal(inst, 'success');
-      }
+      if (ctx.onDrop) void ctx.onDrop(cur.id, start, dur);
       // 松手保持放大（不 clearZoom），方便紧接着调时长
     }
 
@@ -1163,7 +1172,7 @@
       if (!g) return;
       const sp = inst.scrollParent;
       if (!sp) return;
-      const r = inst.container.getBoundingClientRect();
+      const r = sp.getBoundingClientRect();
       let dir = 0;
       if (e.clientY < r.top + EDGE_SCROLL_ZONE) dir = -1;
       else if (e.clientY > r.bottom - EDGE_SCROLL_ZONE) dir = 1;
@@ -1189,12 +1198,22 @@
     }
 
     handRoot.addEventListener('pointerdown', onDown);
+    handRoot.addEventListener('click', onClickCapture, true);
     return {
       destroy() {
         handRoot.removeEventListener('pointerdown', onDown);
+        handRoot.removeEventListener('click', onClickCapture, true);
         document.removeEventListener('pointermove', onMove);
         document.removeEventListener('pointerup', onUp);
         document.removeEventListener('pointercancel', onUp);
+        if (g) {
+          g.dwell.cancel();
+          cancelAnimationFrame(g.scrollRAF);
+          if (g.ghost) removeGhost(g.ghost);
+          g.card.classList.remove('is-dragging-src');
+          document.body.classList.remove('sch-dragging');
+          g = null;
+        }
         hidePreview();
       },
     };
@@ -1202,8 +1221,9 @@
 
   function hitAxis(inst, e) {
     const r = inst.container.getBoundingClientRect();
+    const visible = inst.scrollParent?.getBoundingClientRect() || r;
     if (e.clientX < r.left || e.clientX > r.right) return false;
-    if (e.clientY < r.top || e.clientY > r.bottom) return false;
+    if (e.clientY < Math.max(r.top, visible.top) || e.clientY > Math.min(r.bottom, visible.bottom)) return false;
     const axisW = parseFloat(getComputedStyle(inst.container).getPropertyValue('--sch-axis-w')) || 46;
     return e.clientX - r.left >= axisW + 2;
   }
@@ -1236,10 +1256,14 @@
   }
 
   /* 落点预览：与真实块同一套 minToY 映射，绝不出现「预览在这、块在那」 */
-  function showPreview(inst, rawMin, durMin) {
+  function fitStart(rawMin, duration) {
+    return Math.max(0, Math.min(1440 - duration, snapMin(rawMin)));
+  }
+
+  function showPreview(inst, rawMin, durMin, ignoreId) {
     if (rawMin == null) { hidePreview(); return; }
     const E = window.SCH_ENGINE;
-    const start = E.snapMin(rawMin);
+    const start = ignoreId == null ? fitStart(rawMin, durMin) : rawMin;
     if (!previewEl || !previewEl.isConnected) {
       previewEl = document.createElement('div');
       previewEl.className = 'sch-snap-preview';
@@ -1250,8 +1274,7 @@
     previewEl.style.top = top + 'px';
     previewEl.style.height = Math.max(bot - top, 4) + 'px';
     previewEl.dataset.label = minToHHMM(start) + '–' + minToHHMM(start + durMin);
-    // 冲突只做视觉提示，不拦截落位，也不改后端校验
-    const clash = previewClash(inst, start, durMin);
+    const clash = previewClash(inst, start, durMin, ignoreId);
     previewEl.classList.toggle('is-conflict', clash);
     if (inst._lizi) {
       inst._lizi.classList.toggle('is-preview-conflict', clash);
@@ -1276,7 +1299,7 @@
      像素细节只落在边缘留白；减弱动效 / 触屏由 CSS 降级。
      ═══════════════════════════════════════════════════════════════ */
   function phaseOf() {
-    const h = new Date().getHours();
+    const h = Math.floor(nowMin() / 60);
     if (h >= 5 && h < 8) return 'dawn';    // 晨雾青绿
     if (h >= 8 && h < 17) return 'day';    // 白昼天蓝
     if (h >= 17 && h < 20) return 'dusk';  // 暮霞杏粉
@@ -1315,7 +1338,7 @@
 
   function liziLook(inst, clientX, clientY) {
     const lizi = inst && inst._lizi;
-    if (!lizi || clientX == null || clientY == null) return;
+    if (!lizi || reducedMotion() || clientX == null || clientY == null) return;
     const r = lizi.getBoundingClientRect();
     if (!r.width) return;
     const dx = clientX - (r.left + r.width / 2);
@@ -1340,8 +1363,8 @@
     }, 1100);
   }
 
-  function previewClash(inst, start, durMin) {
-    return (inst.blocks || []).some((b) => start < b.startMin + b.durationMin && start + durMin > b.startMin);
+  function previewClash(inst, start, durMin, ignoreId) {
+    return (inst.blocks || []).some((b) => b.id !== ignoreId && start < b.startMin + b.durationMin && start + durMin > b.startMin);
   }
 
   window.SCH_TIMELINE = {

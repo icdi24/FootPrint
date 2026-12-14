@@ -1,12 +1,12 @@
 // 首页（Tab1）：像素拖拽日程表 + 问候横幅 + 打牌式手牌抽屉。
 // 红线：时间块只改排程/完成态，不写积分；日常打卡走 goals 既有链路。
 // Phase A：默认紧凑窗口 07:00–24:00（17h × 32px/h 一屏零滚动）+ Dwell-Zoom
-// 拖拽悬停 380ms 局部放大 ±2h 到 112px/h + 手牌真跨区拖拽 + 手机「日↔周」切换。
+// 拖拽悬停 1.5 秒局部放大 ±2h 到 112px/h + 手牌真跨区拖拽 + 手机「日↔周」切换。
 // Phase A-2（手机首页瘦身，老板目视审查后拍板）：
 //   ① 删掉手机首页顶部大绿「可用积分」卡，顶部问候与两行木栏合并成一条 ≤56px 像素顶栏；
 //   ② 日历窗口在手机上按首屏剩余高度自适应算 px/h（夹在 30–32），07:00–24:00 一屏零截断；
 //   ③ 周视图去掉底部横排刻度，改最左侧竖排 07/10/13/16/19/22/24 时间轴 + 每小时水平虚线。
-// Phase A-3（老板微调）：默认一整块 07:00–24:00 首屏完整显示，半格细节交给 380ms 悬停放大。
+// 默认一整块 07:00–24:00，细节由停留放大查看。
 const HomePage = {
   state: {
     date: null,
@@ -29,7 +29,7 @@ const HomePage = {
       const home = await api.get('/api/home');
       App.state.partner = home.partner;
       this._home = home;
-      await this.loadSchedule();
+      if (!await this.loadSchedule() || !root.isConnected || App.isGuest()) return;
       this.renderFull(root);
     } catch (e) {
       root.innerHTML = `<div class="empty big"><div class="empty-emoji">😿</div><div>${UI.esc(e.message)}</div><button class="btn primary" id="retry">重试</button></div>`;
@@ -68,27 +68,34 @@ const HomePage = {
 
   async loadSchedule() {
     const E = window.SCH_ENGINE;
-    const jobs = [
-      api.scheduleGetRange(this.state.date, this.state.date).catch(() => ({ blocks: [] })),
-      api.scheduleGetPool().catch(() => ({ pool: [] })),
-    ];
+    const generation = api.generation;
+    const request = this._scheduleRequest = (this._scheduleRequest || 0) + 1;
+    const jobs = [api.scheduleGetRange(this.state.date, this.state.date)];
     // 周视图：一次拉 7 天（复用 scheduleGetRange，无新接口）
     if (this.state.view === 'week') {
       const from = this.state.weekStart;
       const to = E.addDaysStr(from, 6);
-      jobs.push(api.scheduleGetRange(from, to).catch(() => ({ blocks: [] })));
+      jobs.push(api.scheduleGetRange(from, to));
     }
-    const [rangeRes, poolRes, weekRes] = await Promise.all(jobs);
+    const [rangeRes, weekRes] = await Promise.all(jobs);
+    if (request !== this._scheduleRequest || generation !== api.generation) return false;
     this.state.blocks = (rangeRes.blocks || []).map((b) => ({
       id: b.id, sourceType: b.sourceType, sourceId: b.sourceId,
       title: b.title, note: b.note, startMin: b.startMin, durationMin: b.durationMin,
-      done: !!b.done, remind: !!b.remind,
+      done: !!b.done, remind: !!b.remind, revision: b.revision,
     }));
-    this.state.pool = poolRes.pool || [];
+    this.state.pool = rangeRes.pool || [];
     if (weekRes) this.state.weekDays = weekRes.blocks || [];
+    return true;
   },
 
   renderFull(root) {
+    if (this.state.view === 'week') {
+      this._handDrag?.destroy();
+      this._timeline?.destroy();
+      this._handDrag = null;
+      this._timeline = null;
+    }
     const { me, partner, balance, monthPoints, currentStreak } = this._home;
     const E = window.SCH_ENGINE;
     const dateStr = `${E.fmtDateCN(this.state.date)} 周${E.wdayCN(this.state.date)}`;
@@ -111,13 +118,10 @@ const HomePage = {
         <div class="sch-actions">
           <button class="sch-tbtn" id="sch-import" title="导入今天的日常目标" aria-label="导入今日">${window.icon('download')}<span>导入</span></button>
           <button class="sch-tbtn primary" id="sch-add" title="新建时间块" aria-label="新建时间块">${window.icon('plus')}<span>新建</span></button>
+          <button type="button" class="sch-tbtn" aria-label="排程助手与站内提醒" data-schedule-assistant="plan">排程</button>
         </div>
       </div>
 
-      <div class="fp-schedule-actions fp-schedule-home">
-        <button type="button" class="fp-schedule-button" data-schedule-assistant="plan">排程助手</button>
-        <button type="button" class="fp-schedule-button" data-schedule-assistant="inbox">站内提醒</button>
-      </div>
       <div class="sch-layout">
         <div>
           <div id="sch-stage"></div>
@@ -198,7 +202,7 @@ const HomePage = {
       api: api,
       scrollParent: wrap,
       pxPerHour: pxH,
-      onChange: () => this.refresh(),
+      onChange: (kind, message) => this.scheduleFeedback(kind, message),
       onTap: (b) => this.openDetail(b),
       onDrop: (todoId, startMin, dur) => this.placeAt(todoId, startMin, dur),
     });
@@ -361,32 +365,32 @@ const HomePage = {
     const t = this.state.pool.find((x) => x.id === todoId);
     const E = window.SCH_ENGINE;
     const dur = Math.max(15, durMin || 30);
-    const start = Math.max(0, Math.min(1440 - dur, E.snapMin(startMin)));
+    const start = Math.max(0, Math.min(1440 - dur, startMin));
     try {
       await api.createBlock({
         block_date: this.state.date, start_min: start, duration_min: dur,
         source_type: 'todo', source_id: todoId, title: (t && t.title) || '待办',
       });
       E.dust(window.innerWidth / 2, window.innerHeight / 2, { count: 8 });
-      UI.toast(`已放 ${E.minToHHMM(start)}–${E.minToHHMM(start + dur)}`, 'ok');
-      await this.refresh({ keepZoom: true });
-    } catch (e) { UI.toast(e.message || '落位失败', 'err'); }
+      await this.scheduleFeedback('success', `已放 ${E.minToHHMM(start)}–${E.minToHHMM(start + dur)}`);
+    } catch (e) {
+      if (e.code !== 'session_changed') await this.scheduleFeedback('conflict', e.message || '落位失败');
+    }
+  },
+
+  async scheduleFeedback(kind, message) {
+    if (App.isGuest() || App.state.tab !== 'home') return;
+    UI.toast(message, kind === 'success' ? 'ok' : 'err');
+    if (await this.refresh({ keepZoom: true })) this._timeline?.signal(kind, kind === 'success' ? '放好啦' : '没放成');
   },
 
   async quickPlace(todoId) {
     const t = this.state.pool.find((x) => x.id === todoId);
     if (!t) return;
     const E = window.SCH_ENGINE;
-    // 找一个空档：默认当前时间往后，跳过已占区间
-    let start = E.snapMin(E.nowMin());
-    const occupied = this.state.blocks.slice().sort((a, b) => a.startMin - b.startMin);
     const dur = Math.max(15, t.estimatedMinutes || 30);
-    for (const b of occupied) {
-      if (start + dur <= b.startMin) break;
-      start = Math.max(start, b.startMin + b.durationMin);
-      start = E.snapMin(start);
-    }
-    if (start + dur > 1440) start = E.snapMin(Math.max(0, 1440 - dur));
+    const start = E.firstQuickSlot(this.state.date, dur, this.state.blocks);
+    if (start == null) return UI.toast('当天没有足够空档，请换一天', 'warn');
     try {
       await api.createBlock({
         block_date: this.state.date, start_min: start, duration_min: dur,
@@ -439,8 +443,10 @@ const HomePage = {
     try {
       const res = await api.importDaily(this.state.date);
       const n = res.imported || 0;
-      if (n > 0) { UI.toast(`导入 ${n} 个日常目标`, 'ok'); await this.refresh(); }
-      else UI.toast('今天没有可导入的新日常', 'warn');
+      const skipped = res.skippedConflicts || 0;
+      UI.toast(skipped ? `导入 ${n} 项，跳过 ${skipped} 项冲突或跨日安排`
+        : n ? `导入 ${n} 个日常目标` : '没有可导入的新日常', n ? 'ok' : 'warn');
+      if (n) await this.refresh();
     } catch (e) { UI.toast(e.message || '导入失败', 'err'); }
   },
 
@@ -488,7 +494,7 @@ const HomePage = {
       <div class="sd-row"><span class="sd-label">类型</span><span class="sd-val">${({ daily: '日常修行', mini: '小目标', todo: '待办', custom: '自定义' })[block.sourceType] || '自定义'}</span></div>
       <div class="sd-row"><span class="sd-label">状态</span><span class="sd-val">${block.done ? '已完成' : '进行中'}</span></div>
       ${block.note ? `<div class="sd-row"><span class="sd-label">备注</span><span class="sd-val">${UI.esc(block.note)}</span></div>` : ''}
-      <div style="margin-top:10px;font-size:11px;color:var(--ink-3);">拖拽移动改时段，拖上下边缘精准调时长（先停留 0.4 秒会自动放大）。</div>`;
+      <div style="margin-top:10px;font-size:11px;color:var(--ink-3);">拖拽移动改时段，拖上下边缘精准调时长（拖动时停留 1.5 秒会放大）。</div>`;
     const actions = [];
     if (isDaily && !block.done && block.sourceId) {
       actions.push({ label: '去打卡', kind: 'primary', onClick: async (c) => {
@@ -503,13 +509,13 @@ const HomePage = {
     }
     actions.push({ label: block.done ? '标记未完成' : '标记完成', onClick: async (c) => {
       c();
-      try { await api.updateBlock(block.id, { done: !block.done }); await HomePage.refresh(); }
+      try { await api.updateBlock(block.id, { done: !block.done, revision: block.revision }); await HomePage.refresh(); }
       catch (e) { UI.toast(e.message, 'err'); }
     } });
     actions.push({ label: '删除', kind: 'danger', onClick: async (c) => {
       const yes = await UI.confirm('删除这个时间块？', { danger: true, okLabel: '删除' });
       if (!yes) return;
-      try { await api.deleteBlock(block.id); c(); await HomePage.refresh(); }
+      try { await api.deleteBlock(block.id, block.revision); c(); await HomePage.refresh(); }
       catch (e) { UI.toast(e.message, 'err'); }
     } });
     UI.sheet({ title: '时间块详情', body, actions });
@@ -525,11 +531,17 @@ const HomePage = {
   /* 重绘后是否保持放大（老板规则 3）：
      拖拽落位（placeAt）必须保持；日期切换 / 日↔周切换 / 用户主动回缩 都不保持。 */
   async refresh(opts) {
-    if (!this._root || App.isGuest()) return;
+    const root = this._root;
+    if (!root?.isConnected || App.isGuest()) return false;
     const keep = !!(opts && opts.keepZoom) && !!(this._timeline && this._timeline.segstate && this._timeline.segstate.zoomed);
     const zoomCenter = keep ? this._timeline.segstate.zoomCenter : null;
-    await this.loadSchedule();
-    this.renderFull(this._root);
+    try {
+      if (!await this.loadSchedule() || root !== this._root || !root.isConnected || App.isGuest()) return false;
+    } catch (error) {
+      if (root.isConnected && error.code !== 'session_changed') UI.toast(error.message, 'err');
+      return false;
+    }
+    this.renderFull(root);
     // 松手放置后保持放大（老板规则 3）：renderFull 会重建时间轴实例，
     // 所以必须在本帧结束后再把放大视野还原到新实例上（立即 zoomAt 会被随后的 paint 覆盖）。
     if (keep && zoomCenter != null && this._timeline) {
@@ -542,5 +554,16 @@ const HomePage = {
         if (window.__REFRESH_TRACE) window.__REFRESH_TRACE.push('zoom:' + tl.segstate.zoomed);
       }));
     } else if (window.__REFRESH_TRACE) window.__REFRESH_TRACE.push('nokeep');
+    return true;
   },
 };
+
+window.addEventListener('footprint:auth-change', () => {
+  HomePage._handDrag?.destroy();
+  HomePage._timeline?.destroy();
+  HomePage._handDrag = null;
+  HomePage._timeline = null;
+  HomePage._home = null;
+  HomePage._root?.replaceChildren();
+  Object.assign(HomePage.state, { blocks: [], pool: [], weekDays: [], drawerOpen: false, date: null, weekStart: null, view: 'day' });
+});

@@ -50,7 +50,7 @@ async function loadContext(c, userId, now, ids = null) {
        ORDER BY id`,
     [userId, addDaysStr(today, -1), addDaysStr(today, 2), todos.map((todo) => todo.id)]
   );
-  return { today, minute: Math.ceil(Date.parse(now) / MINUTE), todos, blocks };
+  return { today, currentMinute: Date.parse(now) / MINUTE, todos, blocks };
 }
 
 function candidates(context) {
@@ -64,17 +64,18 @@ function candidates(context) {
   return context.todos.map((todo) => {
     const rows = byTodo.get(todo.id) || [];
     const block = rows[0];
+    const dueDate = todoDeadline(todo);
     const reason = rows.length > 1 ? '这条待办有多个时间块，请先在日程表处理'
       : block?.done ? '日程块已完成'
         : block?.fixed ? '已有固定安排'
           : todo.schedule_deferred_until > context.today ? `已暂缓至 ${todo.schedule_deferred_until}` : '';
     return {
       id: todo.id, title: todo.title, minutes: block?.duration_min || Math.max(15, todo.estimated_minutes),
-      dueDate: todoDeadline(todo), blockId: block?.id ?? null, from: block ? blockSlot(block) : null,
+      dueDate, blockId: block?.id ?? null, from: block ? blockSlot(block) : null,
       reason, fixed: !!block?.fixed, adjustable: rows.length === 1 && !block.done,
       blockRevision: block?.revision ?? null,
-      overdue: Boolean(todoDeadline(todo) < context.today && todoDeadline(todo))
-        || Boolean(block && interval(blockSlot(block)).end <= context.minute),
+      overdue: Boolean(dueDate && dueDate < context.today)
+        || Boolean(block && interval(blockSlot(block)).end <= context.currentMinute),
     };
   }).sort((a, b) => Number(b.overdue) - Number(a.overdue) ||
     (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || a.id - b.id);
@@ -126,7 +127,9 @@ function placementOption(key, context, items, windows) {
       }
     }
     if (!failed) return { key, label: OPTION_LABELS[key], changes, unplaced };
-    unplaced.push({ id: failed.id, title: failed.title, reason: `没有连续 ${failed.minutes} 分钟空档，保留原安排` });
+    unplaced.push({
+      id: failed.id, title: failed.title, from: failed.from, reason: `没有连续 ${failed.minutes} 分钟空档，保留原安排`,
+    });
     pending.splice(pending.indexOf(failed), 1);
   }
   return { key, label: OPTION_LABELS[key], changes: [], unplaced };
@@ -134,7 +137,7 @@ function placementOption(key, context, items, windows) {
 
 function buildOptions(context, items) {
   const tomorrow = addDaysStr(context.today, 1);
-  const tonightStart = Math.max(18 * 60, context.minute - localMinute(context.today) + 5);
+  const tonightStart = Math.max(18 * 60, Math.ceil(context.currentMinute) - localMinute(context.today));
   return [
     placementOption('tonight', context, items, [{ date: context.today, start: tonightStart, end: 1440 }]),
     placementOption('spread', context, items, [tomorrow, addDaysStr(tomorrow, 1)]
@@ -209,7 +212,7 @@ async function confirm(c, userId, id, key) {
   if (Date.parse(row.expires_at) <= Date.parse(now)) throw scheduleError(409, '预览已过期，请重新生成');
   const context = await loadContext(c, userId, now, row.options.ids);
   if (fingerprint([context.today, context.todos, context.blocks]) !== row.snapshot ||
-      option.changes.some((item) => item.to && interval(item.to).start < context.minute)) {
+      option.changes.some((item) => item.to && interval(item.to).start < context.currentMinute)) {
     throw scheduleError(409, '日程或可用时间已变化，请重新生成预览');
   }
   const receipt = [];

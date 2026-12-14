@@ -4,6 +4,7 @@
 const express = require('express');
 const { nowIso, todayStr, addDaysStr } = require('../tz');
 const { makeMiddleware } = require('../middleware');
+const { tx } = require('../db');
 const log = require('../log');
 const { scheduleError, scheduleMutation } = require('../schedule-lock');
 const { localMinute } = require('../schedule-planner');
@@ -48,7 +49,9 @@ async function ownedBlock(c, req) {
     'SELECT * FROM schedule_blocks WHERE user_id = ? AND id = ? AND deleted_at IS NULL', [req.user.id, id]
   );
   if (!block) throw scheduleError(404, '时间块不存在');
-  if (req.body?.revision !== undefined && req.body.revision !== block.revision) {
+  const revision = req.method === 'DELETE' && req.query.revision !== undefined
+    ? Number(req.query.revision) : req.body?.revision;
+  if (revision !== undefined && revision !== block.revision) {
     throw scheduleError(409, '时间块已修改，请刷新后重试');
   }
   return block;
@@ -97,22 +100,22 @@ module.exports = function scheduleRoutes(db) {
       const from = isValidDate(req.query.from) ? req.query.from : todayStr();
       const to = isValidDate(req.query.to) ? req.query.to : from;
       if (to < from) return res.status(400).json({ error: 'to 不能早于 from' });
-      const blocks = await db.all(
-        `SELECT * FROM schedule_blocks
-         WHERE user_id = ? AND deleted_at IS NULL AND block_date >= ? AND block_date <= ?
-         ORDER BY block_date, start_min, id`,
-        [req.user.id, from, to]
-      );
-      // 手牌池：当前用户未软删、且未排进任何时间块（todo 源）的待办
-      const poolTodos = await db.all(
-        `SELECT t.* FROM todos t
-         WHERE t.user_id = ? AND t.deleted_at IS NULL AND t.done = 0
-           AND NOT EXISTS (SELECT 1 FROM schedule_blocks sb
-                           WHERE sb.user_id = t.user_id AND sb.source_type = 'todo'
-                             AND sb.source_id = t.id AND sb.deleted_at IS NULL)
-         ORDER BY t.id DESC`,
-        [req.user.id]
-      );
+      const { blocks, poolTodos } = await tx(db, async (c) => ({
+        blocks: await c.all(
+          `SELECT * FROM schedule_blocks
+           WHERE user_id = ? AND deleted_at IS NULL AND block_date >= ? AND block_date <= ?
+           ORDER BY block_date, start_min, id`, [req.user.id, from, to]
+        ),
+        // 同一快照读取手牌和时间轴，避免并发移动时在两处同时显示。
+        poolTodos: await c.all(
+          `SELECT t.* FROM todos t
+           WHERE t.user_id = ? AND t.deleted_at IS NULL AND t.done = 0
+             AND NOT EXISTS (SELECT 1 FROM schedule_blocks sb
+                             WHERE sb.user_id = t.user_id AND sb.source_type = 'todo'
+                               AND sb.source_id = t.id AND sb.deleted_at IS NULL)
+           ORDER BY t.id DESC`, [req.user.id]
+        ),
+      }), { readOnly: true });
       res.json({
         from, to,
         blocks: blocks.map(blockRow),
@@ -183,6 +186,12 @@ module.exports = function scheduleRoutes(db) {
       [req.user.id, b.block_date, startMin, durationMin, sourceType, sourceId, title, note, remind, nowIso(), nowIso()]
     );
     const row = await c.get('SELECT * FROM schedule_blocks WHERE id = ?', [Number(info.id)]);
+    if (sourceType === 'todo') {
+      await c.run(
+        `UPDATE todos SET schedule_deferred_until = NULL, updated_at = ?
+           WHERE user_id = ? AND id = ? AND schedule_deferred_until IS NOT NULL`, [nowIso(), req.user.id, sourceId]
+      );
+    }
     return { block: blockRow(row) };
   }));
 
@@ -251,6 +260,12 @@ module.exports = function scheduleRoutes(db) {
     sets.push('updated_at = ?', 'revision = revision + 1'); params.push(nowIso());
     params.push(req.user.id, block.id);
     const row = await c.get(`UPDATE schedule_blocks SET ${sets.join(', ')} WHERE user_id = ? AND id = ? RETURNING *`, params);
+    if (row.source_type === 'todo' && (moved || row.source_id !== block.source_id)) {
+      await c.run(
+        `UPDATE todos SET schedule_deferred_until = NULL, updated_at = ?
+           WHERE user_id = ? AND id = ? AND schedule_deferred_until IS NOT NULL`, [nowIso(), req.user.id, row.source_id]
+      );
+    }
     return { block: blockRow(row) };
   }));
 

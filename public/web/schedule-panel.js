@@ -13,27 +13,25 @@
   const state = { date: null, blocks: [], pool: [] };
   let timeline = null;      // 时间轴实例（Dwell-Zoom + 边缘跟滚都在里面）
   let handDrag = null;      // 手牌 → 时间轴拖拽
-
-  function today() {
-    const E = window.SCH_ENGINE; return E ? E.todayStr() : (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })();
-  }
+  let loadVersion = 0;
+  let sessionReady = false;
+  const signedIn = () => sessionReady && document.body.classList.contains('is-logged-in');
 
   async function load() {
     const api = window.FP_API; const E = window.SCH_ENGINE;
-    if (!api || !E) return;
+    if (!api || !E || !signedIn()) return false;
     state.date = state.date || E.todayStr();
-    try {
-      const [range, pool] = await Promise.all([
-        api.scheduleGetRange(state.date, state.date).catch(() => ({ blocks: [] })),
-        api.scheduleGetPool().catch(() => ({ pool: [] })),
-      ]);
-      state.blocks = (range.blocks || []).map((b) => ({
-        id: b.id, sourceType: b.sourceType, sourceId: b.sourceId,
-        title: b.title, note: b.note, startMin: b.startMin, durationMin: b.durationMin,
-        done: !!b.done, remind: !!b.remind,
-      }));
-      state.pool = pool.pool || [];
-    } catch (_) { state.blocks = []; state.pool = []; }
+    const version = ++loadVersion;
+    const generation = api.generation;
+    const range = await api.scheduleGetRange(state.date, state.date);
+    if (version !== loadVersion || generation !== api.generation || !signedIn()) return false;
+    state.blocks = (range.blocks || []).map((b) => ({
+      id: b.id, sourceType: b.sourceType, sourceId: b.sourceId,
+      title: b.title, note: b.note, startMin: b.startMin, durationMin: b.durationMin,
+      done: !!b.done, remind: !!b.remind, revision: b.revision,
+    }));
+    state.pool = range.pool || [];
+    return true;
   }
 
   function render() {
@@ -43,12 +41,16 @@
     const grid = $('#schGrid'); const wrap = $('#schScrollWrap');
     const keepZoom = !!(timeline && timeline.segstate && timeline.segstate.zoomed);
     const zoomCenter = keepZoom ? timeline.segstate.zoomCenter : null;
+    handDrag?.destroy();
+    timeline?.destroy();
+    handDrag = null;
+    timeline = null;
     // 桌面工作台：默认窗口 07:00–24:00（17h），按 1280×900 首屏余量自适应 30–34px/h 一整块完整可见
     const pxH = fitPxPerHour(wrap);
     if (grid && window.SCH_TIMELINE) {
       timeline = SCH_TIMELINE.mount(grid, {
         date: state.date, blocks: state.blocks, api: makeApi(),
-        scrollParent: wrap, pxPerHour: pxH, onChange: () => refresh(),
+        scrollParent: wrap, pxPerHour: pxH, onChange: scheduleFeedback,
         onTap: (b) => openDetail(b),
         onDrop: (todoId, start, dur) => placeAt(todoId, start, dur),
       });
@@ -79,6 +81,7 @@
     if (!board) return;
     const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 900;
     const r = board.getBoundingClientRect();
+    if (!r.width || !r.height) return;
     if (r.top >= 0 && r.bottom <= vh - 8) return;              // 已经整块可见
     const target = Math.max(0, window.scrollY + r.top - 16);
     window.scrollTo(0, Math.round(target));
@@ -148,25 +151,28 @@
     const E = window.SCH_ENGINE; const A = window.FP_API;
     const t = state.pool.find((x) => x.id === todoId);
     const dur = Math.max(15, durMin || 30);
-    const start = Math.max(0, Math.min(1440 - dur, E.snapMin(startMin)));
+    const start = Math.max(0, Math.min(1440 - dur, startMin));
     try {
       await A.createBlock({ block_date: state.date, start_min: start, duration_min: dur, source_type: 'todo', source_id: todoId, title: (t && t.title) || '待办' });
       E.dust(window.innerWidth / 2, window.innerHeight / 2, { count: 8 });
-      toast(`已放 ${E.minToHHMM(start)}–${E.minToHHMM(start + dur)}`);
-      await refresh();
-    } catch (e) { toast(e.message || '落位失败', true); }
+      await scheduleFeedback('success', `已放 ${E.minToHHMM(start)}–${E.minToHHMM(start + dur)}`);
+    } catch (e) {
+      if (e.payload?.code !== 'session_changed') await scheduleFeedback('conflict', e.message || '落位失败');
+    }
+  }
+
+  async function scheduleFeedback(kind, message) {
+    if (!signedIn()) return;
+    toast(message, kind !== 'success');
+    if (await refresh()) timeline?.signal(kind, kind === 'success' ? '放好啦' : '没放成');
   }
 
   async function quickPlace(todoId) {
     const E = window.SCH_ENGINE; const A = window.FP_API;
     const t = state.pool.find((x) => x.id === todoId); if (!t) return;
-    let start = E.snapMin(E.nowMin());
     const dur = Math.max(15, t.estimatedMinutes || 30);
-    for (const b of state.blocks.slice().sort((a, b2) => a.startMin - b2.startMin)) {
-      if (start + dur <= b.startMin) break;
-      start = E.snapMin(Math.max(start, b.startMin + b.durationMin));
-    }
-    if (start + dur > 1440) start = E.snapMin(Math.max(0, 1440 - dur));
+    const start = E.firstQuickSlot(state.date, dur, state.blocks);
+    if (start == null) return toast('当天没有足够空档，请换一天', true);
     try {
       await A.createBlock({ block_date: state.date, start_min: start, duration_min: dur, source_type: 'todo', source_id: todoId, title: t.title });
       E.dust(window.innerWidth / 2, window.innerHeight / 2, { count: 8 });
@@ -191,7 +197,9 @@
     try {
       const res = await A.importDaily(state.date);
       const n = res.imported || 0;
-      toast(n > 0 ? `导入 ${n} 个日常目标` : '今天没有可导入的新日常', n === 0);
+      const skipped = res.skippedConflicts || 0;
+      toast(skipped ? `导入 ${n} 项，跳过 ${skipped} 项冲突或跨日安排`
+        : n ? `导入 ${n} 个日常目标` : '没有可导入的新日常', !n);
       if (n > 0) await refresh();
     } catch (e) { toast(e.message || '导入失败', true); }
   }
@@ -202,6 +210,7 @@
     if (!layer) return;
     const back = document.createElement('div');
     back.className = 'sheet-backdrop';
+    back.dataset.scheduleSheet = '';
     back.innerHTML = `<div class="sheet" style="max-width:380px;">
       <div class="sheet-head"><h2>新建时间块</h2></div>
       <div class="sheet-body" style="display:flex;flex-direction:column;gap:8px;">
@@ -238,6 +247,7 @@
     const layer = document.getElementById('sheetLayer'); if (!layer) return;
     const back = document.createElement('div');
     back.className = 'sheet-backdrop';
+    back.dataset.scheduleSheet = '';
     const typeLabel = { daily: '日常修行', mini: '小目标', todo: '待办', custom: '自定义' }[block.sourceType] || '自定义';
     back.innerHTML = `<div class="sheet" style="max-width:380px;">
       <div class="sheet-head"><h2>${esc(block.title)}</h2></div>
@@ -260,12 +270,12 @@
     back.addEventListener('click', (e) => { if (e.target === back) close(); });
     back.querySelector('[data-cancel]').addEventListener('click', close);
     back.querySelector('[data-toggle]').addEventListener('click', async () => {
-      try { await A.updateBlock(block.id, { done: !block.done }); close(); await refresh(); }
+      try { await A.updateBlock(block.id, { done: !block.done, revision: block.revision }); close(); await refresh(); }
       catch (e) { toast(e.message || '失败', true); }
     });
     back.querySelector('[data-del]').addEventListener('click', async () => {
       if (!confirm('删除这个时间块？')) return;
-      try { await A.deleteBlock(block.id); close(); await refresh(); }
+      try { await A.deleteBlock(block.id, block.revision); close(); await refresh(); }
       catch (e) { toast(e.message || '删除失败', true); }
     });
   }
@@ -278,14 +288,39 @@
   }
 
   async function refresh(date) {
+    if (!signedIn()) return false;
+    $('#schBoard').inert = false;
     if (date) state.date = date;
-    await load();
-    render();
+    try {
+      if (!await load()) return false;
+      render();
+      return true;
+    } catch (error) {
+      if (error.payload?.code !== 'session_changed' && signedIn()) toast(error.message, true);
+      return false;
+    }
   }
 
-  window.FP_SCH_PANEL = { refresh, state };
+  function clearSchedule() {
+    sessionReady = false;
+    loadVersion++;
+    handDrag?.destroy();
+    timeline?.destroy();
+    handDrag = null;
+    timeline = null;
+    Object.assign(state, { date: window.SCH_ENGINE.todayStr(), blocks: [], pool: [] });
+    $('#schBoard').inert = true;
+    $('#schGrid')?.replaceChildren();
+    $('#schPoolList')?.replaceChildren();
+    $('#schPoolCount').textContent = '0 项';
+    $('#schDateLabel').textContent = '—';
+    document.querySelectorAll('[data-schedule-sheet]').forEach((sheet) => sheet.remove());
+  }
+
+  window.FP_SCH_PANEL = { refresh, state, resume() { sessionReady = true; } };
+  window.addEventListener('footprint:auth-change', clearSchedule);
   // 首次进入今日页时自动渲染
   document.addEventListener('DOMContentLoaded', () => {
-    setTimeout(() => { if (!window.FP_API) return; refresh().catch(() => {}); }, 600);
+    if (!signedIn()) clearSchedule();
   });
 })();

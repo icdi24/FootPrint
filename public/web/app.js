@@ -3596,7 +3596,7 @@
   /* 总览板 + 详情层共用的排入日程（与手机同一套规则） */
   async function questScheduleFrom(kind, id, title) {
     const E = window.SCH_ENGINE; if (!E) return;
-    let start = E.snapMin(E.nowMin());
+    let start;
     let dur = 30;
     if (kind === 'todo') {
       const t = ((_qbData && _qbData.todos) || []).find((x) => Number(x.id) === Number(id));
@@ -3607,9 +3607,9 @@
     }
     const srcMap = { todo: 'todo', daily: 'daily', mini: 'mini', big: 'custom' };
     try {
-      await API.createBlock({ block_date: E.todayStr(), start_min: start, duration_min: dur, source_type: srcMap[kind] || 'custom', source_id: id, title });
+      const { block } = await E.scheduleFrom({ id, title, sourceType: srcMap[kind], durationMin: dur }, API, { startMin: start });
       if (window.FP_MOTION) FP_MOTION.burst({ x: window.innerWidth / 2, y: window.innerHeight / 2 }, { count: 8 });
-      toast(`已排入今天 ${E.minToHHMM(start)}`);
+      toast(`已排入今天 ${E.minToHHMM(block.startMin)}`);
     } catch (e) { toast(e.message || '排入失败'); }
   }
 
@@ -6053,7 +6053,8 @@
     store.guest = false;
     closeAuth();
     document.body.classList.add('is-logged-in');
-    window.FP_SCHEDULE_ASSISTANT?.refreshNotifications();
+    window.FP_SCH_PANEL?.resume();
+    window.FP_SCHEDULE_ASSISTANT?.resumeNotifications();
     paintIcons();
     renderAll();          // 先渲染骨架
     measureTabs();
@@ -6113,7 +6114,8 @@
       store.loggedIn = true;
       store.guest = false;
       document.body.classList.add('is-logged-in');
-      window.FP_SCHEDULE_ASSISTANT?.refreshNotifications();
+      window.FP_SCH_PANEL?.resume();
+      window.FP_SCHEDULE_ASSISTANT?.resumeNotifications();
       renderAll();
       measureTabs(); positionInk(activeTab(), false);
       await loadAll();

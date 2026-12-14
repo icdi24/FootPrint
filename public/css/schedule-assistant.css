@@ -47,7 +47,6 @@
 .fp-schedule-option { width: 100%; padding: 0.75rem; border: 1px solid #d7bc9c; border-radius: 0.55rem; }
 .fp-schedule-content details { width: 100%; }
 .fp-schedule-content summary { cursor: pointer; }
-.fp-schedule-home { justify-content: flex-end; margin: 0 0 0.45rem; }
 .fp-schedule-alert {
   position: fixed;
   z-index: 80;
