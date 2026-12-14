@@ -15,6 +15,7 @@ const ZoowyChat = {
         <div class="zc-toolbar">
           ${bigGoalId ? '<span>正在围绕这个大目标聊</span>' : '<span>目标、进展与计划都可以聊</span>'}
           <button class="btn outline" type="button" data-stop disabled>停止本轮</button>
+          <button class="btn outline" type="button" data-schedule-assistant="plan">排程助手</button>
           <button class="btn outline" type="button" data-clear>清空聊天</button>
         </div>
         <div class="zc-list" role="log" aria-label="聊天记录"><div class="zc-empty">加载中…</div></div>
@@ -95,6 +96,9 @@ const ZoowyChat = {
       }
 
       function cardView(card) {
+        if (card.type === 'schedule_offer') {
+          return '<section class="zc-card"><button type="button" class="btn outline" data-schedule-assistant="plan">预览排程</button></section>';
+        }
         if (['plan_offer', 'profile_offer', 'goal_offer'].includes(card.type) && card.id != null) {
           const accepted = offers.has(String(card.id)) || card.status === 'accepted';
           const profile = card.type === 'profile_offer';

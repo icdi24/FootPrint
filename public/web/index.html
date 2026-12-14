@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/web/styles.css"/>
   <link rel="stylesheet" href="/web/motion.css"/>
   <link rel="stylesheet" href="/css/schedule-rpg.css"/>
+  <link rel="stylesheet" href="/css/schedule-assistant.css"/>
   <link rel="stylesheet" href="/css/journey.css"/>
 </head>
 <body data-view="today" data-auth="pair" data-chart="today">
@@ -122,6 +123,8 @@
             <div class="panel-actions">
               <button class="text-btn" type="button" id="schImport">导入今日</button>
               <button class="text-btn" type="button" id="schAdd">＋ 新建</button>
+              <button class="text-btn" type="button" data-schedule-assistant="plan">排程助手</button>
+              <button class="text-btn" type="button" data-schedule-assistant="inbox">站内提醒</button>
             </div>
           </div>
           <div class="sch-layout">
@@ -192,6 +195,7 @@
   <script src="/web/api.js"></script>
   <script src="/web/adapter.js"></script>
   <script src="/web/schedule-panel.js"></script>
+  <script src="/js/schedule-assistant.js"></script>
   <script src="/js/journey-art.js"></script>
   <script src="/js/journey.js"></script>
   <script src="/web/app.js"></script>

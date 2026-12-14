@@ -546,6 +546,40 @@ CREATE TABLE IF NOT EXISTS schedule_blocks (
 );
 CREATE INDEX IF NOT EXISTS idx_schedule_blocks_user_date ON schedule_blocks(user_id, block_date);
 
+-- 个人排程预览与应用回执，应用记录可撤销。
+CREATE TABLE IF NOT EXISTS schedule_proposals (
+  id UUID PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  snapshot TEXT NOT NULL,
+  options JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  selected_option TEXT,
+  receipt JSONB,
+  applied_at TIMESTAMPTZ,
+  undone_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_schedule_proposals_user ON schedule_proposals(user_id, applied_at DESC);
+
+CREATE TABLE IF NOT EXISTS schedule_reminder_settings (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  enabled BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE IF NOT EXISTS schedule_reminders (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  source_type TEXT NOT NULL CHECK (source_type IN ('todo', 'block')),
+  source_id INTEGER NOT NULL,
+  due_at TIMESTAMPTZ NOT NULL,
+  overdue_at TIMESTAMPTZ NOT NULL,
+  snoozed_until TIMESTAMPTZ,
+  cancelled_at TIMESTAMPTZ,
+  revision INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (user_id, source_type, source_id, due_at, overdue_at)
+);
+CREATE INDEX IF NOT EXISTS idx_schedule_reminders_user ON schedule_reminders(user_id, due_at DESC) WHERE cancelled_at IS NULL;
+
 -- ===== 校园积分：独立账 + 礼品兑换（学院联动方向）=====
 -- 红线：与个人积分 point_ledger 完全隔离，学校发放是校园积分的合法来源，绝不混入个人账。
 
@@ -597,6 +631,9 @@ async function openDb(connString) {
   await pool.query(SCHEMA);
   // 迁移：老库补 custom_points 字段（幂等）
   await pool.query('ALTER TABLE goals ADD COLUMN IF NOT EXISTS custom_points INTEGER');
+  await pool.query('ALTER TABLE schedule_blocks ADD COLUMN IF NOT EXISTS fixed BOOLEAN NOT NULL DEFAULT TRUE');
+  await pool.query('ALTER TABLE schedule_blocks ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 0');
+  await pool.query('ALTER TABLE todos ADD COLUMN IF NOT EXISTS schedule_deferred_until TEXT');
   // 迁移：计划链字段（P0-2，与现有 status 状态机解耦；老目标四列全空 = 不在计划链）
   // 注意：不加 FK —— goals 建表早于 big_goals，纯列也符合本项目 point_ledger 的轻约束风格
   await pool.query('ALTER TABLE goals ADD COLUMN IF NOT EXISTS big_goal_id INTEGER');

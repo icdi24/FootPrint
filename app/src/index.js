@@ -22,6 +22,8 @@ const diariesRoutes = require('./routes/diaries');
 const zoowyRoutes = require('./routes/zoowy');
 const todosRoutes = require('./routes/todos');
 const scheduleRoutes = require('./routes/schedule');
+const scheduleAssistantRoutes = require('./routes/schedule-assistant');
+const { startScheduleReminders } = require('./schedule-reminders');
 const { scheduleDaily } = require('./agent/workflows/daily');
 const { scheduleAutoApprove } = require('./verify-auto');
 
@@ -68,6 +70,7 @@ async function main() {
   app.use('/api', zoowyRoutes(db));
   app.use('/api', todosRoutes(db));
   app.use('/api', scheduleRoutes(db));
+  app.use('/api', scheduleAssistantRoutes(db));
   app.use('/api', require('./routes/pair')(db));
   app.use('/api', require('./routes/chat')(db));
   app.use('/api', require('./routes/hall')(db));
@@ -78,6 +81,7 @@ async function main() {
 
   // AI 日报定时（P2-#12）：每晚 23:30 两人各一份；幂等，服务重启当天会补跑
   scheduleDaily(db, async () => db.all('SELECT id FROM users'));
+  startScheduleReminders(db, logMod);
 
   // 健康检查（需求 13.5：GET /healthz）
   app.get('/healthz', (req, res) => {

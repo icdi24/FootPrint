@@ -41,6 +41,9 @@ const TABLES = [
   // ===== Tab1 日程表 / Tab2 公告板 =====
   'todos',
   'schedule_blocks',
+  'schedule_proposals',
+  'schedule_reminder_settings',
+  'schedule_reminders',
 ];
 
 // 不是每张表都有 id 列（goal_milestones / pair_members 是联合主键，settings 主键是 key，
@@ -58,6 +61,7 @@ const ORDER_BY = {
   zoowy_turns: 'user_id, request_id',
   planning_drafts: 'id',
   zoowy_offers: 'id',
+  schedule_reminder_settings: 'user_id',
 };
 
 async function dumpAll(db) {
@@ -137,7 +141,8 @@ async function restoreFromJson(db, jsonText, dataDir) {
         // A backup cannot resume work that belonged to a previous process.
         const restored = t === 'zoowy_turns' && ['running', 'cancelling'].includes(r.state)
           ? { ...r, state: 'failed' } : r;
-        await c.run(sql, cols.map((k) => restored[k]));
+        await c.run(sql, cols.map((k) => t === 'schedule_proposals' && k === 'receipt' && restored[k] !== null
+          ? JSON.stringify(restored[k]) : restored[k]));
       }
     }
     // The journal is independent of the backup and must survive database replacement.

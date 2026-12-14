@@ -1,0 +1,60 @@
+.fp-schedule-dialog {
+  width: min(39rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 1rem;
+  border: 2px solid #78573c;
+  border-radius: 0.8rem;
+  background: #fff8ec;
+  color: #36271f;
+  box-shadow: 0 12px 38px #35261955;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.fp-schedule-dialog::backdrop { background: #32231988; }
+.fp-schedule-dialog h2, .fp-schedule-dialog h3 { margin: 0; }
+.fp-schedule-dialog h2 { font-size: 1.25rem; }
+.fp-schedule-dialog h3 { font-size: 1rem; }
+.fp-schedule-dialog p { margin: 0; }
+.fp-schedule-header, .fp-schedule-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.fp-schedule-header { justify-content: space-between; margin-bottom: 0.75rem; }
+.fp-schedule-button {
+  font: inherit;
+  font-size: 0.875rem;
+  min-height: 36px;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid #a58061;
+  border-radius: 0.4rem;
+  color: #36271f;
+  background: #fffaf2;
+  cursor: pointer;
+}
+.fp-schedule-button.primary, .fp-schedule-button[aria-pressed="true"] { background: #365636; color: white; border-color: #365636; }
+.fp-schedule-button:disabled { opacity: 0.5; cursor: default; }
+.fp-schedule-button:focus-visible, .fp-schedule-dialog summary:focus-visible { outline: 3px solid #a44e31; outline-offset: 2px; }
+.fp-schedule-dialog .fp-schedule-status { margin: 0.65rem 0; color: #854027; }
+.fp-schedule-content, .fp-schedule-option { display: grid; gap: 0.75rem; justify-items: start; }
+.fp-schedule-list { list-style: none; padding: 0; margin: 0; width: 100%; }
+.fp-schedule-list li { display: grid; gap: 0.3rem; justify-items: start; padding: 0.55rem 0; border-bottom: 1px solid #dac4ad; overflow-wrap: anywhere; }
+.fp-schedule-choice { display: flex; align-items: start; gap: 0.5rem; width: 100%; cursor: pointer; }
+.fp-schedule-choice input { margin: 0.25rem 0 0; width: 1rem; height: 1rem; accent-color: #365636; }
+.fp-schedule-choice small { display: block; }
+.fp-schedule-list small { color: #725341; }
+.fp-schedule-option { width: 100%; padding: 0.75rem; border: 1px solid #d7bc9c; border-radius: 0.55rem; }
+.fp-schedule-content details { width: 100%; }
+.fp-schedule-content summary { cursor: pointer; }
+.fp-schedule-home { justify-content: flex-end; margin: 0 0 0.45rem; }
+.fp-schedule-alert {
+  position: fixed;
+  z-index: 80;
+  top: calc(env(safe-area-inset-top, 0px) + 0.55rem);
+  right: 0.6rem;
+  box-shadow: 0 3px 12px #35261933;
+  border-radius: 0.4rem;
+}
+.fp-schedule-alert button { background: #365636; color: white; border-color: #365636; }
+body:not(.is-logged-in) #schBoard [data-schedule-assistant] { display: none; }

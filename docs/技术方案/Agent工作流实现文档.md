@@ -264,7 +264,7 @@ Web [public/js/pages/zoowy.js](public/js/pages/zoowy.js)：卡片体系、reques
 
 | 项 | 内容 |
 |---|---|
-| 触发 | `POST /api/zoowy/chat`（「我」页 zoowy 弹层），可带 `big_goal_id` |
+| 触发 | `POST /api/zoowy/chat`（荔子常驻聊天或目标上下文），可带 `big_goal_id` |
 | 前置 | `requestId`（8–80 位）、消息 1–2000 字、`aiAvailable()` |
 | 模型 | `runAgentLoop(workflow:'chat', action:'chat_reply')` |
 | 工具 | 注册表 10 个 + 动态提议 4 个 |
@@ -278,6 +278,8 @@ Web [public/js/pages/zoowy.js](public/js/pages/zoowy.js)：卡片体系、reques
 5. `runTool`：注册表工具走 `executeTool`（白名单分级）；`offer_*` 生成提议（本轮最多一条）；
 6. `commit`：提议写 `zoowy_offers` 出卡片、落 assistant 消息（meta 记工具 / 画像变更 / 降级）、按 `reportChanges` 收集画像变更摘要；
 7. `catch`：`AiError` → 补 assistant 错误记录 + 返回友好响应；其它错误继续抛出。
+
+「排程助手」「帮我排一下今晚的待办」等明确排程口令在鉴权与输入校验后、模型可用性检查前返回短暂的 `schedule_offer` 卡片。卡片只打开本人排程界面，无需模型，不创建对话轮次或历史。浏览器根据用户选择调用 `/api/schedule/assistant/*` 生成预览，用户显式确认或撤销。模型工具、白名单和目标草案流程沿用原规则。
 
 ### 6.2 `planning` 规划草案
 
@@ -302,6 +304,7 @@ Web [public/js/pages/zoowy.js](public/js/pages/zoowy.js)：卡片体系、reques
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | `POST` | `/api/zoowy/chat` | 聊天主线；强制 `requestId`；返回 `cards` / `profileChanges` / `degraded` |
+| `GET/POST` | `/api/schedule/assistant/*` | 个人排程界面；同一方案标识确认、撤销，模型无调用权限 |
 | `GET` | `/api/zoowy/messages` | 历史（含 `cards` / `tools` / `profileChanges` / `failed`） |
 | `POST` | `/api/zoowy/turns/:requestId/cancel` | 取消本轮 |
 | `POST` | `/api/zoowy/offers/:id/accept` | 用户点确认 → 事务写入 |
@@ -402,3 +405,4 @@ Web [public/js/pages/zoowy.js](public/js/pages/zoowy.js)：卡片体系、reques
 | **v2.0.1** | **2026-11-08** | `agent-icdi` | 全链路离线测试发现融合时漏了 whtmo 的 `goals.prerequisite_goal_id` 迁移，导致草案「应用这版」必然 500；在 `db.js : openDb()` 补幂等 `ALTER TABLE goals ADD COLUMN IF NOT EXISTS prerequisite_goal_id INTEGER`。新增 `app/.smoke/flow-v2.js` 覆盖「单条直写 / 提议→确认 / 草案→应用 / 失败补记录 / 过期提议」 | §4、§6.2、§12 |
 | **v2.0.2** | **2026-11-08** | `agent-icdi` | 用有效 DeepSeek Key 跑真实链路：模型自主调用 `list_big_goals` + `create_big_goal`、大目标落库、普通问答正常、`ai_calls` 记账 ok、对话成对落库（8/8）。把全链路回归正式化为 `app/scripts/flow-v2-check.js` + `npm run check:flow-v2`（23 项，抓到过 §12 v2.0.1 的那个 500） | §11、§12 |
 | v2.0.3 | 2026-12-01 | `hzh-dev` | 产品改名「脚印」→「荔程碑」：`persona.js : PERSONA` 里的 App 名同步改为「荔程碑」，zoowy 对外自称跟随新品牌。仅文案，人设铁律、白名单、工具与输出 schema 均未变 | §6.4、§12 |
+| v2.0.4 | 2026-12-14 | `icdi24/mussel` | 本人排程口令返回 `schedule_offer`，预览、确认及撤销独立于模型工具和聊天历史 | §6.1、§7、§12 |

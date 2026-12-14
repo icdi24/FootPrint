@@ -114,6 +114,10 @@ const HomePage = {
         </div>
       </div>
 
+      <div class="fp-schedule-actions fp-schedule-home">
+        <button type="button" class="fp-schedule-button" data-schedule-assistant="plan">排程助手</button>
+        <button type="button" class="fp-schedule-button" data-schedule-assistant="inbox">站内提醒</button>
+      </div>
       <div class="sch-layout">
         <div>
           <div id="sch-stage"></div>

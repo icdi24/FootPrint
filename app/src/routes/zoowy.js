@@ -11,6 +11,13 @@ const { clearHistory } = require('../agent/history-privacy');
 const path = require('node:path');
 const { AiError } = require('../ai');
 
+function wantsSchedule(message) {
+  const text = message.replace(/\s/g, '').replace(/[。！？?!]+$/, '');
+  return /^(?:\/排程|排程助手|(?:请|能不能)?(?:帮我|给我)?(?:重新|自动|智能)?排程)$/.test(text) ||
+    /^(?:请)?帮我(?:重新)?(?:排|安排|重排)(?:下|一下)?(?:我的)?(?:今晚|今天|明后天)?的?(?:日程|待办)(?:[，,].*|吧)?$/.test(text) ||
+    /^(?:我的)?(?:今晚|今天|明后天)的?(?:日程|待办)怎么(?:排|安排)$/.test(text);
+}
+
 module.exports = function zoowyRoutes(db) {
   const r = express.Router();
   const mw = makeMiddleware(db);
@@ -44,11 +51,17 @@ module.exports = function zoowyRoutes(db) {
     if (!message || message.length > 2000 || !message.isWellFormed() || message.includes('\0')) {
       throw Object.assign(new Error('请输入 1–2000 字消息'), { status: 400 });
     }
-    if (!ai.aiAvailable()) throw Object.assign(new Error('AI 未配置，zoowy 不可用'), { status: 503 });
     const bigGoalId = b.big_goal_id ?? null;
     if (bigGoalId !== null && (!Number.isInteger(bigGoalId) || bigGoalId < 1 || bigGoalId > 2147483647)) {
       throw Object.assign(new Error('大目标编号无效'), { status: 400 });
     }
+    if (wantsSchedule(message)) {
+      return {
+        reply: '可以看看今晚、明后天或暂缓的安排。打开排程助手，选好待办后先看预览。',
+        cards: [{ type: 'schedule_offer' }],
+      };
+    }
+    if (!ai.aiAvailable()) throw Object.assign(new Error('AI 未配置，zoowy 不可用'), { status: 503 });
     return runChat({ db, userId, message, requestId, bigGoalId });
   }));
 

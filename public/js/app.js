@@ -134,6 +134,7 @@ const App = (() => {
     renderTabbar();
     showTab(state.tab);
     if (state.me && typeof Chat !== 'undefined') Chat.connect();
+    window.FP_SCHEDULE_ASSISTANT?.refreshNotifications();
   }
 
   // mode: 'login' | 'register'

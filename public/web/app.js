@@ -753,6 +753,10 @@
      数据层：全部从后端 /api 拉取（替换原 seed 演示数据）
      ═══════════════════════════════════════════════════════ */
   const API = window.FP_API;
+  window.FP_SCHEDULE_ASSISTANT?.connect({
+    api: API, prefix: '', active: () => !isGuest(),
+    refresh: () => window.FP_SCH_PANEL?.refresh(),
+  });
   const AD = window.FP_ADAPT;
 
 
@@ -2834,6 +2838,7 @@
           ${accepted.has(String(card.id)) ? '<p>已同意</p>' : `<button type="button" class="wood-btn wood-btn-sm" data-zoowy-offer="${Number(card.id)}" data-revision="${Number(card.revision)}" ${荔子Busy ? 'disabled' : ''}>${label}</button>`}</section>`;
       }
       if (card.type === 'goal_applied' || card.type === 'profile_applied') return `<section class="zc-card"><p>${esc(card.summary || '变更已保存')}</p></section>`;
+      if (card.type === 'schedule_offer') return '<section class="zc-card"><button type="button" class="wood-btn wood-btn-sm" data-schedule-assistant="plan">预览排程</button></section>';
       if (card.type !== 'plan_draft' || !card.draft) return '';
       const draft = card.draft;
       const latest = all.filter((c) => c.draft?.id === draft.id).map((c) => c.draft)
@@ -2937,6 +2942,7 @@
             <button class="zoowy-send" type="button" data-zoowy-send aria-label="发送" ${荔子Busy ? 'disabled' : ''}>↵</button>
           </div>
           <div><button class="text-btn" type="button" data-zoowy-stop ${!荔子RequestId ? 'disabled' : ''}>停止本轮</button>
+            <button class="text-btn" type="button" data-schedule-assistant="plan">排程助手</button>
             <button class="text-btn" type="button" data-zoowy-clear ${荔子Busy ? 'disabled' : ''}>清空聊天</button></div>
           <p class="zoowy-tip" id="zoowyTip">${esc(zoowyStatus)}</p>
         </div>` : ''}
@@ -6047,6 +6053,7 @@
     store.guest = false;
     closeAuth();
     document.body.classList.add('is-logged-in');
+    window.FP_SCHEDULE_ASSISTANT?.refreshNotifications();
     paintIcons();
     renderAll();          // 先渲染骨架
     measureTabs();
@@ -6106,6 +6113,7 @@
       store.loggedIn = true;
       store.guest = false;
       document.body.classList.add('is-logged-in');
+      window.FP_SCHEDULE_ASSISTANT?.refreshNotifications();
       renderAll();
       measureTabs(); positionInk(activeTab(), false);
       await loadAll();
