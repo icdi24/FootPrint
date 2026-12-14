@@ -315,16 +315,22 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('is-on'), handler ? 5200 : 2600);
   }
+  let walletFrame = 0;
+  function stopWalletAnimation() {
+    cancelAnimationFrame(walletFrame);
+    walletFrame = 0;
+  }
+
   function rollNumber(el, from, to, ms = 420) {
+    stopWalletAnimation();
     const start = performance.now();
     const frame = (now) => {
       const p = Math.min(1, (now - start) / ms);
       const v = Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3)));
       el.textContent = fmt(v);
-      if (p < 1) requestAnimationFrame(frame);
-      else el.textContent = fmt(to);
+      walletFrame = p < 1 ? requestAnimationFrame(frame) : 0;
     };
-    requestAnimationFrame(frame);
+    walletFrame = requestAnimationFrame(frame);
   }
 
   /* ═══════════════════════════════════════════════════════
@@ -349,7 +355,6 @@
       </div>`;
     layer.appendChild(el);
     paintIcons(el);
-    requestAnimationFrame(() => el.classList.add('is-on'));
     const api = {
       id, el,
       close: () => closeSheet(el),
@@ -357,6 +362,9 @@
       root: el,
     };
     sheetStack.push(api);
+    requestAnimationFrame(() => {
+      if (sheetStack.includes(api)) el.classList.add('is-on');
+    });
     el.addEventListener('click', (e) => {
       // 点遮罩空白处关闭
       if (e.target === el && closeOnBackdrop) closeSheet(el);
@@ -389,7 +397,7 @@
       closeAuth();
       return;
     }
-    // ③ 再收 zoowy 面板
+    // ③ 再收 荔子 面板
     if (store.zoowyOpen) {
       e.stopPropagation();
       store.zoowyOpen = false;
@@ -547,8 +555,8 @@
     meTab: 'account',  // 「我的」页子 tab：account 账号 / record 记录 / setting 设置
     goalsRange: 'month', // 目标页左栏：week 周视图 / month 月视图
     weekStart: '',       // 当前周视图的周一
-    zoowyOpen: false,  // zoowy 聊天窗是否展开
-    zoowyMsgs: [],     // zoowy 对话记录 { role, content }
+    zoowyOpen: false,  // 荔子 聊天窗是否展开
+    zoowyMsgs: [],     // 荔子 对话记录 { role, content }
     usage: {
       // 手机端每天上报的 App 使用时长；这里给一份演示快照
       u1: {
@@ -596,9 +604,12 @@
      访客模式：先逛，写入时才提示登录
      ═══════════════════════════════════════════════════════ */
   const isGuest = () => store.guest || !store.loggedIn;
+  let accountSheet;
 
   /* 就地弹一个不打断浏览的提示：可以关掉继续看 */
   function needAccount(actionText) {
+    if (accountSheet?.el.isConnected) return accountSheet;
+    if ($('#authLayer').classList.contains('is-open')) return;
     const s = openSheet({
       title: '这个要登录才能记下来',
       width: 430,
@@ -608,6 +619,7 @@
       actions: `<button class="text-btn" type="button" data-keep>先逛逛</button>
         <button class="wood-btn" type="button" data-register>建个账号</button>`,
     });
+    accountSheet = s;
     $('[data-keep]', s.el).addEventListener('click', () => s.close());
     $('[data-register]', s.el).addEventListener('click', () => { s.close(); openAuth('register'); });
     return s;
@@ -781,11 +793,12 @@
     if (isGuest() || !store.loggedIn) return;
     const uid = store.currentUser;
     const generation = API.generation;
+    const isCurrent = () => generation === API.generation && uid === store.currentUser && !isGuest();
 
     try {
       const [
         home, goalsRes, bigRes, wishRes, statusRes, pairRes, statsRes, ledgerRes,
-        checkinsRes, verifRes, usageTodayRes, usagePartnerRes, usageRangeRes, chatRes, diaryRes,
+        checkinsRes, verifRes, usageTodayRes, usagePartnerRes, usageRangeRes, chatRes, diaryRes, groupsRes, pRes, profileRes,
       ] = await Promise.all([
         API.home().catch(() => null),
         API.goals().catch(() => ({ goals: [] })),
@@ -809,54 +822,61 @@
         API.chat().catch(() => ({ messages: [], unread: 0 })),
         // 补：日记
         API.get('/diaries?limit=7').catch(() => ({ diaries: [] })),
+        API.get('/groups/mine').catch(() => null),
+        API.partner().catch(() => null),
+        API.profile().catch(() => null),
       ]);
+      if (!isCurrent()) return;
+      const bgs = (bigRes && (bigRes.bigGoals || bigRes.goals)) || [];
+      const bigGoals = bgs.map(AD.adaptBigGoal);
+      await Promise.all(bigGoals.map(async (b) => {
+        try {
+          const detail = await API.bigGoal(b.id);
+          b.chain = ((detail && (detail.chain || detail.goals)) || []).map(AD.adaptChainItem);
+          if (typeof detail?.done === 'number') b.done = detail.done;
+          if (typeof detail?.total === 'number') b.total = detail.total;
+        } catch (_) { b.chain = b.chain || []; }
+      }));
 
       // 账号与搭档
-      if (generation !== API.generation || uid !== store.currentUser || isGuest()) return;
+      if (!isCurrent()) return;
+      // 先落搭档，后面 /api/partner 的判空与合并都依赖它
+      store.me = home?.me || store.me;
+      store.partnerUser = home?.partner || null;
+      if (pairRes) store.pair = pairRes;
       if (home) {
-        store.me = home.me || store.me;
-        store.partnerUser = home.partner || null;
         store.balance = AD.num(home.balance, 0);
         store.monthPoints = AD.num(home.monthPoints, 0);
         store.currentStreak = AD.num(home.currentStreak, 0);
         store.bestStreak = AD.num(home.bestStreak, 0);
       }
-      if (pairRes) store.pair = pairRes;
       // 小组（多人小组维度）
-      try { const g = await API.get('/groups/mine'); store.groups = (g && g.groups) || []; }
-      catch (_) { store.groups = []; }
+      store.groups = groupsRes?.groups || [];
 
       // 目标（日常 + 小目标）
       const allGoals = (goalsRes && goalsRes.goals) || [];
       store.goals = allGoals.map(AD.adaptGoal);
 
-      // 大目标：列表接口不带 chain，需要逐个拉详情
-      const bgs = (bigRes && (bigRes.bigGoals || bigRes.goals)) || [];
-      store.biggoals = bgs.map(AD.adaptBigGoal);
-      // 搭档的目标 / 今日打卡 / 统计（/api/goals 只返回自己的，需要单独拉）
-      try {
-        const pRes = await API.partner();
-        if (pRes) {
-          store.partnerGoals = (pRes.partnerGoals || []).map((g) => AD.adaptGoal(g));
-          store.partnerStats = pRes.partnerStats || null;
-          store.partnerBigGoals = (pRes.partnerBigGoals || []).map((b) => AD.adaptBigGoal(b));
-          store.sharedProfile = pRes.sharedProfile || null;
-          store.sharedDiaries = pRes.sharedDiaries || [];
-          // 对方今天的打卡：稍后并入 store.checks（/api/checkins 只返回自己的）
-          store.partnerToday = pRes.partnerToday || [];
-        }
-      } catch (e) { store.partnerGoals = []; store.partnerToday = []; }
+      // 大目标：chain 已在 Promise.all 里并发补完（列表接口只给计数，详情才有路线）
+      store.biggoals = bigGoals;
 
-      // 补 chain（列表接口只给计数，详情才有路线）
-      await Promise.all(store.biggoals.map(async (b) => {
-        try {
-          const detail = await API.bigGoal(b.id);
-          const chain = (detail && (detail.chain || detail.goals)) || [];
-          b.chain = chain.map(AD.adaptChainItem);
-          if (typeof detail.done === 'number') b.done = detail.done;
-          if (typeof detail.total === 'number') b.total = detail.total;
-        } catch (e) { b.chain = b.chain || []; }
-      }));
+      // 搭档的目标 / 今日打卡 / 统计：/api/goals 只返回自己的，需要单独拉 /api/partner
+      if (pRes) {
+        store.partnerGoals = (pRes.partnerGoals || []).map(AD.adaptGoal);
+        store.partnerStats = pRes.partnerStats || null;
+        store.partnerBigGoals = (pRes.partnerBigGoals || []).map(AD.adaptBigGoal);
+        store.sharedProfile = pRes.sharedProfile || null;
+        store.sharedDiaries = pRes.sharedDiaries || [];
+        // 对方今天的打卡：稍后并入 store.checks（/api/checkins 只返回自己的）
+        store.partnerToday = pRes.partnerToday || [];
+      } else {
+        store.partnerGoals = [];
+        store.partnerBigGoals = [];
+        store.partnerStats = null;
+        store.sharedProfile = null;
+        store.sharedDiaries = [];
+        store.partnerToday = [];
+      }
 
       // 愿望单
       if (wishRes) {
@@ -964,25 +984,12 @@
 
       // 聊天（/api/chat 结构：{ partner, unread, messages: [{ id, senderId, content, createdAt, readAt }] }）
       const rawMsgs = (chatRes && (chatRes.messages || chatRes.items)) || [];
-      store.chat = rawMsgs.map((m) => ({
-        id: m.id,
-        from: m.senderId ?? m.sender_id ?? m.from,
-        text: m.content || m.text || '',
-        at: m.createdAt ? new Date(m.createdAt).getTime() : (m.created_at ? new Date(m.created_at).getTime() : Date.now()),
-        read: !!(m.readAt || m.read_at),
-      }));
+      store.chat = rawMsgs.map(chatMessage);
       // 未读数：后端 /api/chat 直接给
       const pidForChat = store.partnerUser ? store.partnerUser.id : null;
       store.chatUnread = (chatRes && typeof chatRes.unread === 'number')
         ? chatRes.unread
         : store.chat.filter((m) => pidForChat && String(m.from) === String(pidForChat) && !m.read).length;
-      // 调试：记录原始数据
-      if (window.__debugChat) {
-        console.log('[chat] 总消息', store.chat.length, '搭档ID', pidForChat,
-          '对方发的', store.chat.filter((m) => String(m.from) === String(pidForChat)).length,
-          '未读', store.chatUnread);
-        console.log('[chat] 原始', rawMsgs.slice(0, 3));
-      }
       store.chatReadAt = Date.now();
 
       // 日记
@@ -995,31 +1002,12 @@
       }));
       store.diary = store.diaries.map((x) => ({ date: x.date, from: uid, text: x.mine }));
 
-      // 日记 + 画像（真实接口）
-      try {
-        const [diaryRes, profileRes] = await Promise.all([
-          API.get('/diaries?limit=7').catch(() => null),
-          API.profile().catch(() => null),
-        ]);
-        if (diaryRes && Array.isArray(diaryRes.diaries)) {
-          store.diaries = diaryRes.diaries.map((d) => ({
-            date: d.date || d.diaryDate || '',
-            mine: d.mine || d.content || '',
-            partner: d.partner || d.partnerContent || '',
-            shared: !!d.shared,
-          }));
-        }
-        if (profileRes && Array.isArray(profileRes.blocks)) {
-          const blocks = {};
-          // 后端块名 → 前端块名
-          const nameMap = { goal_progress: 'goal', basic: 'basic', resume: 'resume', skills: 'skills', important: 'important' };
-          profileRes.blocks.forEach((b) => {
-            const k = nameMap[b.block] || b.block;
-            blocks[k] = b.content || '';
-          });
-          store.profiles[uid] = { blocks, history: [] };
-        }
-      } catch (e) { /* 日记/画像失败不阻塞主流程 */ }
+      if (Array.isArray(profileRes?.blocks)) {
+        const blocks = {};
+        const nameMap = { goal_progress: 'goal', basic: 'basic', resume: 'resume', skills: 'skills', important: 'important' };
+        for (const b of profileRes.blocks) blocks[nameMap[b.block] || b.block] = b.content || '';
+        store.profiles[uid] = { blocks, history: [] };
+      }
 
       // 统计与流水
       if (statsRes && statsRes.stats) store.stats = statsRes.stats;
@@ -1034,6 +1022,7 @@
       store.loaded = true;
       renderAll();
     } catch (e) {
+      if (!isCurrent()) return;
       console.error('loadAll failed', e);
       toast(e.message || '数据加载失败，检查后端是否运行');
     }
@@ -1544,7 +1533,7 @@
     if (numEl) {
       const prev = Number(numEl.textContent.replace(/,/g, '')) || 0;
       if (prev !== bal) rollNumber(numEl, prev, bal);
-      else numEl.textContent = fmt(bal);
+      else { stopWalletAnimation(); numEl.textContent = fmt(bal); }
     }
     const subEl = $('#walletSub');
     if (subEl) subEl.textContent = `≈ ¥${(bal / 10).toFixed(1)}`;
@@ -1577,9 +1566,12 @@
 
   /* 访客右栏：不显示任何演示数据 */
   function renderGuestRail() {
+    stopWalletAnimation();
     const set = (sel, fn) => { const el = $(sel); if (el) fn(el); };
     set('#walletNum', (el) => { el.textContent = '0'; });
     set('#walletSub', (el) => { el.textContent = '≈ ¥0.0'; });
+    set('#walletStreak', (el) => { el.textContent = '🔥 0 天连续'; });
+    set('#walletMonth', (el) => { el.textContent = '本月 +0'; });
     set('#verifyCard', (el) => { el.hidden = true; });
     set('#noticeList', (el) => {
       el.innerHTML =
@@ -2608,7 +2600,7 @@
         <div class="big-actions">
           <button class="wood-btn wood-btn-sm" type="button" data-chain-add="${b.id}">+ 加个小目标</button>
           <button class="text-btn" type="button" data-big-shift="${b.id}">整体顺延</button>
-          <button class="text-btn" type="button" data-zoowy="${b.id}">让 zoowy 拆</button>
+          <button class="text-btn" type="button" data-zoowy="${b.id}">让荔子拆</button>
         </div>
       </section>`;
     }).join('');
@@ -2764,33 +2756,60 @@
 
 
   /* ═══════════════════════════════════════════════════════
-     zoowy 常驻助手：右下角悬浮球，所有页面都能点开
+     荔子 常驻助手：右下角悬浮球，所有页面都能点开
      ═══════════════════════════════════════════════════════ */
-  let zoowyBusy = false;
-  let zoowyRequestId = null;
+  let 荔子Busy = false;
+  let 荔子RequestId = null;
   let zoowyStatus = '';
-  let zoowyHistoryGeneration = 0;
+  let 荔子HistoryGeneration = 0;
   window.addEventListener('footprint:auth-change', (event) => {
-    store.zoowyMsgs = [];
-    store.zoowyOpen = false;
-    zoowyBusy = false;
-    zoowyRequestId = null;
-    zoowyStatus = '';
-    zoowyHistoryGeneration += 1;
-    document.getElementById('zoowyHost')?.replaceChildren();
+    stopWalletAnimation();
+    Object.assign(store, {
+      me: null, partnerUser: null, pair: null, stats: null, partnerStats: null, partnerToday: null,
+      balance: 0, monthPoints: 0, currentStreak: 0, bestStreak: 0, wishBalance: 0, loaded: false,
+      goals: [], partnerGoals: [], biggoals: [], partnerBigGoals: [], checks: [], ledger: [],
+      wishes: [], partnerWishes: null, wishTab: 'mine', redemptions: [], verifications: [],
+      groups: [], pairRequests: [], chat: [], chatUnread: 0, chatReadAt: 0,
+      usage: {}, status: {}, profiles: {}, sharedProfile: null, settings: {},
+      diary: [], diaries: [], dailyReports: [], sharedDiaries: [], backups: [],
+      // 待办 / 日程相关：Tab2 页内状态回到总览板，日历视图回到本月今天
+      goalsPane: null, goalsTab: 'daily', goalsTodoFilter: 'open', goalsMiniFilter: 'all', goalsRange: 'month',
+      calCursor: '', selDay: '', weekStart: '',
+    });
+    // 待办缓存不挂在 store 上（走 _qbData 懒加载），单独清空，保证退出后零残留
+    _qbData = null;
+    _qbLoading = false;
+    while (sheetStack.length) {
+      const { el } = sheetStack.pop();
+      el.remove();
+    }
+    // 只有"真正登出/切账号"才清空荔子会话与面板；普通 token 刷新、本页登录成功、
+    // 以及别的标签页改了登录态（remote）都不应把用户正在看的对话清掉。
+    // 判据：本次事件后是否已变成访客态（loggedIn=false 或 guest）。
+    const becameGuest = store.guest || !store.loggedIn;
+    if (becameGuest) {
+      store.zoowyMsgs = [];
+      store.zoowyOpen = false;
+      荔子Busy = false;
+      荔子RequestId = null;
+      zoowyStatus = '';
+      荔子HistoryGeneration += 1;
+      document.getElementById('荔子Host')?.replaceChildren();
+    }
     if (event.detail?.remote) {
       store.loggedIn = false;
       store.currentUser = '';
       store.me = null;
       store.guest = true;
+      document.body.classList.remove('is-logged-in');
       renderAll();
     }
   });
   window.addEventListener('footprint:history-cleared', () => {
     store.zoowyMsgs = [];
-    zoowyHistoryGeneration += 1;
-    zoowyBusy = false;
-    zoowyRequestId = null;
+    荔子HistoryGeneration += 1;
+    荔子Busy = false;
+    荔子RequestId = null;
     zoowyStatus = '聊天与摘要已清空。';
     mountZoowyDock();
   });
@@ -2812,7 +2831,7 @@
         const label = card.type === 'profile_offer' ? '同意更新画像' : card.type === 'goal_offer' ? '确认创建' : '同意出草案';
         return `<section class="zc-card"><p>${esc(card.summary || '')}</p>
           ${(card.preview || []).map((p) => `<div><b>${esc(p.label)}</b><p>修改前：${esc(p.before || '无')}</p><p>修改后：${esc(p.after || '无')}</p>${p.reason ? `<p>原因：${esc(p.reason)}</p>` : ''}${p.evidence ? `<p>依据：${esc(p.evidence)}</p>` : ''}</div>`).join('')}
-          ${accepted.has(String(card.id)) ? '<p>已同意</p>' : `<button type="button" class="wood-btn wood-btn-sm" data-zoowy-offer="${Number(card.id)}" data-revision="${Number(card.revision)}" ${zoowyBusy ? 'disabled' : ''}>${label}</button>`}</section>`;
+          ${accepted.has(String(card.id)) ? '<p>已同意</p>' : `<button type="button" class="wood-btn wood-btn-sm" data-zoowy-offer="${Number(card.id)}" data-revision="${Number(card.revision)}" ${荔子Busy ? 'disabled' : ''}>${label}</button>`}</section>`;
       }
       if (card.type === 'goal_applied' || card.type === 'profile_applied') return `<section class="zc-card"><p>${esc(card.summary || '变更已保存')}</p></section>`;
       if (card.type !== 'plan_draft' || !card.draft) return '';
@@ -2821,18 +2840,18 @@
         .reduce((a, b) => b.revision > a.revision || (b.revision === a.revision && b.status === 'applied') ? b : a, draft);
       return `<section class="zc-card"><b>${esc(draft.goal)} · v${Number(draft.revision)}</b>
         ${(draft.steps || []).map((s) => `<p>${esc(s.title)}<br>${esc(s.doneWhen || '')}</p>`).join('')}
-        ${draft.status === 'ready' && latest === draft ? `<button type="button" class="wood-btn wood-btn-sm" data-zoowy-draft="${Number(draft.id)}" data-revision="${Number(draft.revision)}" ${zoowyBusy ? 'disabled' : ''}>应用这版</button>` : `<p>${latest.status === 'applied' ? '已应用到目标' : '已有新版本'}</p>`}</section>`;
+        ${draft.status === 'ready' && latest === draft ? `<button type="button" class="wood-btn wood-btn-sm" data-zoowy-draft="${Number(draft.id)}" data-revision="${Number(draft.revision)}" ${荔子Busy ? 'disabled' : ''}>应用这版</button>` : `<p>${latest.status === 'applied' ? '已应用到目标' : '已有新版本'}</p>`}</section>`;
     }).join('');
   }
 
   async function applyZoowyCard(id, revision, draft) {
-    if (zoowyBusy || isGuest()) return;
+    if (荔子Busy || isGuest()) return;
     const generation = API.generation;
-    const historyGeneration = zoowyHistoryGeneration;
+    const historyGeneration = 荔子HistoryGeneration;
     const source = store.zoowyMsgs.flatMap((m) => m.cards || []).find((c) => String(c.id) === String(id));
     const requestId = crypto.randomUUID();
-    zoowyBusy = true;
-    zoowyRequestId = !draft && source?.modelWork ? requestId : null;
+    荔子Busy = true;
+    荔子RequestId = !draft && source?.modelWork ? requestId : null;
     zoowyStatus = '正在处理确认…';
     mountZoowyDock();
     try {
@@ -2842,36 +2861,36 @@
       try { res = await API.post(path, body); }
       catch (e) {
         // 短确认按提议编号幂等，断线后重发仍是同一次确认。
-        if (!e.status && !zoowyRequestId && generation === API.generation && historyGeneration === zoowyHistoryGeneration) res = await API.post(path, body);
+        if (!e.status && !荔子RequestId && generation === API.generation && historyGeneration === 荔子HistoryGeneration) res = await API.post(path, body);
         else throw e;
       }
-      if (generation !== API.generation || historyGeneration !== zoowyHistoryGeneration || isGuest()) return;
+      if (generation !== API.generation || historyGeneration !== 荔子HistoryGeneration || isGuest()) return;
       store.zoowyMsgs.push({ role: 'assistant', content: '', cards: [res.card], report: res.report });
       zoowyStatus = '确认结果已保存。';
       await loadAll();
     } catch (e) {
-      if (generation === API.generation && historyGeneration === zoowyHistoryGeneration) zoowyStatus = e.status ? e.message : '结果尚未确认，请稍后重新打开聊天查看。';
+      if (generation === API.generation && historyGeneration === 荔子HistoryGeneration) zoowyStatus = e.status ? e.message : '结果尚未确认，请稍后重新打开聊天查看。';
     } finally {
-      if (generation === API.generation && historyGeneration === zoowyHistoryGeneration) { zoowyBusy = false; zoowyRequestId = null; mountZoowyDock(); }
+      if (generation === API.generation && historyGeneration === 荔子HistoryGeneration) { 荔子Busy = false; 荔子RequestId = null; mountZoowyDock(); }
     }
   }
 
   async function clearZoowy() {
-    if (zoowyBusy || isGuest()) return;
+    if (荔子Busy || isGuest()) return;
     if (!await confirmSheet({ title: '清空 AI 聊天', text: '清空聊天与摘要，未确认提议会失效。已确认目标和画像仍保留。', confirmText: '清空聊天', danger: true })) return;
     const generation = API.generation;
-    zoowyBusy = true;
-    zoowyHistoryGeneration += 1;
+    荔子Busy = true;
+    荔子HistoryGeneration += 1;
     try {
       await API.del('/zoowy/history');
       if (generation !== API.generation) return;
       API.clearHistoryViews();
     } catch (e) { if (generation === API.generation) zoowyStatus = e.message; }
-    finally { if (generation === API.generation) { zoowyBusy = false; mountZoowyDock(); } }
+    finally { if (generation === API.generation) { 荔子Busy = false; mountZoowyDock(); } }
   }
 
   async function stopZoowy() {
-    const requestId = zoowyRequestId;
+    const requestId = 荔子RequestId;
     if (!requestId || isGuest()) return;
     const generation = API.generation;
     zoowyStatus = '正在停止，请等待确认…';
@@ -2880,7 +2899,7 @@
       let result = await API.post(`/zoowy/turns/${encodeURIComponent(requestId)}/cancel`);
       for (let n = 0; n < 120 && ['running', 'cancelling'].includes(result.state); n++) {
         await new Promise((resolve) => setTimeout(resolve, 500));
-        if (generation !== API.generation || requestId !== zoowyRequestId) return;
+        if (generation !== API.generation || requestId !== 荔子RequestId) return;
         result = await API.get(`/zoowy/turns/${encodeURIComponent(requestId)}`);
       }
       if (generation !== API.generation) return;
@@ -2898,41 +2917,41 @@
         <div class="zoowy-panel">
           <div class="zoowy-panel-head">
             <span class="zoowy-dot"></span>
-            <b>zoowy</b>
+            <b>荔子</b>
             <small>问它什么都行</small>
             <button class="zoowy-close" type="button" data-zoowy-close aria-label="收起">×</button>
           </div>
           <div class="zoowy-msgs" id="zoowyMsgs">
             ${msgs.length ? msgs.map((m) => `
               <div class="zoowy-msg is-${m.role}">
-                ${m.role === 'assistant' ? '<span class="zoowy-av">🐭</span>' : ''}
+                ${m.role === 'assistant' ? '<span class="zoowy-av"><img src="/web/icons/lichengbei_rounded_60.png" alt="荔子"/></span>' : ''}
                 <div class="zoowy-bubble">${esc(m.content)}${renderZoowyCards(m.cards || [])}${renderZoowyReport(m.report)}</div>
               </div>`).join('')
               : `<div class="zoowy-msg is-assistant">
-                   <span class="zoowy-av">🐭</span>
-                   <div class="zoowy-bubble">我是 zoowy。可以帮你拆目标、看进度、想下一步做什么。<br/>想聊点什么？</div>
+                   <span class="zoowy-av"><img src="/web/icons/lichengbei_rounded_60.png" alt="荔子"/></span>
+                   <div class="zoowy-bubble">我是 荔子。可以帮你拆目标、看进度、想下一步做什么。<br/>想聊点什么？</div>
                  </div>`}
           </div>
           <div class="zoowy-input">
             <input id="zoowyDockInput" type="text" maxlength="500" placeholder="说点什么…"/>
-            <button class="zoowy-send" type="button" data-zoowy-send aria-label="发送" ${zoowyBusy ? 'disabled' : ''}>↵</button>
+            <button class="zoowy-send" type="button" data-zoowy-send aria-label="发送" ${荔子Busy ? 'disabled' : ''}>↵</button>
           </div>
-          <div><button class="text-btn" type="button" data-zoowy-stop ${!zoowyRequestId ? 'disabled' : ''}>停止本轮</button>
-            <button class="text-btn" type="button" data-zoowy-clear ${zoowyBusy ? 'disabled' : ''}>清空聊天</button></div>
+          <div><button class="text-btn" type="button" data-zoowy-stop ${!荔子RequestId ? 'disabled' : ''}>停止本轮</button>
+            <button class="text-btn" type="button" data-zoowy-clear ${荔子Busy ? 'disabled' : ''}>清空聊天</button></div>
           <p class="zoowy-tip" id="zoowyTip">${esc(zoowyStatus)}</p>
         </div>` : ''}
-        <button class="zoowy-fab" type="button" data-zoowy-toggle aria-label="zoowy 助手">
-          <span class="zoowy-fab-ico">🐭</span>
+        <button class="zoowy-fab" type="button" data-zoowy-toggle aria-label="荔子 助手">
+          <span class="zoowy-fab-ico"><img src="/web/icons/lichengbei_rounded_120.png" alt="荔子"/></span>
         </button>
       </div>`;
   }
 
   /* 把悬浮球挂到 body（所有页面常驻） */
   function mountZoowyDock() {
-    let host = document.getElementById('zoowyHost');
+    let host = document.getElementById('荔子Host');
     if (!host) {
       host = document.createElement('div');
-      host.id = 'zoowyHost';
+      host.id = '荔子Host';
       document.body.appendChild(host);
     }
     host.innerHTML = renderZoowyDock();
@@ -3059,7 +3078,7 @@
   }
 
   function toggleZoowy() {
-    if (!guard('和 zoowy 聊天需要先登录。')) return;
+    if (!guard('和 荔子 聊天需要先登录。')) return;
     store.zoowyOpen = !store.zoowyOpen;
     mountZoowyDock();
     if (store.zoowyOpen) {
@@ -3072,11 +3091,11 @@
   /* 拉历史 */
   async function loadZoowyHistory() {
     const generation = API.generation;
-    const historyGeneration = zoowyHistoryGeneration;
+    const historyGeneration = 荔子HistoryGeneration;
     try {
       const res = await API.get('/zoowy/messages?limit=40');
       const list = (res && res.messages) || [];
-      if (generation !== API.generation || historyGeneration !== zoowyHistoryGeneration || isGuest()) return;
+      if (generation !== API.generation || historyGeneration !== 荔子HistoryGeneration || isGuest()) return;
       store.zoowyMsgs = list;
       mountZoowyDock();
     } catch (e) { /* 没历史就算了 */ }
@@ -3085,11 +3104,11 @@
   /* 发消息 */
   async function sendZoowy(raw) {
     const text = String(raw || '').trim();
-    if (!text || zoowyBusy || isGuest()) return;
+    if (!text || 荔子Busy || isGuest()) return;
     const generation = API.generation;
-    const historyGeneration = zoowyHistoryGeneration;
-    zoowyBusy = true;
-    zoowyStatus = 'zoowy 在想…';
+    const historyGeneration = 荔子HistoryGeneration;
+    荔子Busy = true;
+    zoowyStatus = '荔子 在想…';
     const tip = document.getElementById('zoowyTip');
     const input = document.getElementById('zoowyDockInput');
 
@@ -3097,25 +3116,25 @@
     if (input) input.value = '';
     mountZoowyDock();
 
-    if (tip) { tip.textContent = 'zoowy 在想…'; tip.classList.remove('is-err'); }
+    if (tip) { tip.textContent = '荔子 在想…'; tip.classList.remove('is-err'); }
 
     const requestId = 'r' + Date.now() + Math.random().toString(36).slice(2, 8);
-    zoowyRequestId = requestId;
+    荔子RequestId = requestId;
     mountZoowyDock();
     try {
       const res = await API.post('/zoowy/chat', { message: text, requestId });
-      if (generation !== API.generation || historyGeneration !== zoowyHistoryGeneration || isGuest()) return;
+      if (generation !== API.generation || historyGeneration !== 荔子HistoryGeneration || isGuest()) return;
       store.zoowyMsgs.push({ role: 'assistant', content: res.reply || '', cards: res.cards || [], report: res.report });
       zoowyStatus = '';
       if (tip) tip.textContent = '';
       mountZoowyDock();
       if (res && (res.bigGoal || res.draft)) await loadAll();
     } catch (e) {
-      if (generation !== API.generation || historyGeneration !== zoowyHistoryGeneration || isGuest()) return;
+      if (generation !== API.generation || historyGeneration !== 荔子HistoryGeneration || isGuest()) return;
       if (!e.status) {
         try {
           const status = await API.get(`/zoowy/turns/${encodeURIComponent(requestId)}`);
-          if (generation !== API.generation || historyGeneration !== zoowyHistoryGeneration || isGuest()) return;
+          if (generation !== API.generation || historyGeneration !== 荔子HistoryGeneration || isGuest()) return;
           if (status.state === 'done' && status.result) {
             store.zoowyMsgs.push({ role: 'assistant', content: status.result.reply || '', cards: status.result.cards || [], report: status.report });
             zoowyStatus = '已取回本轮结果。';
@@ -3124,15 +3143,15 @@
         } catch (_) { /* 状态仍待确认，保留错误提示 */ }
       }
       const msg = e && e.status === 503
-        ? 'AI 还没配置密钥，暂时聊不了。可以先用「让 zoowy 拆」的本地建议。'
+        ? 'AI 还没配置密钥，暂时聊不了。可以先用「让荔子拆」的本地建议。'
         : (e.message || '发送失败');
       if (tip) { tip.textContent = msg; tip.classList.add('is-err'); }
       store.zoowyMsgs.push({ role: 'assistant', content: msg });
       mountZoowyDock();
     } finally {
-      if (generation === API.generation && historyGeneration === zoowyHistoryGeneration) {
-        zoowyBusy = false;
-        zoowyRequestId = null;
+      if (generation === API.generation && historyGeneration === 荔子HistoryGeneration) {
+        荔子Busy = false;
+        荔子RequestId = null;
         mountZoowyDock();
       }
     }
@@ -3890,7 +3909,7 @@
 
 
   /* ═══════════════════════════════════════════════════════
-     zoowy：对话式拆目标。演示版用规则生成提议，不接模型
+     荔子：对话式拆目标。演示版用规则生成提议，不接模型
      ═══════════════════════════════════════════════════════ */
   const ZOOWY_TEMPLATES = {
     book: { title: '把读书目标拆成小目标', steps: ['读完一本你一直想读的书', '写一段读后感', '再挑下一本'] },
@@ -3899,7 +3918,7 @@
     default: { title: '把这个目标拆开', steps: ['先做最小的一步（一次就能完成）', '再往前推一步', '最后收尾'] },
   };
 
-  function zoowyPick(text) {
+  function 荔子Pick(text) {
     if (/读|书/.test(text)) return ZOOWY_TEMPLATES.book;
     if (/跑|运动|健身/.test(text)) return ZOOWY_TEMPLATES.run;
     if (/单词|英语|词汇/.test(text)) return ZOOWY_TEMPLATES.word;
@@ -3909,7 +3928,7 @@
   function openZoowy(bigId) {
     const b = bigId ? store.biggoals.find((x) => String(x.id) === String(bigId)) : null;
     const s = openSheet({
-      title: '和 zoowy 聊聊',
+      title: '和 荔子 聊聊',
       width: 560,
       body: `
         <div class="zoowy-line">
@@ -3930,7 +3949,7 @@
     const send = () => {
       const text = ($('#zoowyText', s.el).value || '').trim();
       if (!text) { toast('先说说你想做什么'); return; }
-      const tpl = zoowyPick(text);
+      const tpl = 荔子Pick(text);
       const reply = $('#zoowyReply', s.el);
       reply.innerHTML = `
         <div class="zoowy-line">
@@ -3955,7 +3974,7 @@
               type: 'stage',
               title: tpl.steps[i],
               emoji: '🏁',
-              description: `由 zoowy 拆分 · 第 ${i + 1} 步`,
+              description: `由 荔子 拆分 · 第 ${i + 1} 步`,
               est_total_min: 120,
               difficulty: 2,
               start_date: todayKey(),
@@ -4003,7 +4022,7 @@
     if (!pid) { toast('还没有搭档，配对了才能聊'); return; }
 
     const renderMsgs = () => store.chat.slice(-20).map((m) => {
-      const mine = m.from === uid;
+      const mine = String(m.from) === String(uid);
       return `<div class="chat-row${mine ? ' is-mine' : ''}">
         <div class="chat-bubble">${esc(m.text)}</div>
         <span class="chat-time">${new Date(m.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</span>
@@ -4031,24 +4050,42 @@
 
     const listEl = $('#chatList', s.el);
     listEl.scrollTop = listEl.scrollHeight;
+    const openedGeneration = API.generation;
+    const isCurrent = () => openedGeneration === API.generation && !isGuest() && s.el.isConnected
+      && String(partnerId()) === String(pid);
+    API.chat().then(async (res) => {
+      if (!isCurrent() || String(res?.partner?.id) !== String(pid)) return;
+      mergeChatMessages(res.messages.map(chatMessage));
+      listEl.innerHTML = renderMsgs();
+      listEl.scrollTop = listEl.scrollHeight;
+      const last = store.chat.at(-1);
+      if (last) await API.chatRead(last.id);
+    }).catch((e) => { if (isCurrent()) toast(e.message || '聊天记录加载失败'); });
 
-    const pushMsg = async (text) => {
-      const t = String(text || '').trim();
+    const input = $('#chatInput', s.el);
+    const sendButton = $('[data-chat-send]', s.el);
+    let sending = false;
+    const pushMsg = async (phrase) => {
+      if (sending) return;
+      const draft = input.value;
+      const t = (phrase ?? draft).trim();
       if (!t) { toast('说点什么再发'); return; }
+      const generation = API.generation;
+      sending = true;
+      sendButton.disabled = true;
       try {
-        await API.sendChat(t);
-        const res = await API.chatMessages();
-        const msgs = (res && res.messages) || [];
-        store.chat = msgs.map((m) => ({
-          id: m.id,
-          from: m.senderId ?? m.sender_id ?? m.from,
-          text: m.content || m.text || '',
-          at: m.created_at ? new Date(m.created_at).getTime() : Date.now(),
-        }));
+        const res = await API.sendChat(t);
+        if (generation !== API.generation || isGuest()) return;
+        const message = chatMessage(res.message);
+        mergeChatMessages([message]);
+        if (phrase === undefined && input.value === draft) input.value = '';
         listEl.innerHTML = renderMsgs();
         listEl.scrollTop = listEl.scrollHeight;
       } catch (e) {
-        toast(e.message || '发送失败');
+        if (generation === API.generation) toast(e.message || '发送失败');
+      } finally {
+        sending = false;
+        sendButton.disabled = false;
       }
     };
 
@@ -4056,20 +4093,30 @@
       const b = e.target.closest('[data-phrase]');
       if (b) { pushMsg(b.dataset.phrase); return; }
       if (e.target.closest('[data-chat-send]')) {
-        const input = $('#chatInput', s.el);
-        pushMsg(input.value);
-        input.value = '';
-        input.focus();
+        pushMsg();
       }
     });
-    $('#chatInput', s.el).addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
         e.preventDefault();
-        const input = $('#chatInput', s.el);
-        pushMsg(input.value);
-        input.value = '';
+        pushMsg();
       }
     });
+  }
+
+  function chatMessage(m) {
+    return {
+      id: m.id,
+      from: m.senderId ?? m.sender_id ?? m.from,
+      text: m.content || m.text || '',
+      at: new Date(m.createdAt ?? m.created_at ?? Date.now()).getTime(),
+      read: Boolean(m.readAt || m.read_at),
+    };
+  }
+
+  function mergeChatMessages(messages) {
+    const byId = new Map([...store.chat, ...messages].map((m) => [m.id, m]));
+    store.chat = [...byId.values()].sort((a, b) => a.id - b.id).slice(-40);
   }
 
   const STATUS_GROUPS = [
@@ -5970,7 +6017,11 @@
     closeSheet();
     document.body.classList.remove('is-logged-in');
     renderAll();
-    try { await request; } catch (e) { /* 本地身份和私有缓存已经清除 */ }
+    try { await request; }
+    catch (e) {
+      if (e.payload?.code !== 'session_changed') toast('本页数据已清除，但服务器退出未确认。请恢复网络后重试退出。');
+      return;
+    }
     toast('已退出，现在是访客模式');
   }
 
@@ -6102,6 +6153,8 @@
       return n;
     },
     sweep() { return sweepAutoApprove(false); },
+    openChat() { openChat(); },
+    getStore() { return store; },
     stats() {
       return {
         pending: store.checks.filter((c) => c.status === 'pending').length,

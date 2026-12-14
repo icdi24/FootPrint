@@ -2,6 +2,7 @@
 const UI = (() => {
   const toastRoot = () => document.getElementById('toast-root');
   const sheetRoot = () => document.getElementById('sheet-root');
+  let authPromptOpen = false;
 
   function toast(msg, type = 'info') {
     const root = toastRoot();
@@ -23,6 +24,7 @@ const UI = (() => {
       const root = sheetRoot();
       const wrap = document.createElement('div');
       wrap.className = 'sheet-wrap';
+      if (opts.instant) wrap.classList.add('show');
       wrap.innerHTML = `
         <div class="sheet-backdrop"></div>
         <div class="sheet-panel" role="dialog">
@@ -40,19 +42,24 @@ const UI = (() => {
         if (typeof opts.body === 'string') bodyEl.innerHTML = opts.body;
         else bodyEl.appendChild(opts.body);
       }
-      requestAnimationFrame(() => wrap.classList.add('show'));
+      if (!opts.instant) requestAnimationFrame(() => wrap.classList.add('show'));
 
       let closed = false;
       function close(result) {
         if (closed) return;
         closed = true;
-        wrap.classList.remove('show');
-        setTimeout(() => {
+        const remove = () => {
           wrap.remove();
           // 关闭时回调（用于丢弃草稿等）；此前靠 transitionend 监听，
           // 但 .sheet-wrap 自身无 transition，e.target 恒为子元素，回调从不触发。
           if (opts.onClose) opts.onClose();
-        }, 320);
+        };
+        if (opts.instant) {
+          remove();
+        } else {
+          wrap.classList.remove('show');
+          setTimeout(remove, 320);
+        }
         resolve(result);
       }
       wrap.querySelector('.sheet-backdrop').addEventListener('click', () => close(null));
@@ -201,7 +208,11 @@ const UI = (() => {
 
   // 访客门：点功能按钮先弹「尚未登录/注册」确认框，再点击才进登录/注册页。
   function requireAuth() {
-    UI.sheet({
+    if (authPromptOpen) return;
+    authPromptOpen = true;
+    sheet({
+      instant: true,
+      onClose: () => { authPromptOpen = false; },
       title: '尚未登录 / 注册',
       body: `<div class="require-auth">
         <div class="ra-emoji">🐾</div>

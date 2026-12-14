@@ -340,7 +340,9 @@ module.exports = function groupsRoutes(db) {
         await c.run("UPDATE group_applications SET status = 'approved', responded_at = ? WHERE id = ?", [now, appId]);
         if (!already) {
           await c.run(
-            "INSERT INTO group_members (group_id, user_id, role, status, joined_at) VALUES (?, ?, 'member', 'active', ?)",
+            `INSERT INTO group_members (group_id, user_id, role, status, joined_at) VALUES (?, ?, 'member', 'active', ?)
+             ON CONFLICT (group_id, user_id) DO UPDATE SET status='active', joined_at=EXCLUDED.joined_at
+             WHERE group_members.status='left'`,
             [g.id, app.user_id, now]
           );
         }
@@ -621,7 +623,9 @@ module.exports = function groupsRoutes(db) {
       if (!g || g.status !== 'active') return res.status(400).json({ error: '小组不存在或已解散' });
       if (await memberOf(db, req.user.id, g.id)) return res.status(400).json({ error: '你已经是这个小组的成员了' });
       await db.run(
-        "INSERT INTO group_members (group_id, user_id, role, status, joined_at) VALUES (?, ?, 'member', 'active', ?)",
+        `INSERT INTO group_members (group_id, user_id, role, status, joined_at) VALUES (?, ?, 'member', 'active', ?)
+         ON CONFLICT (group_id, user_id) DO UPDATE SET status='active', joined_at=EXCLUDED.joined_at
+         WHERE group_members.status='left'`,
         [g.id, req.user.id, nowIso()]
       );
       notifyUser(g.owner_id, { type: 'group_member_joined', groupId: g.id, groupName: g.name, userId: req.user.id });

@@ -352,8 +352,10 @@ node sites/build.mjs https://api.example.com
 | 触发连续奖励时 App 报打卡失败 | bonuses 按字符串数组解析，后端返回对象数组 | 新接口先 curl 核对 key 列表 |
 | 愿望单撤回与标记完成整条链路无效 | 客户端判 applied，后端只写 confirmed | 按状态机真实取值走一遍，不要只 grep 关键词 |
 | zoowy 总说这轮没答上来 | 非深度思考 max_tokens 只有 1200，推理与工具调用共用预算 | 调到 8192 或 32768；先看 ai_calls 再猜网络 |
+| zoowy 同样回「这轮没答上来」，ai_calls 报 code 11102 | DEEPSEEK_MODEL 写成了网关上不存在的模型名（如曾用 hy4free） | `curl <AI_BASE_URL>/v1/models` 核对可用模型名，改成网关实际提供的模型；本地开发用免费 deepseek-v4.1-flash |
 | 自定义积分清除不掉 | kotlinx 显式空值省略，后端理解为没传 | 清除时传空字符串，不传 null |
 | 两个 Android 副本 diff 满屏红 | CRLF 与 LF 混用 | 统一行尾，只保留一份源码 |
+| 访客打开聊天提示卡顿或遮罩层叠加 | 手机重复检查登录态并等待动画，桌面浮标可穿过遮罩反复打开提示 | 手机复用页面登录态并即时开合。桌面保持单个提示，遮罩层放在浮标上方 |
 | adb push 路径被改写 | Git Bash 的 MSYS 路径转换 | 命令前加 MSYS_NO_PATHCONV=1 |
 
 演示账号踩坑：一键登录报「演示账号尚未初始化」，看着像数据没了——根因是口令 12345678 公开，有人登入把「栗子」改名成「小陈」，而 demo-login 按 login_name 查不到；做法是 demo-login 改按固定 id（lizi=1 / abai=2）查找，并在 PATCH /api/me 与 POST /api/login 上禁止演示账号改名和口令登录。

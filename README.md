@@ -121,7 +121,7 @@ public/             前端（原生 JS + CSS，无构建步骤，服务端同源
 Dockerfile / docker-compose.yml
 ```
 
-演示账号由 `cd app && node scripts/seed-demo.js` 在本地空库生成（密码见脚本，仅限本地演示）。云端账号密码一律由管理员后台下发并定期轮换，不要沿用演示密码。
+需要演示数据时，在专用的本地空库运行 `cd app && node scripts/seed-demo.js`。一键登录同时校验演示账号的固定编号和保留名称。空库中的普通注册账号可以正常用密码登录。请在学生试用库中使用各自的正式账号。
 
 ## Agent 工作流（zoowy v2）
 

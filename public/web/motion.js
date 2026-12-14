@@ -210,7 +210,7 @@
       // 数字文本可能在子节点里替换
       checkNumbers();
     });
-    ['#viewMount', '#myTasks', '#partnerTasks', '#zoowyHost', '#sheetLayer', '#chatList'].forEach((sel) => {
+    ['#viewMount', '#myTasks', '#partnerTasks', '#荔子Host', '#zoowyHost', '#sheetLayer', '#chatList'].forEach((sel) => {
       const el = $(sel);
       if (el) domObserver.observe(el, { childList: true, subtree: true, characterData: true });
     });

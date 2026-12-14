@@ -28,9 +28,10 @@ const WEAK = new Set([
   'footprint', 'footprint123', 'letmein', 'welcome1',
 ]);
 const DEMO_ACCOUNTS = Object.freeze({ lizi: '栗子', abai: '阿白' });
-// 演示账号的固定 id：按 id 查找比按名字稳（名字被改也能登进来）
 const DEMO_IDS = Object.freeze({ lizi: 1, abai: 2 });
-const DEMO_ID_SET = new Set(Object.values(DEMO_IDS));
+const DEMO_NAMES = new Set(Object.values(DEMO_ACCOUNTS));
+const isDemoUser = (user) => Object.keys(DEMO_ACCOUNTS).some((slot) =>
+  DEMO_IDS[slot] === Number(user.id) && DEMO_ACCOUNTS[slot] === user.login_name);
 
 module.exports = function authRoutes(db) {
   const r = express.Router();
@@ -128,6 +129,7 @@ module.exports = function authRoutes(db) {
       if (username.length < 2 || username.length > USERNAME_MAX) {
         return res.status(400).json({ error: `用户名 2–${USERNAME_MAX} 字` });
       }
+      if (DEMO_NAMES.has(username)) return res.status(400).json({ error: '该用户名保留给演示账号' });
       if (!validPassword(password, username)) {
         return res.status(400).json({ error: `密码至少 ${PW_MIN} 位，且不能是常见弱密码或用户名` });
       }
@@ -163,8 +165,7 @@ module.exports = function authRoutes(db) {
       }
       const user = await db.get('SELECT * FROM users WHERE login_name = ?', [username]);
       // 演示账号禁止密码登录：密码 12345678 是公开的，谁都能登进来删数据 / 改密码。
-      // 演示入口只保留 demo-login（按固定 id 签发会话，不校验密码）。
-      if (user && DEMO_ID_SET.has(Number(user.id))) {
+      if (user && isDemoUser(user)) {
         log.log('login_blocked_demo', `${username} (${user.id}) 试图用密码登录演示账号`);
         return res.status(403).json({ error: '演示账号请用「一键登录」，不支持密码登录' });
       }
@@ -186,10 +187,8 @@ module.exports = function authRoutes(db) {
     try {
       const slot = String((req.body && req.body.slot) || '').trim();
       const username = DEMO_ACCOUNTS[slot];
-      if (!username) return res.status(400).json({ error: '无效的演示账号' });
-      // 先按固定 id 找（改名也不影响），再退回按名字找（兼容 id 变动的情况）
-      let user = await db.get('SELECT * FROM users WHERE id = ?', [DEMO_IDS[slot]]);
-      if (!user) user = await db.get('SELECT * FROM users WHERE login_name = ?', [username]);
+      if (!Object.hasOwn(DEMO_ACCOUNTS, slot)) return res.status(400).json({ error: '无效的演示账号' });
+      const user = await db.get('SELECT * FROM users WHERE id = ? AND login_name = ? AND is_admin = 0', [DEMO_IDS[slot], username]);
       if (!user) return res.status(404).json({ error: '演示账号尚未初始化' });
       const s = await createSession(db, user.id);
       setCookie(res, s.token, s.expiresAt);
@@ -226,12 +225,13 @@ module.exports = function authRoutes(db) {
   r.patch('/me', requireUser, async (req, res, next) => {
     try {
       // 演示账号禁止改名：一改名「演示账号一键登录」就会失效（2026-11-24 被改成「小陈」的事故）
-      if (DEMO_ID_SET.has(Number(req.user.id))) {
+      if (isDemoUser(req.user)) {
         return res.status(403).json({ error: '演示账号不支持改名' });
       }
       const raw = req.body && req.body.username;
       if (typeof raw !== 'string' || !raw.trim()) return res.status(400).json({ error: '用户名不能为空' });
       const name = raw.trim();
+      if (DEMO_NAMES.has(name)) return res.status(400).json({ error: '该用户名保留给演示账号' });
       if (name.length > USERNAME_MAX) return res.status(400).json({ error: `用户名不能超过 ${USERNAME_MAX} 字` });
       const clash = await db.get('SELECT id FROM users WHERE login_name = ? AND id <> ?', [name, req.user.id]);
       if (clash) return res.status(400).json({ error: '这个用户名已经有人用了' });
