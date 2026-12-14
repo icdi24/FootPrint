@@ -6,6 +6,7 @@ const { todayStr, nowIso, addDaysStr, isoWeekday, mondayOf, hhmm } = require('..
 const { getPoints, setPoints, effectivePoints } = require('../points');
 const { balanceOf } = require('../db');
 const { statsFor } = require('../stats');
+const { personalJourney } = require('../journey');
 const backup = require('../backup');
 const { buildExportZip } = require('../export');
 const { personalDownload } = require('../personal-export');
@@ -183,6 +184,13 @@ module.exports = function opsRoutes(db, dataDir) {
         args
       );
       res.json({ ledger: rows.map((x) => ({ ...x, typeLabel: LEDGER_TYPES[x.type] || x.type })) });
+    } catch (e) { next(e); }
+  });
+
+  r.get('/me/journey', mw.requireUser, async (req, res, next) => {
+    try {
+      res.set('Cache-Control', 'private, no-store');
+      res.json(await personalJourney(db, req.user.id));
     } catch (e) { next(e); }
   });
 

@@ -4594,6 +4594,7 @@
       </section>`;
 
     return `${head('我的', '', `本月完成 ${monthChecks(uid)} 次 · 连续 ${bestStreak(uid)} 天`)}
+      ${Journey.entry()}
       ${statsGrid}
       ${tabs}
       <div class="me-pane">${pane}</div>`;
@@ -4618,6 +4619,7 @@
         </div>
       </section>
 
+      ${Journey.entry()}
       <div class="me-grid">
         <section class="wood-panel sub-panel">
           <div class="panel-head"><h2><span class="wood-tag">已经有搭档了？</span></h2></div>
@@ -5249,6 +5251,10 @@
     if (t.closest('[data-week-today]')) {
       store.weekStart = weekStartOf(todayKey());
       renderView('goals'); return;
+    }
+    if (t.closest('[data-journey]')) {
+      if (guard('登录后查看你的成就历程。')) Journey.open(() => API.get('/me/journey'));
+      return;
     }
     const meTabBtn = t.closest('[data-me-tab]');
     if (meTabBtn) { store.meTab = meTabBtn.dataset.meTab; renderView('data'); return; }
