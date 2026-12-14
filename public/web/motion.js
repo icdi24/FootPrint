@@ -60,7 +60,7 @@
   /* ── 数字变化：像素抖动 ─────────────────────────────────── */
   const NUM_SELECTORS = [
     '.wallet-num', '.wb-num', '.sc-val', '.gs-badge', '.us-sub-badge',
-    '.wk-stat b', '.chat-unread', '#navBadge', '.big-count b',
+    '.wk-stat b', '.chat-unread', '.big-count b',
   ];
   const numCache = new WeakMap();
 
@@ -149,7 +149,7 @@
   }
   function applyBadgePop(root) {
     if (!MOTION_ON) return;
-    $$('.tab-badge, .nav-badge, #navBadge', root || document).forEach((el) => {
+    $$('.nav-badge', root || document).forEach((el) => {
       if (el.dataset.fpBadge || el.hidden) return;
       el.dataset.fpBadge = '1';
       el.classList.add('fp-badge-pop');
@@ -159,7 +159,7 @@
 
   /* ── hover 微交互（只加 class，效果全在 CSS） ────────────── */
   function applyHover(root) {
-    $$('.wish-card, .wk-cell, .stat-cell, .goal-mini, .plan-row, .task-emoji', root || document).forEach((el) => {
+    $$('.wish-card, .wk-cell, .stat-cell, .goal-mini, .plan-row', root || document).forEach((el) => {
       if (!el.dataset.fpHover) { el.dataset.fpHover = '1'; el.classList.add('fp-hover'); }
     });
   }
@@ -210,7 +210,7 @@
       // 数字文本可能在子节点里替换
       checkNumbers();
     });
-    ['#viewMount', '#myTasks', '#partnerTasks', '#荔子Host', '#zoowyHost', '#sheetLayer', '#chatList'].forEach((sel) => {
+    ['#viewMount', '#荔子Host', '#zoowyHost', '#sheetLayer', '#chatList'].forEach((sel) => {
       const el = $(sel);
       if (el) domObserver.observe(el, { childList: true, subtree: true, characterData: true });
     });
@@ -229,7 +229,7 @@
   }
 
   /* ── 按下反馈 ────────────────────────────────────────────── */
-  const PRESS_SELECTORS = '.wood-btn,.check-btn,.chip-btn,.hold-btn,.cal-arrow,.range-btn,.goals-subtab,.me-subtab,.us-drawer-head,.us-subtab';
+  const PRESS_SELECTORS = '.wood-btn,.chip-btn,.hold-btn,.cal-arrow,.range-btn,.goals-subtab,.me-subtab,.us-drawer-head,.us-subtab';
   document.addEventListener('pointerdown', (e) => {
     if (!MOTION_ON) return;
     const btn = e.target.closest && e.target.closest(PRESS_SELECTORS);
@@ -282,7 +282,7 @@
 
   /* ── 11. 像素涟漪 hover（Motion·Pixels / React Bits·Pixel Card）
      6×6 点阵，按到光标所在格的曼哈顿距离依次闪一下。 */
-  const RIPPLE_SELECTORS = '.task-emoji, .stat-cell, .wish-card, .wk-cell';
+  const RIPPLE_SELECTORS = '.stat-cell, .wish-card, .wk-cell';
   function applyRipple(root) {
     if (!MOTION_ON) return;
     $$(RIPPLE_SELECTORS, root || document).forEach((el) => {
@@ -353,77 +353,7 @@
   }
 
 
-  /* ═══════════════════════════════════════════════════════
-     两个可见组件 + 运行时开关
-     ═══════════════════════════════════════════════════════ */
-
-  const WD = ['一', '二', '三', '四', '五', '六', '日'];
-  function ymd(d) {
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  }
-  function mondayOf() {
-    const d = new Date();
-    const wd = d.getDay() === 0 ? 7 : d.getDay();
-    d.setDate(d.getDate() - (wd - 1));
-    d.setHours(0, 0, 0, 0);
-    return d;
-  }
-
-  /* A. 本周坚持条：注入到今日页 .board-foot 之后 */
-  let weekData = null;
-  function renderWeekStrip() {
-    const host = $('.board-foot');
-    if (!host) return;
-    let strip = $('.fp-week-strip');
-    if (!strip) {
-      host.insertAdjacentHTML('afterend', '<div class="fp-week-strip" id="fpWeekStrip"></div>');
-      strip = $('#fpWeekStrip');
-    }
-    const mon = mondayOf();
-    const today = new Date(); today.setHours(0, 0, 0, 0);
-    const cells = [];
-    let done = 0;
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(mon); d.setDate(d.getDate() + i);
-      const key = ymd(d);
-      const has = weekData && weekData[key] > 0;
-      const isToday = key === ymd(today);
-      const future = d > today;
-      let cls = future ? 'is-future' : has ? 'is-done' : 'is-miss';
-      if (isToday) cls += ' is-today';
-      if (has) done++;
-      cells.push(`<span class="fws-cell ${cls}" style="--i:${i}" title="${key}"><i></i><small>周${WD[i]}</small></span>`);
-    }
-    const elapsed = Math.min(7, new Date().getDay() === 0 ? 7 : new Date().getDay());
-    const note = weekData
-      ? `本周已过 <b>${elapsed}</b> 天 · <b>${done}</b> 天有打卡${elapsed > 0 && done === elapsed ? ' · 一天没落 ✓' : ''}`
-      : '登录后这里会显示这一周的坚持情况';
-    strip.innerHTML = `<div class="fws-head"><span class="fws-title">这一周</span><span class="fws-note">${note}</span></div>
-      <div class="fws-cells">${cells.join('')}</div>`;
-  }
-
-  let weekLoaded = false;
-  function loadWeekStrip() {
-    if (weekLoaded) return;
-    weekLoaded = true;
-    fetch(FP.url('/api/checkins'), { credentials: FP.cred })
-      .then((r) => r.ok ? r.json() : null)
-      .then((j) => {
-        if (!j) return;
-        const list = j.checkins || j.checks || [];
-        const byDate = {};
-        list.forEach((c) => {
-          const d = c.check_date || c.date;
-          if (d && c.status === 'credited') byDate[d] = (byDate[d] || 0) + 1;
-        });
-        weekData = byDate;
-        renderWeekStrip();
-      })
-      .catch(() => {});
-    renderWeekStrip();                 // 先渲染占位
-  }
-
-  /* B. 界面动效设置卡：注入到「我的 → 设置」pane */
+  /* 界面动效设置卡：注入到「我的 → 设置」pane */
   const DEMOS = [
     ['burst', '像素迸裂'], ['ripple', '像素涟漪'], ['dialog', '对话框展开'],
     ['toast', 'Toast 引信'], ['typing', '打字机'], ['cloud', '像素云'],
@@ -578,7 +508,6 @@
     motionBootAt = performance.now();
     document.body.classList.toggle('fp-motion-off', !MOTION_ON);
     buildSky();
-    loadWeekStrip();
     startObservers();
     refresh();
     watchToast();

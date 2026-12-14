@@ -1285,72 +1285,7 @@
     if (!list.length) list.push({ tone: 'ok', text: '今天没有要做的事' });
     return list.slice(0, 4);
   }
-  /* ═══════════════════════════════════════════════════════
-     渲染：今日双列清单
-     ═══════════════════════════════════════════════════════ */
   const goalOf = (id) => store.goals.find((g) => String(g.id) === String(id));
-
-  function taskRow(goal, uid, isMe) {
-    const today = todayKey();
-    const c = checkOf(goal.id, uid, today);
-    const pend = pendingCheckOf(goal.id, uid, today);
-    const due = dueToday(goal, today);
-    const pts = calcPoints(goal, goal.durationMin, false);
-    const streak = streakOf(goal.id, uid);
-    // 最近一次被驳回（用于提示重做）
-    const lastRejected = store.checks
-      .filter((x) => x.goalId === goal.id && x.userId === uid && x.status === 'rejected')
-      .sort((a, b) => b.at - a.at)[0];
-    const rejectedRecently = lastRejected && isMe && !c && !pend && lastRejected.date >= shiftDay(-1);
-    let action;
-    if (c) action = '<span class="done-stamp" title="对方已通过审核">✓ 已打卡</span>';
-    else if (pend) action = isMe
-      ? `<span class="pending-tag" title="等对方审核；${reviewLeftText(pend)}；点一下可以撤回">等审核</span>`
-      : `<button class="chip-btn review-btn" type="button" data-review="${pend.id}">去审核</button>`;
-    else if (!isMe) action = '<span class="wait-tag" title="由对方自己打卡">等对方</span>';
-    else if (!due) action = '<span class="wait-tag" title="今天不需要打卡">今天不用</span>';
-    else action = `<button class="check-btn" type="button" data-check="${goal.id}"><span data-icon="check" data-icon-kind="mono"></span>打卡</button>`;
-
-    const win = goal.windowStart ? `${goal.windowStart}–${goal.windowEnd}` : '';
-    const freq = goal.freqMode === 'daily' ? '每日' : goal.freqMode === 'weekly' ? `每周 ${goal.freqN} 次`
-      : (goal.weekdays || []).map((d) => '周' + WEEK[d]).join(' / ');
-    const sub = [goal.durationMin + ' 分钟', freq, win].filter(Boolean).join(' · ');
-    const diff = goal.difficulty || 3;
-
-    return `<li class="task-row${c ? ' is-done' : ''}${pend && !c ? ' is-pending' : ''}${rejectedRecently ? ' is-rejected' : ''}" data-goal="${goal.id}">
-      <span class="tick-box" aria-hidden="true"><span data-icon="check" data-icon-kind="mono"></span></span>
-      <span class="task-emoji" aria-hidden="true">${goal.emoji || '🌱'}</span>
-      <span class="task-main">
-        <b>${esc(goal.title)}</b>
-        <small>${esc(sub)}</small>
-        <small class="task-meta">
-          <span class="meta-diff" title="难度 ${diff}/5">${'◆'.repeat(diff)}<i>${'◇'.repeat(5 - diff)}</i></span>
-          ${streak > 0 ? `<span class="meta-streak" title="连续打卡"><span data-icon="flame" aria-hidden="true"></span>连续 ${streak} 天</span>` : ''}
-        </small>
-        ${rejectedRecently ? `<small class="reject-hint">上次被驳回：${esc(lastRejected.rejectReason || '没写理由')}</small>` : ''}
-      </span>
-      <span class="task-points">+${pts}</span>
-      <span class="task-act">${action}</span>
-    </li>`;
-  }
-
-  function tasksFor(uid) {
-    if (isGuest()) return [];   // 访客看到的是干净的空壳，不是演示数据
-    const today = todayKey();
-    const pid = partnerId();
-    // 对方的目标在 /api/partner 的 partnerGoals 里（/api/goals 只返回自己的）
-    const isPartner = pid != null && String(uid) === String(pid);
-    const pool = isPartner ? (store.partnerGoals || []) : store.goals;
-    const list = pool.filter((g) => g && g.type === 'daily' && g.status === 'active'
-      && (isPartner || String(g.ownerId) === String(uid))
-      && dueToday(g, today));
-    // 已完成的排后面，保持原有顺序
-    return list.sort((a, b) => {
-      const ca = checkOf(a.id, uid, today) ? 1 : 0;
-      const cb = checkOf(b.id, uid, today) ? 1 : 0;
-      return ca - cb;
-    });
-  }
 
   function completionRate(uid) {
     const today = todayKey();
@@ -1388,138 +1323,6 @@
       <span class="empty-art">${emptyArt(art || 'sprout')}</span>
       <p class="empty-text">${text}</p>
     </div>`;
-  }
-
-  function renderToday() {
-    if (isGuest()) return renderGuestToday();
-
-    // 已登录：隐藏访客引导卡
-    const guide = $('#guestGuide');
-    if (guide) guide.hidden = true;
-
-    const uid = store.currentUser;
-    const pid = partnerId();
-    const today = todayKey();
-    const mineList = tasksFor(uid);
-    const theirList = pid ? tasksFor(pid) : [];
-
-    const myUl = $('#myTasks'), theirUl = $('#partnerTasks');
-    myUl.innerHTML = mineList.length ? mineList.map((g) => taskRow(g, uid, true)).join('')
-      : '<li class="task-empty-wrap">' + emptyBlock('今天还没有目标，点右上角「新目标」加一个。', 'sprout') + '</li>';
-    theirUl.innerHTML = pid
-      ? (theirList.length ? theirList.map((g) => taskRow(g, pid, false)).join('') : `<li class="task-empty-wrap">${emptyBlock('ta 今天没有要打卡的目标。', 'cup')}</li>`)
-      : '<li class="task-empty-wrap">' + emptyBlock('还没有搭档。去「我的」生成邀请码，让对方输进来。', 'moon') + '</li>';
-    paintIcons(myUl); paintIcons(theirUl);
-
-    const myDone = mineList.filter((g) => checkOf(g.id, uid, today)).length;
-    const theirDone = theirList.filter((g) => checkOf(g.id, pid, today)).length;
-    // 三者互斥：还没打 / 打了等审核 / 已通过
-    const myPending = mineList.filter((g) => !checkOf(g.id, uid, today) && pendingCheckOf(g.id, uid, today)).length;
-    const theirPending = pid ? theirList.filter((g) => !checkOf(g.id, pid, today) && pendingCheckOf(g.id, pid, today)).length : 0;
-    const todo = mineList.length - myDone - myPending;   // 真正还没打的
-    const theirTodo = theirList.length - theirDone - theirPending;
-
-    $('#doneCount').textContent = myDone;
-    $('#totalCount').textContent = mineList.length;
-    const footEl = document.querySelector('.foot-count');
-    if (footEl) {
-      footEl.innerHTML = myPending > 0
-        ? `已通过 <b id="doneCount">${myDone}</b> / <span id="totalCount">${mineList.length}</span> 件 · 待审核 ${myPending} 条`
-        : `我今天已完成 <b id="doneCount">${myDone}</b> / <span id="totalCount">${mineList.length}</span> 件`;
-    }
-    $('#doneBar').style.width = `${mineList.length ? Math.round((myDone / mineList.length) * 100) : 0}%`;
-    const badge = $('#navBadge');
-    badge.textContent = todo;
-    badge.style.display = todo === 0 ? 'none' : '';
-
-    const myRate = completionRate(uid);
-    const theirRate = pid ? completionRate(pid) : 0;
-    $('#meRate').textContent = myRate;
-    $('#meBar').style.width = `${myRate}%`;
-    $('#partnerRate').textContent = theirRate;
-    $('#partnerBar').style.width = `${theirRate}%`;
-
-    const meU = userById(uid), pU = pid ? userById(pid) : null;
-    $('#meName').textContent = meU.name;
-    $('#partnerName').textContent = pU ? pU.name : '—';
-    const monthChecks = (id) => store.checks.filter((c) => c.userId === id && c.status === 'credited' && c.date.slice(0, 7) === today.slice(0, 7)).length;
-    const bestStreak = (id) => Math.max(0, ...store.goals.filter((g) => g.ownerId === id).map((g) => streakOf(g.id, id)));
-    $('#meDetail').textContent = `${monthChecks(uid)} 次 · 连续 ${bestStreak(uid)} 天`;
-    $('#partnerDetail').textContent = pid ? `${monthChecks(pid)} 次 · 连续 ${bestStreak(pid)} 天` : '未配对';
-
-    // 区分三种情况：还没建目标 / 还有事没做 / 全做完了
-    const hintEl = $('#partnerHint');
-    if (hintEl) {
-      // 对方没有目标时，空状态插画已经说明了，不再重复一句话
-      if (!pid) {
-        hintEl.textContent = '还没有搭档，去「我的」里配对。';
-        hintEl.hidden = false;
-      } else if (theirList.length === 0) {
-        hintEl.hidden = true;
-      } else {
-        hintEl.hidden = false;
-        hintEl.textContent = theirTodo === 0
-          ? `${pU ? pU.name : '对方'}今天的事全划掉了。`
-          : `${pU ? pU.name : '对方'}今天还差 ${theirTodo} 件事。`;
-      }
-    }
-
-    const noGoals = mineList.length === 0;
-    // 页头只保留一句引导，不再重复统计（统计已在提醒列表与底部进度里）
-    $('#todoLine').textContent = noGoals ? '还没有目标。先去「目标」加一个每天想坚持的事。' : '';
-    $('#goalsHint').textContent = noGoals
-      ? '从一件小事开始，比如「背 20 个单词」。'
-      : (todo > 0 ? '' : (theirTodo > 0 ? '去看看对方还差哪件。' : ''));
-
-
-    $('#duoSummary').innerHTML = `<b>${meU.name}</b> ${todo} 件 · <b>${pU ? pU.name : '—'}</b> ${theirTodo} 件`;
-
-    const days = pairOf(uid) ? Math.max(1, Math.round((Date.now() - new Date(pairOf(uid).since.replace(/-/g, '/')).getTime()) / 86400000) + 1) : 0;
-    $('#duoTitle').textContent = pU ? `${meU.name} & ${pU.name}` : '还没有搭档';
-    $('#duoSub').textContent = pU ? `一起坚持的第 ${days} 天` : '配对后才能互相看见';
-
-    const hour = new Date().getHours();
-    const greet = hour < 6 ? '凌晨好' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好';
-    $('#greeting').textContent = `${greet}，${meU.name}`;
-
-    // 像素日程表面板：渲染今日后刷新（依赖 schedule-panel.js）
-    if (window.FP_SCH_PANEL) { try { window.FP_SCH_PANEL.refresh(); } catch (_) {} }
-  }
-
-  /* 右栏：积分 + 待审核 + 提醒 */
-
-  /* 访客版今日页：干净空壳 + 一张说明下一步的引导卡 */
-  function renderGuestToday() {
-    const myUl = $('#myTasks'), theirUl = $('#partnerTasks');
-    myUl.innerHTML = '<li class="task-empty guest-empty">登录后这里会出现你今天要做的事。</li>';
-    theirUl.innerHTML = '<li class="task-empty guest-empty">搭档的待办也会出现在这里。</li>';
-
-    $('#doneCount').textContent = '0';
-    $('#totalCount').textContent = '0';
-    $('#doneBar').style.width = '0%';
-    $('#navBadge').style.display = 'none';
-    $('#meRate').textContent = '0';
-    $('#meBar').style.width = '0%';
-    $('#partnerRate').textContent = '0';
-    $('#partnerBar').style.width = '0%';
-    $('#meName').textContent = '你';
-    $('#partnerName').textContent = '搭档';
-    $('#meDetail').textContent = '还没登录';
-    $('#partnerDetail').textContent = '还没配对';
-
-    const hour = new Date().getHours();
-    const greet = hour < 6 ? '凌晨好' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好';
-    $('#greeting').textContent = `${greet}，先随便看看`;
-    $('#todoLine').innerHTML = `登录后这里会出现今天要做的事。
-      <button class="text-btn guest-inline-btn" type="button" data-open-login>登录</button>
-      <button class="text-btn guest-inline-btn" type="button" data-open-register>注册</button>`;
-    $('#duoSummary').textContent = '';
-    $('#goalsHint').textContent = '';
-    $('#duoTitle').textContent = '还没有搭档';
-    $('#duoSub').textContent = '注册后互相配对就能一起用';
-
-
-    // 引导入口统一放在「我的」页
   }
 
   function renderRail() {
@@ -1585,7 +1388,7 @@
   }
 
   function renderAll() {
-    renderToday();
+    if (!isGuest() && document.body.dataset.view === 'today') void window.FP_SCH_PANEL?.refresh();
     renderRail();
     if (document.body.dataset.view !== 'today') renderView(document.body.dataset.view);
     mountZoowyDock();
@@ -1782,17 +1585,6 @@
       toast(e.message || '驳回失败');
     }
   }
-
-  async function revokeCheck(checkId, silent) {
-    try {
-      await API.revokeCheckin(checkId);
-      await loadAll();
-      if (!silent) toast('已撤回');
-    } catch (e) {
-      toast(e.message || '撤回失败');
-    }
-  }
-
 
   /* ═══════════════════════════════════════════════════════
      打卡审核（对方视角）
@@ -5194,63 +4986,12 @@
     if (window.scrollY > 0) window.scrollTo(0, 0);
 
     // 直接渲染内容，只靠内容自身的错开进场表达「换了一页」
-    if (name === 'today') mount.innerHTML = '';
-    else renderView(name);
+    if (name === 'today') {
+      mount.innerHTML = '';
+      if (!isGuest()) void window.FP_SCH_PANEL?.refresh();
+    } else renderView(name);
     growBars(document.querySelector('.main'));
   }
-
-  /* 今日清单：点打卡 */
-  $('#myTasks').addEventListener('click', (e) => {
-    const stamp = e.target.closest('.done-stamp');
-    const row = e.target.closest('.task-row');
-    if (stamp && row) {
-      const c = checkOf(row.dataset.goal, store.currentUser, todayKey());
-      if (c) openSheet({
-        title: '这次打卡',
-        width: 420,
-        body: `<div class="ck-goal"><span class="ck-emoji">${goalOf(c.goalId).emoji || '🌱'}</span>
-          <div><b>${esc(goalOf(c.goalId).title)}</b><small>${c.minutes} 分钟 · +${c.points} 分 · ${new Date(c.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</small></div></div>
-          <p class="sheet-text">24 小时内可以自己撤销；超过就只能请对方驳回。</p>`,
-        actions: `<button class="text-btn" type="button" data-cancel>关闭</button><button class="wood-btn wood-btn-danger" type="button" data-revoke>撤销这次打卡</button>`,
-      });
-      const s = sheetStack[sheetStack.length - 1];
-      $('[data-cancel]', s.el).addEventListener('click', () => s.close());
-      $('[data-revoke]', s.el).addEventListener('click', () => { s.close(); revokeCheck(c.id); });
-      return;
-    }
-    if (e.target.closest('.wait-tag')) { toast('这件事要对方自己打卡'); return; }
-    const reviewBtn = e.target.closest('[data-review]');
-    if (reviewBtn) { openCheckReview(reviewBtn.dataset.review); return; }
-    if (e.target.closest('.pending-tag')) { toast('已提交，等对方审核；想改可以点这里撤回'); return; }
-    const btn = e.target.closest('.check-btn');
-    if (btn) openCheckin(btn.dataset.check);
-  });
-
-  $('#partnerTasks').addEventListener('click', (e) => {
-    const reviewBtn = e.target.closest('[data-review]');
-    if (reviewBtn) { openCheckReview(reviewBtn.dataset.review); return; }
-    const btn = e.target.closest('.check-btn');
-    if (btn) { toast('不能替对方打卡'); return; }
-    if (e.target.closest('.done-stamp')) toast('这次已经通过了');
-    if (e.target.closest('.pending-tag')) toast('等对方自己撤回或改');
-  });
-
-  /* 长按秒打卡 */
-  let pressTimer = null;
-  $('#myTasks').addEventListener('pointerdown', (e) => {
-    const btn = e.target.closest('.check-btn');
-    if (!btn) return;
-    pressTimer = setTimeout(() => {
-      pressTimer = null;
-      btn.classList.add('is-holding');
-      openCheckin(btn.dataset.check, true);
-    }, 550);
-  });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) =>
-    $('#myTasks').addEventListener(ev, () => {
-      if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
-      $$('.check-btn.is-holding').forEach((b) => b.classList.remove('is-holding'));
-    }));
 
   /* 视图内事件委托 */
   /* 愿望卡片支持键盘：聚焦后按回车/空格也打开编辑 */
@@ -5862,7 +5603,7 @@
      进度条首次生长：进入视图时从 0 长到目标宽度
      ═══════════════════════════════════════════════════════ */
   function growBars(root) {
-    const bars = (root || document).querySelectorAll('.rate-fill, .ruler span, .wish-bar span, .wish-card .wc-bar i');
+    const bars = (root || document).querySelectorAll('.rate-fill, .wish-bar span, .wish-card .wc-bar i');
     bars.forEach((bar, i) => {
       const target = bar.style.width || getComputedStyle(bar).width;
       if (!bar.style.width) return;

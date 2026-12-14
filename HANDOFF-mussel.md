@@ -1,9 +1,17 @@
 # 个人排程与双端 Web 集成交接
 
 - 基线 `93618c118774913e8309831a51c7a971f673c129`，当前工作区分支 `icdi24/mussel`。本地工作分支从 `6db8076` 只快进至该基线。
-- 排程业务提交 `42dac5c`。前端协作提交 `cefa1389f6e7726bff120c5eb0e9fc0e698830e6` 已摘取为 `0c0bce0`。本文件所在提交包含静态审阅及集成修复。
+- 排程业务提交 `42dac5c`。前端协作提交 `cefa1389f6e7726bff120c5eb0e9fc0e698830e6` 已摘取为 `0c0bce0`，静态审阅及集成修复见 `72ac637`。
 - 排程计算、事务和提醒分别在 `app/src/schedule-planner.js`、`schedule-lock.js`、`schedule-reminders.js`。接口在 `app/src/routes/schedule-assistant.js`，数据库和接口契约见《数据库设计实现文档》4.9。双端共用 `public/js/schedule-assistant.js`，手动落位共用 `public/js/schedule-engine.js`。山谷历程见 `public/js/journey.js`。
 - 初次集成完成 JS 语法、数据库表清单和 Agent 文档校验。后续完成下列桌面与手机 Web 定向复验。飞书由协调方另行处理。
+
+## 子任务 task_4d5d32243824 桌面首页
+
+- 通过 HTTPS 拉取 GitHub `icdi24/FootPrint` 的 `main`，同步 `origin/main = 93618c118774913e8309831a51c7a971f673c129`。`mussel` 已包含该提交。本机 `D:/项目/脚印` 的 `main` 保留在 `4f93f6a`，本地独有 2 个提交，远端独有 13 个提交，且本地有未跟踪文件。
+- 桌面首页移除今日待办双栏、全部目标链接、进度及动态插入的本周轨迹。日程表为导航下首个主面板，保留手牌和排程入口。访客登录、注册移到顶部导航侧栏。右侧积分、验收与提醒仍可用。
+- 原有 34567 预览保持进程和地址，仅同步六个桌面 HTML、JS、CSS 文件。逐个核对服务器返回的字节与工作区相同。桌面 Chrome 从预览读取真实静态文件，交互使用合成待办。1440×1000 视口内，日程表顶部从约 804 px 移至 121 px，旧面板节点为 0；验证了目标页待办、排程助手、日期切换、手牌快排和块详情。预览数据库未写入验收待办，真实端到端写入和触屏拖拽本轮未重测。
+
+本地证据存于 `app/data/home-schedule-8b01/`（Git 忽略）。[调整前](app/data/home-schedule-8b01/before-desktop.png)、[调整后](app/data/home-schedule-8b01/after-desktop.png)、[验收结果](app/data/home-schedule-8b01/after.json)。
 
 ## 子任务 task_c334438f5175 定向复验
 
