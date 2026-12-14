@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>荔程碑 · 学院工作台（原型·模拟）</title>
+<link rel="stylesheet" href="../../public/web/styles.css">
+<style>
+  /* 学院工作台原型：只加布局，视觉全部沿用学生端/桌面端现有令牌与组件 */
+  body { background: var(--bg); background-image: var(--paper-grain); }
+  .sch-wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 40px; }
+  .sch-top { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .sch-top h1 { font: 20px var(--font-px); letter-spacing: .05em; color: var(--wood-deep); }
+  .sch-top .sp { flex: 1; }
+  .sch-grid { display: grid; grid-template-columns: 190px 1fr; gap: 16px; align-items: start; }
+  .sch-nav { display: flex; flex-direction: column; gap: 8px; padding: 14px 12px; }
+  .sch-nav .chip-btn { justify-content: flex-start; width: 100%; }
+  .sch-main { padding: 18px 4px 22px; }
+  /* 预检通过 chip 提对比：纸字 on --btn（≥4.5:1），其余沿用 .chip */
+  .rv-state .chip:not(.chip-muted) { background: var(--btn); border-color: var(--btn-dark); }
+  .sch-filter { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+  .rv-list { display: flex; flex-direction: column; gap: 12px; }
+  .rv-card {
+    display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center;
+    padding: 12px 14px; background: var(--paper);
+    border: 2px solid var(--wood-mid); box-shadow: var(--sh-px-sm);
+  }
+  .rv-who { font: 14px var(--font-px); color: var(--ink); }
+  .rv-who small { display: block; font-size: 12px; color: var(--ink-3); }
+  .rv-title { font: 14px var(--font-px); color: var(--wood-deep); margin-top: 2px; }
+  .rv-ev { display: flex; gap: 6px; }
+  .ev-ph {
+    width: 56px; height: 56px; display: flex; align-items: center; justify-content: center;
+    font: 11px var(--font-px); color: var(--ink-3); text-align: center;
+    background: var(--bg-2); border: 2px dashed var(--line-strong);
+  }
+  .rv-act { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+  .rv-state { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip-berry { color: var(--paper); background: var(--berry-deep); border: 2px solid var(--wood-deep); padding: 3px 9px; font: 12px var(--font-px); }
+  .sch-note { margin-top: 14px; font: 12px/1.9 var(--font-px); color: var(--ink-3); }
+  .sch-toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+    padding: 8px 16px; font: 13px var(--font-px); color: var(--paper);
+    background: var(--wood-deep); border: 2px solid var(--wood-dark); box-shadow: 0 4px 0 rgba(0,0,0,.25);
+    opacity: 0; pointer-events: none; transition: opacity .16s var(--ease);
+  }
+  .sch-toast.on { opacity: 1; }
+  .sch-top .chip, .sch-top .chip-btn { white-space: nowrap; flex: none; }
+  @media (max-width: 760px) {
+    .sch-top { flex-wrap: wrap; gap: 8px; }
+    .sch-top h1 { font-size: 16px; }
+    .sch-grid { grid-template-columns: 1fr; }
+    .sch-nav { flex-direction: row; overflow-x: auto; padding: 10px; }
+    .sch-nav .chip-btn { width: auto; flex: none; }
+    .rv-card { grid-template-columns: 1fr; }
+    .rv-act { flex-direction: row; }
+  }
+</style>
+</head>
+<body>
+<div class="sch-wrap">
+  <header class="sch-top">
+    <h1>荔程碑 · 学院工作台</h1>
+    <span class="chip chip-gold">审核员 · 王老师</span>
+    <span class="sp"></span>
+    <button class="chip-btn" id="logout">退出</button>
+  </header>
+
+  <div class="sch-grid">
+    <nav class="sch-nav" id="nav">
+      <button class="chip-btn is-on" data-view="queue">审核队列</button>
+      <button class="chip-btn" data-view="pub">活动发布</button>
+      <button class="chip-btn" data-view="assign">任务分派</button>
+      <button class="chip-btn" data-view="ledger">官方积分账</button>
+      <button class="chip-btn" data-view="void">冲销记录</button>
+    </nav>
+
+    <main class="sch-main">
+      <section id="view-queue">
+        <div class="panel-head panel-head-tight">
+          <h2>审核队列</h2>
+          <p>通过才入账 · 冲销留负条目</p>
+        </div>
+        <div class="sch-filter" id="filter">
+          <button class="chip-btn is-on" data-f="pending">待审（3）</button>
+          <button class="chip-btn" data-f="ok">已通过（2）</button>
+          <button class="chip-btn" data-f="rejected">已驳回（1）</button>
+        </div>
+        <div class="rv-list" id="list">
+          <article class="rv-card" data-status="pending">
+            <div>
+              <div class="rv-who">小荔 <small>荔园一组</small></div>
+              <div class="rv-title">图书馆志愿服务 · 第3期</div>
+              <div class="rv-state"><span class="chip chip-gold">+20 官方分</span><span class="chip">预检通过</span></div>
+            </div>
+            <div class="rv-ev"><span class="ev-ph">打卡照<br>模拟</span><span class="ev-ph">签到表<br>模拟</span></div>
+            <div class="rv-act">
+              <button class="wood-btn wood-btn-sm btn-approve" data-act="ok">通过</button>
+              <button class="chip-btn" data-act="rejected">驳回</button>
+            </div>
+          </article>
+          <article class="rv-card" data-status="pending">
+            <div>
+              <div class="rv-who">阿禾 <small>荔园二组</small></div>
+              <div class="rv-title">校园跑周打卡 · 第2周</div>
+              <div class="rv-state"><span class="chip chip-gold">+15 官方分</span><span class="chip">预检通过</span></div>
+            </div>
+            <div class="rv-ev"><span class="ev-ph">轨迹图<br>模拟</span></div>
+            <div class="rv-act">
+              <button class="wood-btn wood-btn-sm btn-approve" data-act="ok">通过</button>
+              <button class="chip-btn" data-act="rejected">驳回</button>
+            </div>
+          </article>
+          <article class="rv-card" data-status="pending">
+            <div>
+              <div class="rv-who">小满 <small>个人参加</small></div>
+              <div class="rv-title">旧书回收日 · 志愿岗</div>
+              <div class="rv-state"><span class="chip chip-gold">+10 官方分</span><span class="chip chip-muted">预检待补交</span></div>
+            </div>
+            <div class="rv-ev"><span class="ev-ph">缺服务照<br>模拟</span></div>
+            <div class="rv-act">
+              <button class="wood-btn wood-btn-sm btn-approve" disabled>通过</button>
+              <button class="chip-btn" disabled>驳回</button>
+            </div>
+          </article>
+          <article class="rv-card" data-status="ok">
+            <div>
+              <div class="rv-who">小荔 <small>荔园一组</small></div>
+              <div class="rv-title">图书馆志愿服务 · 第2期</div>
+              <div class="rv-state"><span class="chip chip-gold">+20 官方分</span><span class="chip">已过审入账</span></div>
+            </div>
+            <div class="rv-ev"><span class="ev-ph">打卡照<br>模拟</span></div>
+            <div class="rv-act"><button class="chip-btn" data-act="void">冲销</button></div>
+          </article>
+          <article class="rv-card" data-status="ok">
+            <div>
+              <div class="rv-who">阿禾 <small>荔园二组</small></div>
+              <div class="rv-title">校园跑周打卡 · 第1周</div>
+              <div class="rv-state"><span class="chip chip-gold">+15 官方分</span><span class="chip">已过审入账</span></div>
+            </div>
+            <div class="rv-ev"><span class="ev-ph">轨迹图<br>模拟</span></div>
+            <div class="rv-act"><button class="chip-btn" data-act="void">冲销</button></div>
+          </article>
+          <article class="rv-card" data-status="rejected">
+            <div>
+              <div class="rv-who">小满 <small>个人参加</small></div>
+              <div class="rv-title">旧书回收日 · 志愿岗（首次提交）</div>
+              <div class="rv-state"><span class="chip-berry">已驳回 · 待补交</span></div>
+            </div>
+            <div class="rv-ev"><span class="ev-ph">模糊照<br>模拟</span></div>
+            <div class="rv-act"><span class="chip chip-muted">等学生重交</span></div>
+          </article>
+        </div>
+        <p class="sch-note">原型模拟：未接后端；通过/驳回/冲销仅改本页状态，用于视觉与流程走查。</p>
+      </section>
+
+      <section id="view-other" hidden>
+        <div class="panel-head panel-head-tight"><h2 id="other-title">活动发布</h2></div>
+        <p class="sch-note">占位：该页签等 12-14 晚接口契约定稿后实现（见《接口契约差异清单》）。</p>
+      </section>
+    </main>
+  </div>
+</div>
+<div class="sch-toast" id="toast"></div>
+
+<script>
+  var $ = function (s) { return document.querySelector(s); };
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $('#toast'); t.textContent = msg; t.classList.add('on');
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.classList.remove('on'); }, 1800);
+  }
+  function applyFilter(f) {
+    document.querySelectorAll('#list .rv-card').forEach(function (c) {
+      c.style.display = (c.dataset.status === f) ? '' : 'none';
+    });
+  }
+  function refreshCounts() {
+    var n = { pending: 0, ok: 0, rejected: 0 };
+    document.querySelectorAll('#list .rv-card').forEach(function (c) { n[c.dataset.status]++; });
+    var L = { pending: '待审', ok: '已通过', rejected: '已驳回' };
+    document.querySelectorAll('#filter [data-f]').forEach(function (b) {
+      b.textContent = L[b.dataset.f] + '（' + n[b.dataset.f] + '）';
+    });
+  }
+  $('#filter').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-f]'); if (!b) return;
+    this.querySelectorAll('.chip-btn').forEach(function (x) { x.classList.remove('is-on'); });
+    b.classList.add('is-on'); applyFilter(b.dataset.f);
+  });
+  $('#list').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+    var card = b.closest('.rv-card'); var act = b.dataset.act;
+    var state = card.querySelector('.rv-state');
+    if (act === 'ok') {
+      card.dataset.status = 'ok';
+      state.innerHTML = '<span class="chip chip-gold">+官方分</span><span class="chip">已过审入账（模拟）</span>';
+      card.querySelector('.rv-act').innerHTML = '<button class="chip-btn" data-act="void">冲销</button>';
+      toast('模拟：过审入账，正式实现由服务端记账');
+    } else if (act === 'rejected') {
+      card.dataset.status = 'rejected';
+      state.innerHTML = '<span class="chip-berry">已驳回 · 待补交（模拟）</span>';
+      card.querySelector('.rv-act').innerHTML = '<span class="chip chip-muted">等学生重交</span>';
+      toast('模拟：驳回留学生重交入口');
+    } else if (act === 'void') {
+      state.insertAdjacentHTML('beforeend', '<span class="chip-berry">冲销负条目（模拟）</span>');
+      b.disabled = true;
+      toast('模拟：冲销记负条目，不删原流水');
+    }
+    var on = $('#filter .is-on'); if (on) applyFilter(on.dataset.f);
+    refreshCounts();
+  });
+  $('#nav').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-view]'); if (!b) return;
+    this.querySelectorAll('.chip-btn').forEach(function (x) { x.classList.remove('is-on'); });
+    b.classList.add('is-on');
+    var q = b.dataset.view === 'queue';
+    $('#view-queue').hidden = !q; $('#view-other').hidden = q;
+    if (!q) $('#other-title').textContent = b.textContent;
+  });
+  $('#logout').addEventListener('click', function () { toast('模拟：退出登录'); });
+  applyFilter('pending');
+  refreshCounts();
+</script>
+</body>
+</html>
