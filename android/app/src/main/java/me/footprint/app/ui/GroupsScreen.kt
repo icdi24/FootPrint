@@ -47,7 +47,7 @@ import me.footprint.app.ui.theme.PixelType
  * 对齐 Web 端 public/js/pages/groups.js（列表）与 group.js（单组详情）。
  *
  * 页面自己用 remember 管理状态、直接调 Api，token 走 Session.token(context)。
- * 底部 tab 顺序与 Web 一致：今天 / 目标 / 愿望单 / 小组 / 我们 / 我的。
+ * 底部 tab 顺序与 Web 一致：今天 / 目标 / 荔行 / 我的（本页是「荔行」里的「小组」子页签）。
  */
 
 private fun fmtNum(n: Double): String {

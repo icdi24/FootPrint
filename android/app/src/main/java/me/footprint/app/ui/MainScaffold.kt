@@ -28,19 +28,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.footprint.app.ui.theme.PixelColors
 import me.footprint.app.ui.theme.PixelType
 
-/** 底部 6 个 Tab，与 Web 版底部导航一一对应（小组插在「愿望单」和「我们」之间） */
+/** 底部 4 个 Tab，与 Web 版底部导航一一对应（愿望单/小组/我们已并入「荔行」） */
 enum class MainTab(val label: String, val icon: String) {
     Home("今天", "🏠"),
     Goals("目标", "◎"),
-    Wish("愿望单", "🎁"),
-    Groups("小组", "🏕️"),
-    Partner("我们", "👫"),
+    Lixing("荔行", "👫"),
     Me("我的", "👤"),
 }
 
 /**
- * 主脚手架：底部 Tab 导航 + 5 个页面切换。
- * 各页面是独立的 Composable（GoalsScreen / WishScreen / PartnerScreen / MeScreen），
+ * 主脚手架：底部 Tab 导航 + 4 个页面切换（「荔行」内含搭档/愿望单/小组三个子页签）。
+ * 各页面是独立的 Composable（GoalsScreen / LixingScreen / MeScreen），
  * 分别写在各自的文件里，由这里统一组装。
  */
 @Composable
@@ -50,6 +48,8 @@ fun MainScaffold(
     initialTab: MainTab = MainTab.Home,
 ) {
     var tab by rememberSaveable { mutableStateOf(initialTab) }
+    // 「荔行」子页签选择提到这里，切去别的 Tab 再切回来仍保持；首次进入默认「搭档」
+    var lixSub by rememberSaveable { mutableStateOf(LIX_PARTNER) }
     val chatUnread by vm.chatUnread.collectAsStateWithLifecycle()
 
     Box(modifier = Modifier.fillMaxSize().background(PixelColors.Bg)) {
@@ -59,13 +59,17 @@ fun MainScaffold(
                     MainTab.Home -> HomeScreen(
                         vm = vm,
                         onOpenUsageSettings = onOpenUsageSettings,
-                        onSelectTab = { tab = it },
+                        onSelectTab = { target ->
+                            // 旧栏目已并入「荔行」：外部跳「我们」一律落到荔行的「搭档」子页签
+                            if (target == MainTab.Lixing) lixSub = LIX_PARTNER
+                            tab = target
+                        },
                     )
                     MainTab.Goals -> GoalsScreen(vm = vm)
-                    MainTab.Wish -> WishScreen(vm = vm)
-                    MainTab.Groups -> GroupsScreen(vm = vm)
-                    MainTab.Partner -> PartnerScreen(
+                    MainTab.Lixing -> LixingScreen(
                         vm = vm,
+                        sub = lixSub,
+                        onSelectSub = { lixSub = it },
                         onOpenUsageSettings = onOpenUsageSettings,
                         onGoMe = { tab = MainTab.Me },
                     )
@@ -112,14 +116,14 @@ private fun BottomTabBar(current: MainTab, onSelect: (MainTab) -> Unit, chatUnre
                             else Modifier.background(PixelColors.WoodLight)
                         ),
                 )
-                // 图标 + 未读红点角标（「我们」tab 的搭子私聊未读）
+                // 图标 + 未读红点角标（「荔行」tab 的搭子私聊未读）
                 Box {
                     androidx.compose.material3.Text(
                         text = t.icon,
                         style = PixelType.Body,
                         color = if (selected) PixelColors.GreenDeep else PixelColors.Ink2,
                     )
-                    if (t == MainTab.Partner && chatUnread > 0) {
+                    if (t == MainTab.Lixing && chatUnread > 0) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
