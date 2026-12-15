@@ -821,7 +821,7 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
 @media (min-width: 960px) {
   #schPool { position: relative; }
   .sch-drop-zone {
-    position: absolute; inset: 0; left: auto; right: auto; bottom: auto;
+    position: absolute; inset: 0;
     display: none; align-items: center; justify-content: center;
     font-size: 14px; color: var(--grn-d);
     background: rgba(63,124,55,.08); border: 2px dashed var(--grn);
