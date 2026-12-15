@@ -2733,3 +2733,49 @@ textarea:focus-visible { outline: none; }
 /* 校园积分 */
 .campus-balance { font-size: 15px; padding: 6px 2px; color: #6b5b3e; }
 .campus-balance b { font-size: 22px; color: #3f7c37; margin: 0 2px; }
+
+/* ===== Track B：路线卡片可点击 / 状态徽章 / 小目标详情 / 让荔子拆解 ===== */
+.bd-step { border-radius: 2px; transition: background .12s var(--ease); }
+.bd-step:hover { background: var(--bg-2); }
+.bd-step:active { transform: translateY(1px); }
+
+/* 状态徽章（语义对齐手机端） */
+.sc-badge { display: inline-flex; align-items: center; font: 12px var(--font-px); padding: 2px 8px; border: 2px solid; white-space: nowrap; }
+.sc-badge.gray, .sc-badge.abandoned { background: var(--bg-2); color: var(--ink-2); border-color: var(--line-strong); }
+.sc-badge.active { background: #E2EFDA; color: #2E6228; border-color: #B9D3A8; }
+.sc-badge.reviewing { background: #FBEDD5; color: #8A4E0F; border-color: #E3C98F; }
+.sc-badge.achieved { background: #E0EAF6; color: #35608F; border-color: #B9CBE4; }
+
+/* 小目标详情抽屉 */
+.chain-detail-body { min-width: 0; }
+.cd-loading { font-size: 13px; color: var(--ink-3); text-align: center; padding: 24px 0; }
+.cd-head { display: flex; align-items: center; gap: 12px; }
+.cd-emoji {
+  display: grid; place-items: center; width: 48px; height: 48px; font-size: 24px; flex: none;
+  background: #E2EFDA; border: 2px solid #B9D3A8; box-shadow: 0 3px 0 var(--wood-dark);
+}
+.cd-info { flex: 1; min-width: 0; }
+.cd-info b { display: block; font: 15px var(--font-px); margin-bottom: 6px; overflow-wrap: anywhere; }
+.cd-plan { font-size: 12px; color: var(--ink-3); }
+.cd-block { margin-top: 14px; }
+.cd-label { font: 12px var(--font-px); color: var(--ink-3); margin-bottom: 5px; }
+.cd-block p { font-size: 13px; line-height: 1.75; color: var(--ink-2); background: var(--bg-2); padding: 9px 12px; overflow-wrap: anywhere; }
+.cd-readonly-hint {
+  margin-top: 14px; font-size: 12px; color: #8A4E0F; line-height: 1.6;
+  background: #FBEDD5; border: 2px dashed #E3C98F; padding: 8px 12px;
+}
+
+/* 让荔子拆解预览 */
+.decompose-preview { min-width: 0; }
+.dp-summary {
+  font-size: 13px; line-height: 1.7; color: var(--leaf-ink);
+  background: #E2EFDA; border: 2px solid #B9D3A8; padding: 10px 12px; margin-bottom: 12px;
+}
+.dp-steps { display: flex; flex-direction: column; gap: 8px; }
+.dp-step { display: flex; gap: 10px; align-items: flex-start; background: var(--bg-2); border: 2px solid var(--line); padding: 10px 12px; }
+.dp-check { flex: none; padding-top: 3px; }
+.dp-check input { width: 18px; height: 18px; accent-color: var(--btn); }
+.dp-step-main { flex: 1; min-width: 0; }
+.dp-step-main b { display: block; font: 14px var(--font-px); font-weight: 400; overflow-wrap: anywhere; }
+.dp-step-desc { font-size: 12px; color: var(--ink-2); margin: 4px 0 0; line-height: 1.6; }
+.dp-step-main small { display: block; font-size: 12px; color: var(--ink-3); margin-top: 5px; line-height: 1.6; overflow-wrap: anywhere; }
