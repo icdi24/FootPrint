@@ -9,7 +9,7 @@ const log = require('../log');
 const { scheduleError, scheduleMutation } = require('../schedule-lock');
 const { localMinute } = require('../schedule-planner');
 
-const SOURCE_TYPES = ['daily', 'mini', 'todo', 'custom'];
+const SOURCE_TYPES = ['daily', 'mini', 'big', 'todo', 'custom'];
 
 function isValidDate(s) {
   return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(s + 'T00:00:00Z').toJSON()?.slice(0, 10) === s;
@@ -132,6 +132,9 @@ async function ownedSource(c, userId, type, value, ignoreId = 0, durationMin = 0
   } else if (id !== null && (type === 'daily' || type === 'mini')) {
     const goal = await c.get('SELECT id FROM goals WHERE id = ? AND owner_id = ?', [id, userId]);
     if (!goal) throw scheduleError(400, '关联的目标不存在或不属于你');
+  } else if (id !== null && type === 'big') {
+    const big = await c.get("SELECT id FROM big_goals WHERE id = ? AND owner_id = ? AND status != 'archived'", [id, userId]);
+    if (!big) throw scheduleError(400, '关联的大目标不存在、已归档或不属于你');
   }
   return id;
 }
@@ -344,13 +347,14 @@ module.exports = function scheduleRoutes(db) {
 
   // 原子「移回手牌 / 取消排程」：软删除仅此一条 schedule_blocks，绝不删除 todos/goals；
   // 来源硬保护：仅 source_type === custom（手动独立块/课表）禁止退回手牌，走「删除日程」；
-  // todo/daily/mini 一律允许本人拖回手牌（存量旧块也不因 fixed=true 被拦截）。
+  // todo/daily/mini/big 一律允许本人拖回手牌（存量旧块也不因 fixed=true 被拦截）。
+  // big 只软删除本条时间块，大目标路线、子目标、规则、积分与验收记录一概不动。
   r.post('/schedule/blocks/:id/unschedule', mw.requireUser, scheduleMutation(db, async (req, c) => {
     const block = await ownedBlock(c, req);
     if (block.source_type === 'custom') {
       throw scheduleError(400, '独立日程不可移回手牌，请使用删除日程');
     }
-    if (!['todo', 'daily', 'mini'].includes(block.source_type)) {
+    if (!['todo', 'daily', 'mini', 'big'].includes(block.source_type)) {
       throw scheduleError(400, '该来源不可移回手牌，请使用删除日程');
     }
     const now = nowIso();

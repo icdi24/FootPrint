@@ -3546,7 +3546,7 @@
       const g = store.goals.find((x) => Number(x.id) === Number(id));
       if (g) { if (g.windowStart) start = E.hhmmToMin(g.windowStart); if (g.durationMin) dur = g.durationMin; }
     }
-    const srcMap = { todo: 'todo', daily: 'daily', mini: 'mini', big: 'custom' };
+    const srcMap = { todo: 'todo', daily: 'daily', mini: 'mini', big: 'big' };
     try {
       const { block } = await E.scheduleFrom({ id, title, sourceType: srcMap[kind], durationMin: dur }, API, { startMin: start });
       if (window.FP_MOTION) FP_MOTION.burst({ x: window.innerWidth / 2, y: window.innerHeight / 2 }, { count: 8 });

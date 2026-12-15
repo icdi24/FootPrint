@@ -296,7 +296,7 @@
     const startMin = Number(block.startMin) || 0;
     const endMin = startMin + (Number(block.durationMin) || 0);
     const endIs24 = endMin >= 1440;
-    const typeInfo = { label: { daily: '每日目标', mini: '阶段目标', todo: '待办', custom: '手动日程' }[block.sourceType] || '自定义', cls: block.sourceType || 'custom' };
+    const typeInfo = { label: { daily: '每日目标', mini: '阶段目标', big: '长期主线', todo: '待办', custom: '手动日程' }[block.sourceType] || '自定义', cls: block.sourceType || 'custom' };
 
     const back = document.createElement('div');
     back.className = 'sheet-backdrop';

@@ -763,6 +763,7 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
 .sch-detail .sd-tag-todo { background: var(--gld); color: var(--ink); }
 .sch-detail .sd-tag-daily { background: var(--grn-s); color: var(--grn-d); }
 .sch-detail .sd-tag-mini { background: var(--org-s); color: var(--org-d); }
+.sch-detail .sd-tag-big { background: var(--gld-s, #F6E7C8); color: var(--gld-d, #8A6224); }
 .sch-detail .sd-tag-custom { background: var(--bg-2); color: var(--ink-2); }
 
 .sch-detail .sd-time-grid {

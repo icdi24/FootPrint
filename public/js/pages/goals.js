@@ -422,7 +422,7 @@ const GoalsPage = {
       const g = (c.daily || []).find((x) => x.id === id);
       if (g) { if (g.window_start) start = E.hhmmToMin(g.window_start); if (g.duration_min) dur = g.duration_min; }
     }
-    const srcMap = { todo: 'todo', daily: 'daily', mini: 'mini', big: 'custom' };
+    const srcMap = { todo: 'todo', daily: 'daily', mini: 'mini', big: 'big' };
     try {
       const { block } = await E.scheduleFrom({ id, title, sourceType: srcMap[kind], durationMin: dur }, api, { startMin: start });
       E.dust(window.innerWidth / 2, window.innerHeight / 2, { count: 8 });
