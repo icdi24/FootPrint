@@ -10,6 +10,9 @@
   let badge;
   let notificationVersion = 0;
   let authChanging = false;
+  let inboxSink = null;   // 当前打开的站内提醒页的唯一更新入口
+  let lastInbox = null;   // 最近一次成功读取的提醒数据，角标与弹窗共用
+  let inboxDataVersion = 0; // 显式操作成功后递增，阻止旧轮询覆盖新状态
   const active = () => !authChanging && connection?.active();
 
   function element(tag, className, value) {
@@ -32,6 +35,7 @@
 
   function close() {
     if (!dialog) return;
+    inboxSink = null;
     dialog.close();
     dialog.remove();
     dialog = null;
@@ -62,9 +66,13 @@
     const selected = new Set();
     let busy = false;
     let planner;
+    let inboxTabActive = false;
+    let inboxView = null;
+    let listHost = null;
 
     async function run(work, loading) {
       if (!current() || busy) return;
+      notificationVersion++; // 用户操作优先：使先前发出的轮询结果失效
       busy = true;
       nav.inert = true;
       content.inert = true;
@@ -89,6 +97,7 @@
     nav.append(planTab, inboxTab);
 
     function selectTab(next) {
+      inboxTabActive = next === 'inbox';
       planTab.setAttribute('aria-pressed', String(next === 'plan'));
       inboxTab.setAttribute('aria-pressed', String(next === 'inbox'));
     }
@@ -229,6 +238,64 @@
       if (receipt.status === 'applied') content.append(button('撤销这次排程', undoPlan));
     }
 
+    function inboxSignature(inbox, settings) {
+      const items = (list) => (list || []).map((x) =>
+        [x.id, x.revision, x.title, x.snoozedUntil || '', x.dueAt, x.overdue].join('|')).join(';');
+      const blocks = (settings?.blocks || []).map((b) => [b.id, b.revision, b.remind].join('|')).join(';');
+      return [inbox.enabled, items(inbox.reminders), items(inbox.snoozed), blocks].join('##');
+    }
+
+    function fillInboxLists(inbox, settings) {
+      const sig = inboxSignature(inbox, settings);
+      if (!rebuildLists && listHost && listHost.dataset.sig === sig) return; // 内容未变，保留滚动/展开/焦点
+      const scrollTop = content.scrollTop;
+      const focusKey = document.activeElement?.dataset?.focusKey;
+      listHost.replaceChildren();
+      if (!inbox.enabled) {
+        listHost.dataset.sig = sig;
+        content.scrollTop = scrollTop;
+        return;
+      }
+      for (const [name, reminders] of [['到期和逾期', inbox.reminders], ['已延后', inbox.snoozed]]) {
+        if (!reminders.length) {
+          if (name === '到期和逾期') listHost.append(element('p', '', '没有待处理的提醒。'));
+          continue;
+        }
+        const list = element('ul', 'fp-schedule-list');
+        listHost.append(element('h3', '', name), list);
+        for (const item of reminders) {
+          const row = element('li');
+          row.append(element('strong', '', item.title), element('small', '', item.snoozedUntil
+            ? `延后至 ${dateTime.format(new Date(item.snoozedUntil))}`
+            : `${item.overdue ? '逾期' : '到期'} · ${item.source === 'block' ? '时间块' : '待办'} · ${dateTime.format(new Date(item.dueAt))}`));
+          const change = (action, minutes) => run(async () => {
+            const next = await request('patch', `/schedule/reminders/${item.id}`, { action, minutes, revision: item.revision });
+            const data = next.enabled ? (settings || await request('get', '/schedule/assistant')) : null;
+            if (current()) renderInbox(next, data);
+          });
+          const actions = element('div', 'fp-schedule-actions');
+          if (!item.snoozedUntil) {
+            const snooze15 = button('延后 15 分钟', () => change('snooze', 15));
+            const snooze60 = button('延后 1 小时', () => change('snooze', 60));
+            snooze15.dataset.focusKey = `rem:${item.id}:snooze15`;
+            snooze60.dataset.focusKey = `rem:${item.id}:snooze60`;
+            actions.append(snooze15, snooze60);
+          }
+          const cancel = button('取消此提醒', () => change('cancel'));
+          cancel.dataset.focusKey = `rem:${item.id}:cancel`;
+          actions.append(cancel);
+          row.append(actions);
+          list.append(row);
+        }
+      }
+      listHost.dataset.sig = sig;
+      content.scrollTop = scrollTop;
+      if (focusKey) {
+        const nextFocus = [...listHost.querySelectorAll('[data-focus-key]')].find((node) => node.dataset.focusKey === focusKey);
+        if (nextFocus) nextFocus.focus();
+      }
+    }
+
     function loadInbox() {
       return run(async () => {
         const inbox = await request('get', '/schedule/reminders');
@@ -238,63 +305,75 @@
       }, '正在读取提醒…');
     }
 
+    let rebuildLists = true;
+
     function renderInbox(inbox, settings) {
       selectTab('inbox');
-      notificationVersion++;
+      inboxView = { inbox, settings };
+      lastInbox = inbox;
+      inboxDataVersion++;
       setBadge(inbox.reminders.length);
+      const detailOpen = content.querySelector('details')?.open;
+      const scrollTop = content.scrollTop;
+      const focusKey = document.activeElement?.dataset?.focusKey;
       content.replaceChildren();
       content.append(element('p', '', '仅本人登录网页可见。日期待办当天到期，开启单项提醒的时间块在开始时到期。网页关闭期间的提醒会在下次打开时补齐。'));
-      content.append(button(inbox.enabled ? '关闭站内提醒' : '开启站内提醒', () => run(async () => {
+      const toggle = button(inbox.enabled ? '关闭站内提醒' : '开启站内提醒', () => run(async () => {
         const next = await request('put', '/schedule/reminders', { enabled: !inbox.enabled });
         const data = next.enabled ? await request('get', '/schedule/assistant') : null;
         if (current()) renderInbox(next, data);
-      }), true));
-      if (!inbox.enabled) return;
-      for (const [name, reminders] of [['到期和逾期', inbox.reminders], ['已延后', inbox.snoozed]]) {
-        if (!reminders.length) {
-          if (name === '到期和逾期') content.append(element('p', '', '没有待处理的提醒。'));
-          continue;
-        }
-        const list = element('ul', 'fp-schedule-list');
-        content.append(element('h3', '', name), list);
-        for (const item of reminders) {
+      }), true);
+      toggle.dataset.focusKey = 'inbox:toggle';
+      content.append(toggle);
+      listHost = element('div', 'fp-schedule-list-host');
+      content.append(listHost);
+      rebuildLists = true;
+      fillInboxLists(inbox, settings);
+      rebuildLists = false;
+      if (inbox.enabled && settings) {
+        const details = element('details');
+        details.open = Boolean(detailOpen);
+        details.append(element('summary', '', '时间块提醒设置 · 今明后天'));
+        const blocks = element('ul', 'fp-schedule-list');
+        for (const item of settings.blocks) {
           const row = element('li');
-          row.append(element('strong', '', item.title), element('small', '', item.snoozedUntil
-            ? `延后至 ${dateTime.format(new Date(item.snoozedUntil))}`
-            : `${item.overdue ? '逾期' : '到期'} · ${item.source === 'block' ? '时间块' : '待办'} · ${dateTime.format(new Date(item.dueAt))}`));
-          const change = (action, minutes) => run(async () => {
-            const next = await request('patch', `/schedule/reminders/${item.id}`, { action, minutes, revision: item.revision });
-            if (current()) renderInbox(next, settings);
-          });
-          const actions = element('div', 'fp-schedule-actions');
-          if (!item.snoozedUntil) {
-            actions.append(button('延后 15 分钟', () => change('snooze', 15)), button('延后 1 小时', () => change('snooze', 60)));
-          }
-          actions.append(button('取消此提醒', () => change('cancel')));
-          row.append(actions);
-          list.append(row);
+          row.append(element('strong', '', item.title), element('small', '', formatSlot(item.slot)));
+          const blockBtn = button(item.remind ? '关闭该时间块提醒' : '提醒我', () => run(async () => {
+            await request('patch', `/schedule/blocks/${item.id}`, { remind: !item.remind, revision: item.revision });
+            const next = await request('get', '/schedule/reminders');
+            const data = await request('get', '/schedule/assistant');
+            if (current()) {
+              renderInbox(next, data);
+              content.querySelector('details').open = true;
+            }
+          }));
+          blockBtn.dataset.focusKey = `block:${item.id}:remind`;
+          row.append(blockBtn);
+          blocks.append(row);
         }
+        details.append(blocks.children.length ? blocks : element('p', '', '这三天没有未完成的时间块。'));
+        content.append(details);
       }
-      const details = element('details');
-      details.append(element('summary', '', '时间块提醒设置 · 今明后天'));
-      const blocks = element('ul', 'fp-schedule-list');
-      for (const item of settings.blocks) {
-        const row = element('li');
-        row.append(element('strong', '', item.title), element('small', '', formatSlot(item.slot)));
-        row.append(button(item.remind ? '关闭该时间块提醒' : '提醒我', () => run(async () => {
-          await request('patch', `/schedule/blocks/${item.id}`, { remind: !item.remind, revision: item.revision });
-          const next = await request('get', '/schedule/reminders');
-          const data = await request('get', '/schedule/assistant');
-          if (current()) {
-            renderInbox(next, data);
-            content.querySelector('details').open = true;
-          }
-        })));
-        blocks.append(row);
+      const refresh = button('刷新提醒', loadInbox);
+      refresh.dataset.focusKey = 'inbox:refresh';
+      content.append(refresh);
+      content.scrollTop = scrollTop;
+      if (focusKey) {
+        const nextFocus = [...content.querySelectorAll('[data-focus-key]')].find((node) => node.dataset.focusKey === focusKey);
+        if (nextFocus) nextFocus.focus();
       }
-      details.append(blocks.children.length ? blocks : element('p', '', '这三天没有未完成的时间块。'));
-      content.append(details, button('刷新提醒', loadInbox));
     }
+
+    inboxSink = (inbox) => {
+      if (!current() || !inboxTabActive || busy) return;
+      const cached = inboxView?.inbox;
+      if (!cached || cached.enabled !== inbox.enabled) {
+        renderInbox(inbox, inboxView?.settings); // 开关变化需同步按钮/空态/设置区
+        return;
+      }
+      inboxView = { inbox, settings: inboxView?.settings };
+      fillInboxLists(inbox, inboxView.settings);
+    };
 
     if (tab === 'inbox') loadInbox();
     else loadPlan();
@@ -315,9 +394,13 @@
   async function refreshNotifications() {
     if (!active() || document.hidden) return;
     const version = ++notificationVersion;
+    const dataVersion = inboxDataVersion;
     try {
       const result = await request('get', '/schedule/reminders');
-      if (version === notificationVersion && active()) setBadge(result.reminders.length);
+      if (version !== notificationVersion || !active() || dataVersion !== inboxDataVersion) return;
+      lastInbox = result;
+      setBadge(result.reminders.length);
+      if (inboxSink) inboxSink(result);
     } catch (error) {
       if (version === notificationVersion && error.status === 401) setBadge(0);
     }
@@ -333,6 +416,8 @@
   window.addEventListener('footprint:auth-change', () => {
     authChanging = true;
     notificationVersion++;
+    inboxDataVersion++;
+    lastInbox = null;
     if (badge) badge.hidden = true;
     close();
   });
