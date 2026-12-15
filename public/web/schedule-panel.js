@@ -163,18 +163,37 @@
     return m ? `${h} 小时 ${m} 分钟` : `${h} 小时`;
   }
 
+  const POOL_GROUPS = [
+    { key: 'commission', name: '自由委托' },
+    { key: 'daily', name: '每日修行' },
+    { key: 'bounty', name: '阶段悬赏' },
+    { key: 'mainline', name: '长期主线' },
+  ];
+
+  function poolCard(t) {
+    return `<div class="sch-pool-card" data-id="${t.uid}" data-source-type="${esc(t.sourceType)}" role="button" tabindex="0"
+         aria-label="${esc(t.groupName || '手牌')} ${esc(t.title)}，点击排入日程，或拖到时间轴落位">
+      <div class="pc-title">${esc(t.title)}</div>
+      <div class="pc-meta">${t.estimatedMinutes ? t.estimatedMinutes + '′' : '待排'}${t.dueDate ? ' · 截 ' + fmtDateShort(t.dueDate) : ''}</div>
+      ${t.activeBlockCount > 0 && t.remainingMinutes > 0 ? `<span class="pc-remain">剩余 ${t.remainingMinutes} 分钟</span>` : ''}
+    </div>`;
+  }
+
   function renderPool() {
     const list = $('#schPoolList'); const cnt = $('#schPoolCount');
     if (cnt) cnt.textContent = `${state.pool.length} 项`;
     if (!list) return;
-    if (!state.pool.length) { list.innerHTML = '<div class="sch-pool-empty">手牌都打出去了</div>'; if (handDrag) { handDrag.destroy(); handDrag = null; } return; }
-    list.innerHTML = state.pool.map((t) => `
-      <div class="sch-pool-card" data-id="${t.id}" role="button" tabindex="0"
-           aria-label="待办 ${esc(t.title)}，点击排入日程，或拖到时间轴落位">
-        <div class="pc-title">${esc(t.title)}</div>
-        <div class="pc-meta">${t.estimatedMinutes ? t.estimatedMinutes + '′' : '待办'}${t.dueDate ? ' · 截 ' + fmtDateShort(t.dueDate) : ''}</div>
-        ${t.activeBlockCount > 0 && t.remainingMinutes > 0 ? `<span class="pc-remain">剩余 ${t.remainingMinutes} 分钟</span>` : ''}
-      </div>`).join('');
+    if (!state.pool.length) {
+      list.innerHTML = '<div class="sch-pool-empty">四类手牌都已排完，去「任务」页新建</div>';
+      if (handDrag) { handDrag.destroy(); handDrag = null; }
+      return;
+    }
+    list.innerHTML = POOL_GROUPS.map((g) => {
+      const items = state.pool.filter((x) => x.group === g.key);
+      return items.length
+        ? `<div class="sch-pool-group" data-group="${g.key}"><div class="sch-pool-group-title">${g.name}</div>${items.map(poolCard).join('')}</div>`
+        : '';
+    }).join('');
     list.querySelectorAll('.sch-pool-card').forEach((card) => {
       card.addEventListener('click', () => quickPlace(Number(card.dataset.id)));
       card.addEventListener('keydown', (ev) => {
@@ -187,20 +206,21 @@
       handDrag = window.SCH_TIMELINE.makeHandDrag({
         handRoot: list,
         timeline,
-        durationOf: (id) => { const t = state.pool.find((x) => x.id === id); return defaultTodoMinutes(t); },
-        onDrop: (todoId, start, dur) => placeAt(todoId, start, dur),
+        durationOf: (id) => { const t = state.pool.find((x) => x.uid === id); return defaultTodoMinutes(t); },
+        onDrop: (uid, start, dur) => placeAt(uid, start, dur),
       });
     }
   }
 
   /* 拖拽落位：按指针分钟创建时间块 */
-  async function placeAt(todoId, startMin, durMin) {
+  async function placeAt(uid, startMin, durMin) {
     const E = window.SCH_ENGINE; const A = window.FP_API;
-    const t = state.pool.find((x) => x.id === todoId);
+    const t = state.pool.find((x) => x.uid === uid);
+    if (!t) return;
     const dur = Math.max(15, durMin || 30);
     const start = Math.max(0, Math.min(1440 - dur, startMin));
     try {
-      await A.createBlock({ block_date: state.date, start_min: start, duration_min: dur, source_type: 'todo', source_id: todoId, title: (t && t.title) || '待办' });
+      await A.createBlock({ block_date: state.date, start_min: start, duration_min: dur, source_type: t.sourceType || 'todo', source_id: t.id, title: t.title });
       E.dust(window.innerWidth / 2, window.innerHeight / 2, { count: 8 });
       await scheduleFeedback('success', `已放 ${E.minToHHMM(start)}–${E.minToHHMM(start + dur)}`);
     } catch (e) {
@@ -214,14 +234,14 @@
     if (await refresh()) timeline?.signal(kind, kind === 'success' ? '放好啦' : '没放成');
   }
 
-  async function quickPlace(todoId) {
+  async function quickPlace(uid) {
     const E = window.SCH_ENGINE; const A = window.FP_API;
-    const t = state.pool.find((x) => x.id === todoId); if (!t) return;
+    const t = state.pool.find((x) => x.uid === uid); if (!t) return;
     const dur = defaultTodoMinutes(t);
     const start = E.firstQuickSlot(state.date, dur, state.blocks);
     if (start == null) return toast('当天没有足够空档，请换一天', true);
     try {
-      await A.createBlock({ block_date: state.date, start_min: start, duration_min: dur, source_type: 'todo', source_id: todoId, title: t.title });
+      await A.createBlock({ block_date: state.date, start_min: start, duration_min: dur, source_type: t.sourceType || 'todo', source_id: t.id, title: t.title });
       E.dust(window.innerWidth / 2, window.innerHeight / 2, { count: 8 });
       toast(`已排入 ${E.minToHHMM(start)}`);
       await refresh();

@@ -234,8 +234,8 @@ const HomePage = {
       this._handDrag = window.SCH_TIMELINE.makeHandDrag({
         handRoot: hand,
         timeline: tl,
-        durationOf: (id) => {
-          const t = this.state.pool.find((x) => x.id === id);
+        durationOf: (uid) => {
+          const t = this.state.pool.find((x) => x.uid === uid);
           return this.defaultTodoMinutes(t);
         },
         onDrop: (todoId, startMin, dur) => this.placeAt(todoId, startMin, dur),
@@ -344,37 +344,50 @@ const HomePage = {
     const list = this._root.querySelector('#pool-list');
     const count = this._root.querySelector('#pool-count');
     if (!list) return;
+    const GROUPS = [
+      { key: 'commission', name: '自由委托' },
+      { key: 'daily', name: '每日修行' },
+      { key: 'bounty', name: '阶段悬赏' },
+      { key: 'mainline', name: '长期主线' },
+    ];
     if (count) count.textContent = `${this.state.pool.length} 张手牌`;
     if (!this.state.pool.length) {
-      list.innerHTML = '<div class="sch-pool-empty">手牌都打出去了，去「目标」页建新的吧</div>';
+      list.innerHTML = '<div class="sch-pool-empty">四类手牌都已排完，去「任务」页新建</div>';
       return;
     }
-    list.innerHTML = this.state.pool.map((t) => `
-      <div class="sch-pool-card" data-id="${t.id}" role="button" tabindex="0"
-           aria-label="待办 ${UI.esc(t.title)}，点按排入日程，或拖到时间轴落位">
+    const card = (t) => `
+      <div class="sch-pool-card" data-id="${t.uid}" data-source-type="${UI.esc(t.sourceType)}" role="button" tabindex="0"
+           aria-label="${UI.esc(t.groupName || '手牌')} ${UI.esc(t.title)}，点按排入日程，或拖到时间轴落位">
         <div class="pc-title">${UI.esc(t.title)}</div>
-        <div class="pc-meta">${t.estimatedMinutes ? `${t.estimatedMinutes}′` : '待办'}${t.dueDate ? ` · 截 ${UI.fmtDateShort(t.dueDate)}` : ''}</div>
+        <div class="pc-meta">${t.estimatedMinutes ? `${t.estimatedMinutes}′` : '待排'}${t.dueDate ? ` · 截 ${UI.fmtDateShort(t.dueDate)}` : ''}</div>
         ${t.activeBlockCount > 0 && t.remainingMinutes > 0 ? `<span class="pc-remain">剩余 ${t.remainingMinutes} 分钟</span>` : ''}
-      </div>`).join('');
+      </div>`;
+    list.innerHTML = GROUPS.map((g) => {
+      const items = this.state.pool.filter((x) => x.group === g.key);
+      return items.length
+        ? `<div class="sch-pool-group" data-group="${g.key}"><div class="sch-pool-group-title">${g.name}</div>${items.map(card).join('')}</div>`
+        : '';
+    }).join('');
     // 点击（含键盘 Enter）→ 快速排入（无障碍兜底，真拖拽由 makeHandDrag 接管）
-    list.querySelectorAll('.sch-pool-card').forEach((card) => {
-      card.addEventListener('click', () => this.quickPlace(Number(card.dataset.id)));
-      card.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this.quickPlace(Number(card.dataset.id)); }
+    list.querySelectorAll('.sch-pool-card').forEach((el) => {
+      el.addEventListener('click', () => this.quickPlace(Number(el.dataset.id)));
+      el.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); this.quickPlace(Number(el.dataset.id)); }
       });
     });
   },
 
   /* 拖拽落位：按指针分钟创建时间块 */
-  async placeAt(todoId, startMin, durMin) {
-    const t = this.state.pool.find((x) => x.id === todoId);
+  async placeAt(uid, startMin, durMin) {
+    const t = this.state.pool.find((x) => x.uid === uid);
+    if (!t) return;
     const E = window.SCH_ENGINE;
     const dur = Math.max(15, durMin || 30);
     const start = Math.max(0, Math.min(1440 - dur, startMin));
     try {
       await api.createBlock({
         block_date: this.state.date, start_min: start, duration_min: dur,
-        source_type: 'todo', source_id: todoId, title: (t && t.title) || '待办',
+        source_type: t.sourceType || 'todo', source_id: t.id, title: t.title,
       });
       E.dust(window.innerWidth / 2, window.innerHeight / 2, { count: 8 });
       await this.scheduleFeedback('success', `已放 ${E.minToHHMM(start)}–${E.minToHHMM(start + dur)}`);
@@ -389,8 +402,8 @@ const HomePage = {
     if (await this.refresh({ keepZoom: true })) this._timeline?.signal(kind, kind === 'success' ? '放好啦' : '没放成');
   },
 
-  async quickPlace(todoId) {
-    const t = this.state.pool.find((x) => x.id === todoId);
+  async quickPlace(uid) {
+    const t = this.state.pool.find((x) => x.uid === uid);
     if (!t) return;
     const E = window.SCH_ENGINE;
     const dur = this.defaultTodoMinutes(t);
@@ -399,7 +412,7 @@ const HomePage = {
     try {
       await api.createBlock({
         block_date: this.state.date, start_min: start, duration_min: dur,
-        source_type: 'todo', source_id: todoId, title: t.title,
+        source_type: t.sourceType || 'todo', source_id: t.id, title: t.title,
       });
       E.dust(window.innerWidth / 2, window.innerHeight / 2, { count: 8 });
       UI.toast(`已排入 ${E.minToHHMM(start)}`, 'ok');

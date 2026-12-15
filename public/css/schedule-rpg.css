@@ -545,6 +545,12 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
   font-size: 11px; color: var(--ink-3, #8A7A62);
   text-align: center; padding: 14px 6px; line-height: 1.7;
 }
+.sch-pool-group { margin-bottom: 8px; }
+.sch-pool-group-title {
+  font-size: 11px; font-weight: 700; color: var(--wood-deep, #6B4A2F);
+  border-left: 3px solid var(--grn, #5E9A52); padding-left: 6px;
+  margin: 6px 4px 4px; letter-spacing: .04em;
+}
 
 /* ── 5b. 手机端手牌底部抽屉（sticky，不脱离文档流，避免与 tabbar 打架） ──
    收起态 88px（首屏可见把手 + 横向卡槽）；展开态 280px。

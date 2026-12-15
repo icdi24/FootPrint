@@ -774,7 +774,7 @@ const GoalsPage = {
       else if (it.status === 'achieved') extra = `<span class="qc-mini-btn ok">+${it.totalPoints} 分已入账</span>`;
       else if (it.status === 'abandoned') extra = '<span class="qc-mini-btn disabled">已放弃</span>';
       return Q.card({ ...it, kind: 'mini' }, i + 1).replace(/<div class="qc-actions">[\s\S]*?<\/div>\s*<\/article>/,
-        `<div class="qc-actions">${extra}<button type="button" class="qc-mini-btn" data-act="open">详情</button></div></article>`);
+        `<div class="qc-actions">${extra}<button type="button" class="qc-mini-btn" data-act="schedule">排入日程</button><button type="button" class="qc-mini-btn" data-act="open">详情</button></div></article>`);
     }).join('') : Q.emptyBox('这里还空着', '点右上角「＋ 挂悬赏」，定一件阶段成果');
 
     return Q.paneShell({
@@ -815,6 +815,7 @@ const GoalsPage = {
         e.stopPropagation();
         const a = btn.dataset.act;
         if (a === 'submit') return this.submitSheet(root, raw);
+        if (a === 'schedule') return this._schedule('mini', id, raw.title);
         if (a === 'start') return this.startStage(root, raw);
         if (a === 'edit') return StageGoalForm.open({ goal: raw, onSaved: back });
         if (a === 'abandon') return this.abandonStage(root, raw);

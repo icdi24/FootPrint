@@ -3399,7 +3399,7 @@
           <div class="qc-title"><span class="qc-emoji">${esc(g.emoji || '🎯')}</span><span class="qc-name">${esc(g.title)}</span>${badge ? `<i class="qc-tag ${cls}">${badge}</i>` : ''}</div>
           <div class="qc-meta">${g.endDate ? '截止 ' + isoFmtMD(g.endDate) : '长期'} · 难度 ${g.difficulty || 3} · +${stagePoints(g)} 分</div>
           ${g.criteria ? `<div class="qc-note">${esc(g.criteria)}</div>` : ''}
-          <div class="qc-actions">${act}<button type="button" class="qc-mini-btn" data-row-menu="${g.id}">详情</button></div>
+          <div class="qc-actions">${act}<button type="button" class="qc-mini-btn" data-qb-schedule="${g.id}" data-kind="mini">排入日程</button><button type="button" class="qc-mini-btn" data-row-menu="${g.id}">详情</button></div>
         </article>`;
       }).join('') : Q.emptyBox('这里还空着', '点右上角「＋ 挂悬赏」，定一件阶段成果');
 

@@ -11,6 +11,15 @@ const { localMinute } = require('../schedule-planner');
 
 const SOURCE_TYPES = ['daily', 'mini', 'big', 'todo', 'custom'];
 
+// 手牌分组：与「任务」页四区真实命名一致，顺序也一致
+const POOL_GROUPS = [
+  { key: 'commission', name: '自由委托', sourceType: 'todo' },
+  { key: 'daily', name: '每日修行', sourceType: 'daily' },
+  { key: 'bounty', name: '阶段悬赏', sourceType: 'mini' },
+  { key: 'mainline', name: '长期主线', sourceType: 'big' },
+];
+const GROUP_NAME = Object.fromEntries(POOL_GROUPS.map((g) => [g.key, g.name]));
+
 function isValidDate(s) {
   return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(s + 'T00:00:00Z').toJSON()?.slice(0, 10) === s;
 }
@@ -76,6 +85,80 @@ function poolTodoDto(t) {
     dateTag: t.date_tag,
     dueDate: t.due_date || null,
   };
+}
+
+/* 四类可拖手牌：todo 按剩余时长多段派发；daily/mini/big 是长期可反复排入的来源，
+   始终各保留一张卡（显示当日已排与剩余），退回任意一段后卡片不消失、不产生重复卡；
+   独立 custom 块不进入池。 */
+async function buildPool(c, userId, date) {
+  const items = [];
+  const todos = await c.all(POOL_TODO_SQL, [userId]);
+  for (const t of todos) {
+    const dto = poolTodoDto(t);
+    items.push({
+      ...dto,
+      uid: dto.id, id: dto.id, sourceType: 'todo',
+      group: 'commission', groupName: GROUP_NAME.commission,
+      date: dto.dueDate || date,
+    });
+  }
+
+  for (const [type, sourceType, group, estCol, defEst, uidBase] of [
+    ['daily', 'daily', 'daily', 'duration_min', 30, 1000000],
+    ['stage', 'mini', 'bounty', 'est_total_min', 60, 2000000],
+  ]) {
+    const rows = await c.all(
+      `SELECT g.id, g.title, g.${estCol} AS est_min,
+              COALESCE(SUM(sb.duration_min), 0)::integer AS scheduled_minutes,
+              COUNT(sb.id)::integer AS active_block_count
+         FROM goals g
+         LEFT JOIN schedule_blocks sb
+           ON sb.user_id = g.owner_id AND sb.source_type = $3
+          AND sb.source_id = g.id AND sb.deleted_at IS NULL AND sb.block_date = $4
+        WHERE g.owner_id = $1 AND g.type = $2
+          AND g.status NOT IN ('achieved', 'abandoned', 'archived')
+        GROUP BY g.id, g.${estCol}
+        ORDER BY g.id DESC`, [userId, type, sourceType, date]
+    );
+    for (const g of rows) {
+      const est = Number(g.est_min) || defEst;
+      const scheduled = Number(g.scheduled_minutes) || 0;
+      const active = Number(g.active_block_count) || 0;
+      const remaining = Math.max(15, est - scheduled);
+      items.push({
+        uid: uidBase + Number(g.id), id: Number(g.id), sourceType,
+        group, groupName: GROUP_NAME[group], title: g.title,
+        estimatedMinutes: est, remainingMinutes: remaining, activeBlockCount: active,
+        dueDate: null, date,
+      });
+    }
+  }
+
+  const bigs = await c.all(
+    `SELECT bg.id, bg.title,
+            COALESCE(SUM(sb.duration_min), 0)::integer AS scheduled_minutes,
+            COUNT(sb.id)::integer AS active_block_count
+       FROM big_goals bg
+       LEFT JOIN schedule_blocks sb
+         ON sb.user_id = bg.owner_id AND sb.source_type = 'big'
+        AND sb.source_id = bg.id AND sb.deleted_at IS NULL AND sb.block_date = $2
+      WHERE bg.owner_id = $1 AND bg.status != 'archived'
+      GROUP BY bg.id
+      ORDER BY bg.id DESC`, [userId, date]
+  );
+  for (const bg of bigs) {
+    const scheduled = Number(bg.scheduled_minutes) || 0;
+    const active = Number(bg.active_block_count) || 0;
+    const remaining = Math.max(15, 60 - scheduled);
+    items.push({
+      uid: 3000000 + Number(bg.id), id: Number(bg.id), sourceType: 'big',
+      group: 'mainline', groupName: GROUP_NAME.mainline, title: bg.title,
+      estimatedMinutes: 60, remainingMinutes: remaining, activeBlockCount: active,
+      dueDate: null, date,
+    });
+  }
+
+  return items;
 }
 
 function blockRow(r) {
@@ -169,20 +252,16 @@ module.exports = function scheduleRoutes(db) {
       const from = isValidDate(req.query.from) ? req.query.from : todayStr();
       const to = isValidDate(req.query.to) ? req.query.to : from;
       if (to < from) return res.status(400).json({ error: 'to 不能早于 from' });
-      const { blocks, poolTodos } = await tx(db, async (c) => ({
+      const { blocks, pool } = await tx(db, async (c) => ({
         blocks: await c.all(
           `SELECT * FROM schedule_blocks
            WHERE user_id = ? AND deleted_at IS NULL AND block_date >= ? AND block_date <= ?
            ORDER BY block_date, start_min, id`, [req.user.id, from, to]
         ),
-        // 同一快照读取手牌和时间轴，避免并发移动时在两处同时显示。
-        poolTodos: await c.all(POOL_TODO_SQL, [req.user.id]),
+        // 同一快照读取四类推回手牌和时间轴，避免并发移动时在两处同时显示。
+        pool: await buildPool(c, req.user.id, from),
       }), { readOnly: true });
-      res.json({
-        from, to,
-        blocks: blocks.map(blockRow),
-        pool: poolTodos.map(poolTodoDto),
-      });
+      res.json({ from, to, blocks: blocks.map(blockRow), pool });
     } catch (e) { next(e); }
   });
 
@@ -190,8 +269,7 @@ module.exports = function scheduleRoutes(db) {
   r.get('/schedule/pool', mw.requireUser, async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     try {
-      const poolTodos = await db.all(POOL_TODO_SQL, [req.user.id]);
-      res.json({ pool: poolTodos.map(poolTodoDto) });
+      res.json({ pool: await buildPool(db, req.user.id, todayStr()) });
     } catch (e) { next(e); }
   });
 
@@ -380,7 +458,9 @@ module.exports = function scheduleRoutes(db) {
       block: blockRow(row),
       source_type: row.source_type,
       source_id: row.source_id,
-      returned_to_pool: row.source_type === 'todo',
+      returned_to_pool: ['todo', 'daily', 'mini', 'big'].includes(row.source_type),
+      return_group: (POOL_GROUPS.find((g) => g.sourceType === row.source_type) || {}).key || null,
+      return_group_name: GROUP_NAME[(POOL_GROUPS.find((g) => g.sourceType === row.source_type) || {}).key] || null,
       remaining_minutes: remainingMinutes,
       active_block_count: activeBlockCount,
     };
