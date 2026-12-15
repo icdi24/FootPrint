@@ -456,8 +456,12 @@ i.fp-burst {
 }
 .sch-pool-list {
   display: flex; flex-direction: column; gap: 6px;
-  overflow-y: auto; min-height: 0;
+  /* 只允许纵向滚动；hover 上浮/放大与硬投影留白，避免首尾卡被裁切 */
+  overflow-x: hidden; overflow-y: auto; min-height: 0;
+  padding: 10px 8px 16px;
+  scrollbar-width: none; -ms-overflow-style: none; /* 键盘/滚轮仍可滚，不闪原生滚动条 */
 }
+.sch-pool-list::-webkit-scrollbar { width: 0; height: 0; }
 /* ── 5a. 「打牌式」手牌：Hover 上浮弹出（像准备打出） ─────────── */
 .sch-pool-card {
   position: relative;
@@ -1378,7 +1382,8 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
     grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
     align-items: stretch;
   }
-  .sch-pool { max-height: none; }
+  /* 桌面也保留高度上限：卡片多时由 .sch-pool-list 内部滚动，不把整列撑出原生滚动条 */
+  .sch-pool { max-height: 70vh; }
   /* 桌面端手牌卡槽：竖排 100% 宽，gap 10px（拉开间距，抬起时不被邻居压住） */
   .sch-pool-list { gap: 10px; }
   .qb-cols { grid-template-columns: repeat(4, minmax(0, 1fr)); }

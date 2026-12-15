@@ -135,7 +135,7 @@ const HomePage = {
             <span class="sch-pool-title"><span class="dp-caret">${window.icon('star')}</span> 拖上来安排</span>
             <span class="sch-pool-count" id="pool-count">${this.state.pool.length} 张手牌</span>
           </div>
-          <div class="sch-pool-list" id="pool-list"></div>
+          <div class="sch-pool-list" id="pool-list" tabindex="0" aria-label="待排入日程手牌，可滚动"></div>
         </div>
       </div>
 
