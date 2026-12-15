@@ -1,8 +1,9 @@
-// 学院工作台 UI（P1-6）：只调 /api 契约接口，不直连 DB。?mock=1 为走查模拟模式。
+// 学院工作台 UI（P1-6）：只调 /api 契约接口，不直连 DB。?mock=1 为走查模拟模式；file:// 双击打开自动进模拟。
 (function () {
   var $ = function (s) { return document.querySelector(s); };
   var params = new URLSearchParams(location.search);
-  var MOCK = params.get('mock') === '1';
+  var FILE_MODE = location.protocol === 'file:';
+  var MOCK = params.get('mock') === '1' || FILE_MODE;
   var me = null;
   var activities = [];
   var curActivity = null;
@@ -65,7 +66,12 @@
       mockDb.balances[body.userId] = (mockDb.balances[body.userId] || 0) - Number(body.amount);
       return { ok: true, balance: mockDb.balances[body.userId] };
     }
+    if (path === '/api/me/password') return { ok: true };
     return { error: '模拟模式未覆盖：' + path };
+  }
+  function mockEvidence(id) {
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><rect width="240" height="240" fill="#FFF8E7"/><rect x="8" y="8" width="224" height="224" fill="none" stroke="#A2703F" stroke-width="4"/><text x="120" y="112" font-size="20" text-anchor="middle" fill="#4E3220" font-family="sans-serif">模拟证据图</text><text x="120" y="146" font-size="20" text-anchor="middle" fill="#4E3220" font-family="sans-serif">#' + id + '</text></svg>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
 
   function api(method, path, body) {
@@ -143,12 +149,27 @@
         card.innerHTML =
           '<div><div class="rv-who">' + esc(c.avatar || '') + ' ' + esc(c.username) + ' <small>user #' + c.userId + '</small></div>' +
           '<div class="rv-ev">' + esc(c.evidenceText || '（仅图片证据）') + '</div>' +
+          '<div class="rv-evimgs"></div>' +
           '<div class="rv-state"><span class="chip chip-gold">待审 #' + c.id + '</span>' +
-          (c.evidenceIds && c.evidenceIds.length ? '<span class="chip chip-muted">图 ×' + c.evidenceIds.length + '</span>' : '') +
           (c.resubmitOf ? '<span class="chip chip-muted">补交自 #' + c.resubmitOf + '</span>' : '') +
           '</div></div>' +
           '<div class="rv-act"><button class="wood-btn wood-btn-sm btn-approve js-approve">通过</button>' +
           '<button class="chip-btn js-reject">驳回</button></div>';
+        var imgs = card.querySelector('.rv-evimgs');
+        (c.evidenceIds || []).forEach(function (id) {
+          var im = document.createElement('img');
+          im.alt = '证据图 #' + id;
+          im.src = MOCK ? mockEvidence(id) : '/api/file/' + id;
+          im.addEventListener('error', function () {
+            var bad = document.createElement('span');
+            bad.className = 'ev-bad';
+            bad.textContent = '图#' + id + ' 无权/丢失（契约17）';
+            im.replaceWith(bad);
+          });
+          im.addEventListener('click', function () { openEv(im.src); });
+          imgs.appendChild(im);
+        });
+        if (!(c.evidenceIds || []).length) imgs.remove();
         card.querySelector('.js-approve').addEventListener('click', function () {
           api('POST', '/api/activities/' + curActivity + '/checkins/' + c.id + '/approve')
             .then(function (j2) { toast('已通过 #' + c.id + '，入账 +' + (j2.reward || 0) + ' 校园积分'); loadQueue(); })
@@ -157,6 +178,8 @@
         card.querySelector('.js-reject').addEventListener('click', function () {
           var reason = window.prompt('驳回理由（留学生补交重交）：', '证据不足');
           if (reason === null) return;
+          reason = reason.trim();
+          if (!reason) { toast('驳回理由不能为空'); return; }
           api('POST', '/api/activities/' + curActivity + '/checkins/' + c.id + '/reject', { reason: reason })
             .then(function () { toast('已驳回 #' + c.id + '，等学生补交'); loadQueue(); })
             .catch(function (e) { toast(e.message); });
@@ -166,6 +189,63 @@
     }).catch(function (e) { toast(e.message); });
   }
 
+  // ---------- 改密（v2 §1：/me/password；强制改密标记待后端补） ----------
+  var WEAK_PW = ['12345678', '123456789', '1234567890', '11111111', '00000000', '87654321', 'password', 'password1', 'qwertyui', 'abc12345', 'iloveyou', 'admin123', 'footprint', 'footprint123', 'letmein', 'welcome1'];
+  function pwValid(pw, username) {
+    if (pw.length < 8) return '新密码至少 8 位';
+    var low = pw.toLowerCase();
+    if (WEAK_PW.indexOf(low) >= 0) return '新密码是常见弱密码，换一个';
+    if (low === String(username || '').toLowerCase()) return '新密码不能与用户名相同';
+    if (/^(\d)\1+$/.test(pw)) return '新密码不能是单一重复数字';
+    return '';
+  }
+  function openPw(force) {
+    $('#pw-err').textContent = '';
+    $('#pw-form').reset();
+    $('#pw-cancel').classList.toggle('hidden', !!force);
+    $('#pw-mask').classList.remove('hidden');
+    $('#pw-old').focus();
+  }
+  function pwNudge() {
+    var forced = Number(me.must_change_password) === 1;
+    var done = false;
+    try { done = localStorage.getItem('fp_pw_ok_' + me.id) === '1'; } catch (e) {}
+    $('#pw-nudge').classList.toggle('hidden', done && !forced);
+    if (forced) openPw(true);
+  }
+  $('#pw-open').addEventListener('click', function () { openPw(false); });
+  $('#pw-nudge').addEventListener('click', function () { openPw(false); });
+  $('#pw-cancel').addEventListener('click', function () { $('#pw-mask').classList.add('hidden'); });
+  $('#pw-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var old = $('#pw-old').value, nw = $('#pw-new').value, nw2 = $('#pw-new2').value;
+    var msg = !old ? '请填原密码' : (pwValid(nw, me.login_name) || (nw !== nw2 ? '两次新密码不一致' : ''));
+    if (msg) { $('#pw-err').textContent = msg; return; }
+    api('POST', '/api/me/password', { oldPassword: old, newPassword: nw })
+      .then(function () {
+        try { localStorage.setItem('fp_pw_ok_' + me.id, '1'); } catch (e2) {}
+        var name = me.login_name;
+        $('#pw-mask').classList.add('hidden');
+        me = null;
+        $('#lg-user').value = name; $('#lg-pass').value = '';
+        show('login');
+        toast('密码已改，请用新密码重新登录');
+      })
+      .catch(function (e3) { $('#pw-err').textContent = e3.message; });
+  });
+  function openEv(src) {
+    var mask = $('#ev-mask');
+    var old = mask.querySelector('img');
+    if (old) old.remove();
+    var im = document.createElement('img');
+    im.alt = '打卡证据图';
+    im.src = src;
+    mask.appendChild(im);
+    mask.classList.remove('hidden');
+  }
+  $('#ev-close').addEventListener('click', function () { $('#ev-mask').classList.add('hidden'); });
+  $('#ev-mask').addEventListener('click', function (e) { if (e.target === this) this.classList.add('hidden'); });
+
   // ---------- 启动与登录 ----------
   function boot() {
     api('GET', '/api/me').then(function (j) {
@@ -174,7 +254,7 @@
       me.role = me.role || (Number(me.is_admin) ? 'admin' : 'member');
       if (me.role !== 'admin' && me.role !== 'school_reviewer') { show('deny'); return; }
       $('#me-badge').textContent = (me.role === 'admin' ? '学校管理员' : '学院审核员') + ' · ' + (me.nickname || me.login_name);
-      show('app'); renderNav();
+      show('app'); renderNav(); pwNudge();
       loadActivities().then(loadQueue).catch(function (e) { toast(e.message); });
     }).catch(function () { show('login'); });
   }
@@ -216,6 +296,9 @@
   });
 
   if (MOCK) {
+    $('#mock-banner').textContent = (FILE_MODE && params.get('mock') !== '1')
+      ? '本地打开（file://）：自动进入模拟模式；真实联调请走服务器地址'
+      : '模拟模式：未接后端，仅视觉与流程走查';
     $('#mock-banner').classList.remove('hidden');
     $('#lg-role-wrap').classList.remove('hidden');
     if (params.get('login') === '1') { me = null; show('login'); }
@@ -223,7 +306,7 @@
       me = { id: 1, login_name: 'mock', nickname: '模拟管理员', role: params.get('role') || 'admin', is_admin: 1 };
       if (me.role === 'member') { show('deny'); } else {
         $('#me-badge').textContent = (me.role === 'admin' ? '学校管理员' : '学院审核员') + ' · 模拟';
-        show('app'); renderNav(); loadActivities().then(loadQueue);
+        show('app'); renderNav(); pwNudge(); loadActivities().then(loadQueue);
       }
     }
   } else {

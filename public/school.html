@@ -56,6 +56,19 @@
   .sch-toast.on { opacity: 1; }
   .sch-mock { position: fixed; top: 0; left: 0; right: 0; text-align: center; font: 12px var(--font-px);
     color: var(--paper); background: var(--berry-deep); padding: 3px 0; z-index: 9; }
+  button.chip { cursor: pointer; }
+  .rv-evimgs { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .rv-evimgs img { width: 72px; height: 72px; object-fit: cover; border: 2px solid var(--wood-mid); background: var(--card); cursor: zoom-in; }
+  .rv-evimgs .ev-bad { width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; text-align: center;
+    font: 10px/1.5 var(--font-px); color: var(--ink-3); border: 2px dashed var(--line-strong); background: var(--card); padding: 4px; }
+  .sch-mask { position: fixed; inset: 0; background: rgba(78,50,32,.45); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
+  .sch-dialog { width: min(420px, 92vw); padding: 22px 20px; display: flex; flex-direction: column; gap: 10px; }
+  .sch-dialog h2 { font: 16px var(--font-px); color: var(--wood-deep); }
+  .sch-dialog label { display: flex; flex-direction: column; gap: 4px; font: 13px var(--font-px); color: var(--ink-2); }
+  .sch-dialog input { padding: 9px 10px; font: 13px var(--font-px); color: var(--ink); background: var(--paper); border: 2px solid var(--line-strong); }
+  .sch-dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
+  #ev-mask img { max-width: 88vw; max-height: 82vh; border: 3px solid var(--wood-deep); box-shadow: 0 6px 0 rgba(0,0,0,.3); background: var(--card); }
+  #ev-close { position: fixed; top: 14px; right: 16px; }
   @media (max-width: 760px) {
     .sch-top { flex-wrap: wrap; gap: 8px; }
     .sch-top h1 { font-size: 16px; }
@@ -65,7 +78,7 @@
     .rv-card { grid-template-columns: 1fr; }
     .rv-act { flex-direction: row; }
     .sch-form { grid-template-columns: 1fr; }
-    .sch-form input, .sch-form textarea, .sch-login input, .sch-login select, #q-activity { font-size: 16px; }
+    .sch-form input, .sch-form textarea, .sch-login input, .sch-login select, .sch-dialog input, #q-activity { font-size: 16px; }
   }
 </style>
 </head>
@@ -97,7 +110,9 @@
     <header class="sch-top">
       <h1>荔程碑 · 学院工作台</h1>
       <span class="chip chip-gold" id="me-badge"></span>
+      <button class="chip chip-gold hidden" id="pw-nudge" type="button">初始密码未改 · 去改</button>
       <span class="sp"></span>
+      <button class="chip-btn" id="pw-open" type="button">改密码</button>
       <button class="chip-btn" id="logout">退出</button>
     </header>
     <div class="sch-grid">
@@ -156,6 +171,20 @@
       </main>
     </div>
   </div>
+</div>
+<div class="sch-mask hidden" id="pw-mask">
+  <form class="wood-panel sch-dialog" id="pw-form">
+    <h2>修改密码</h2>
+    <label>原密码<input id="pw-old" type="password" autocomplete="current-password" required></label>
+    <label>新密码（至少 8 位，非弱密码/用户名）<input id="pw-new" type="password" autocomplete="new-password" required></label>
+    <label>确认新密码<input id="pw-new2" type="password" autocomplete="new-password" required></label>
+    <p class="sch-err" id="pw-err"></p>
+    <p class="sch-note">改密成功后所有登录态失效，需用新密码重新登录。</p>
+    <div class="row"><button class="chip-btn" type="button" id="pw-cancel">取消</button><button class="wood-btn btn-approve" type="submit">确认修改</button></div>
+  </form>
+</div>
+<div class="sch-mask hidden" id="ev-mask">
+  <button class="chip-btn" id="ev-close" type="button">关闭</button>
 </div>
 <div class="sch-toast" id="toast"></div>
 <script src="js/school.js"></script>
