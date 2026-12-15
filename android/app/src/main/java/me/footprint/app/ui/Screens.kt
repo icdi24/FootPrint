@@ -434,7 +434,7 @@ fun HomeScreen(
                     // ---- 对方动态 partner-strip（对齐 Web home.js:139-147,204-208）----
                     val p = h.partner
                     if (p != null) {
-                        PartnerStrip(p, h.partnerToday) { onSelectTab(MainTab.Partner) }
+                        PartnerStrip(p, h.partnerToday) { onSelectTab(MainTab.Lixing) }
                         Spacer(Modifier.height(20.dp))
                     }
 

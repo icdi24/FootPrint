@@ -548,6 +548,7 @@
     chat: [],     // { id, from, text, at } 搭子之间的短消息
     chatReadAt: 0, // 我上次看到的时间点（用于红点）
     usTab: 'more', // （旧）保留兼容
+    usSub: 'partner', // 「荔行」合并栏目子页签：partner 搭档 / wish 愿望单 / groups 小组
     usDrawers: { review: true, compare: false, plan: false, shared: false }, // 「我们」页四个抽屉的展开态
     goalsTab: 'daily', // @deprecated Tab2 去重后已不再使用；详情层状态改走 goalsPane
     goalsPane: null,   // Tab2 第二层：null = 像素 RPG 总览板；commission / daily / bounty / mainline = 全屏详情
@@ -5119,8 +5120,26 @@
       .catch((e) => toast(e.message || '兑换失败'));
   }
 
+  /* 「荔行」合并栏目：搭档 / 愿望单 / 小组 子页签，三个视图原样嵌入（只合并入口，不改页面内部逻辑） */
+  function renderLixingView() {
+    const sub = ['partner', 'wish', 'groups'].includes(store.usSub) ? store.usSub : 'partner';
+    const subs = [
+      { key: 'partner', label: '搭档' },
+      { key: 'wish', label: '愿望单' },
+      { key: 'groups', label: '小组' },
+    ];
+    const body = sub === 'wish' ? renderWishView() : sub === 'groups' ? renderGroupsView() : renderUsView();
+    return `<div class="wish-tabs" role="tablist">
+        ${subs.map((s) => `<button class="wish-tab${sub === s.key ? ' is-on' : ''}" type="button" role="tab"
+          aria-selected="${sub === s.key}" data-us-sub="${s.key}">${s.label}</button>`).join('')}
+      </div>
+      ${body}`;
+  }
+
   function renderView(name) {
-    const map = { goals: renderGoalsView, wish: renderWishView, groups: renderGroupsView, us: renderUsView, data: renderMeView };
+    // 旧栏目并入「荔行」：内部 renderView('wish'/'groups') 调用点不改，统一落到 us 对应子页签
+    if (name === 'wish' || name === 'groups') { store.usSub = name; name = 'us'; }
+    const map = { goals: renderGoalsView, us: renderLixingView, data: renderMeView };
     if (!map[name]) return;
     mount.innerHTML = `<section class="view is-active">${map[name]()}</section>`;
     paintIcons(mount);
@@ -5128,7 +5147,7 @@
   /* ═══════════════════════════════════════════════════════
      事件与启动
      ═══════════════════════════════════════════════════════ */
-  const titles = { today: '首页', goals: '目标', wish: '愿望单', groups: '小组', us: '我们', data: '我的' };
+  const titles = { today: '首页', goals: '目标', wish: '愿望单', groups: '小组', us: '荔行', data: '我的' };
   const tabs = $$('.tab');
   const tabsEl = $('#tabs');
   const ink = $('#tabInk');
@@ -5174,6 +5193,8 @@
   }
 
   function switchView(name) {
+    // 旧栏目入口统一映射到「荔行」+ 对应子页签（data-goto 等旧调用点不改）
+    if (name === 'wish' || name === 'groups') { store.usSub = name; name = 'us'; }
     if (!titles[name]) return;
 
     // tab 高亮立刻响应，滑块动画不等人
@@ -5383,6 +5404,9 @@
       if (kind === 'mini') { openRowMenu(qbCardEl, [{ label: '编辑', onClick: () => openGoalForm(id) }, { label: '详情', onClick: () => { store.goalsPane = 'bounty'; renderView('goals'); } }]); return; }
       store.goalsPane = 'commission'; renderView('goals'); return;
     }
+    const usSubBtn = t.closest('[data-us-sub]');
+    if (usSubBtn) { store.usSub = usSubBtn.dataset.usSub; renderView('us'); return; }
+
     const usTabBtn = t.closest('[data-us-tab]');
     if (usTabBtn) { store.usTab = usTabBtn.dataset.usTab; renderView('us'); return; }
     if (t.closest('[data-chat-open]')) { openChat(); return; }
