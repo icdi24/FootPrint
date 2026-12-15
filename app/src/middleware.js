@@ -43,6 +43,23 @@ function makeMiddleware(db) {
     next();
   }
 
+  // 校园管理员：admin 或 school_reviewer 都可操作校园积分/活动的管理员接口
+  function requireCampusAdmin(req, res, next) {
+    const role = req.user && req.user.role;
+    if (!req.user || (role !== 'admin' && role !== 'school_reviewer')) {
+      return res.status(403).json({ error: '需要校园管理员权限' });
+    }
+    next();
+  }
+
+  // 学校管理员（admin）：只有 admin 能发校园积分（grant）
+  function requireSchoolAdmin(req, res, next) {
+    if (!req.user || req.user.role !== 'admin') {
+      return res.status(403).json({ error: '只有学校管理员能这样操作' });
+    }
+    next();
+  }
+
   // 同 pair_id 的另一个成员；无组返回 null（老 partner_id / count==2 回退已废弃）
   async function partnerOf(userId) {
     return pairOf(db, userId);
@@ -72,7 +89,7 @@ function makeMiddleware(db) {
   }
 
   return {
-    attachUser, requireUser, requireAdmin, partnerOf, loadGoal, requireGoalOwner,
+    attachUser, requireUser, requireAdmin, requireCampusAdmin, requireSchoolAdmin, partnerOf, loadGoal, requireGoalOwner,
     canAccess: (meId, targetId) => canAccess(db, meId, targetId),
     currentPairId: (userId) => currentPairId(db, userId),
   };

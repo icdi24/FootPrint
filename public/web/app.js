@@ -355,7 +355,6 @@
       </div>`;
     layer.appendChild(el);
     paintIcons(el);
-    requestAnimationFrame(() => el.classList.add('is-on'));
     const api = {
       id, el,
       close: () => closeSheet(el),
@@ -363,6 +362,9 @@
       root: el,
     };
     sheetStack.push(api);
+    requestAnimationFrame(() => {
+      if (sheetStack.includes(api)) el.classList.add('is-on');
+    });
     el.addEventListener('click', (e) => {
       // 点遮罩空白处关闭
       if (e.target === el && closeOnBackdrop) closeSheet(el);
@@ -546,6 +548,7 @@
     chat: [],     // { id, from, text, at } 搭子之间的短消息
     chatReadAt: 0, // 我上次看到的时间点（用于红点）
     usTab: 'more', // （旧）保留兼容
+    usSub: 'partner', // 「荔行」合并栏目子页签：partner 搭档 / wish 愿望单 / groups 小组
     usDrawers: { review: true, compare: false, plan: false, shared: false }, // 「我们」页四个抽屉的展开态
     goalsTab: 'daily', // @deprecated Tab2 去重后已不再使用；详情层状态改走 goalsPane
     goalsPane: null,   // Tab2 第二层：null = 像素 RPG 总览板；commission / daily / bounty / mainline = 全屏详情
@@ -602,9 +605,12 @@
      访客模式：先逛，写入时才提示登录
      ═══════════════════════════════════════════════════════ */
   const isGuest = () => store.guest || !store.loggedIn;
+  let accountSheet;
 
   /* 就地弹一个不打断浏览的提示：可以关掉继续看 */
   function needAccount(actionText) {
+    if (accountSheet?.el.isConnected) return accountSheet;
+    if ($('#authLayer').classList.contains('is-open')) return;
     const s = openSheet({
       title: '这个要登录才能记下来',
       width: 430,
@@ -614,6 +620,7 @@
       actions: `<button class="text-btn" type="button" data-keep>先逛逛</button>
         <button class="wood-btn" type="button" data-register>建个账号</button>`,
     });
+    accountSheet = s;
     $('[data-keep]', s.el).addEventListener('click', () => s.close());
     $('[data-register]', s.el).addEventListener('click', () => { s.close(); openAuth('register'); });
     return s;
@@ -4519,6 +4526,8 @@
             </div>
             <p class="fg-note">这个码是你的，不会变。让对方在「我的」里输入，再点同意就配对了。</p>
           </div>
+          <div class="me-row"><span class="me-label">校园积分</span><b>学校发放 · 兑礼品</b>
+            <button class="text-btn" type="button" data-campus>查看 →</button></div>
         </section>
 <section class="wood-panel sub-panel">
         <div class="panel-head"><h2><span class="wood-tag">我的画像</span></h2>
@@ -4588,6 +4597,7 @@
       </section>`;
 
     return `${head('我的', '', `本月完成 ${monthChecks(uid)} 次 · 连续 ${bestStreak(uid)} 天`)}
+      ${Journey.entry()}
       ${statsGrid}
       ${tabs}
       <div class="me-pane">${pane}</div>`;
@@ -4612,6 +4622,7 @@
         </div>
       </section>
 
+      ${Journey.entry()}
       <div class="me-grid">
         <section class="wood-panel sub-panel">
           <div class="panel-head"><h2><span class="wood-tag">已经有搭档了？</span></h2></div>
@@ -4832,8 +4843,8 @@
     return `
       <div class="group-detail-head">
         <span class="group-detail-emoji">${esc(d.emoji || '🏕️')}</span>
-        <div><b>${esc(d.name)}</b>
-          <small>${d.memberCount} 人 · ${isOwner ? '我是组长' : '我是成员'}${d.isPublic ? ' · 公开组' : ' · 私密组'}</small></div>
+        <div><b>${esc(d.name)}${d.isOfficial ? ' 🏛️' : ''}</b>
+          <small>${d.memberCount} 人 · ${isOwner ? '我是组长' : '我是成员'}${d.isPublic ? ' · 公开组' : ' · 私密组'}${d.isOfficial ? ' · 官方' : ''}${d.orgType ? ' · ' + ({ class: '班级', club: '社团', college: '学院' }[d.orgType] || d.orgType) : ''}</small></div>
       </div>
       ${d.description ? `<p class="fg-note">${esc(d.description)}</p>` : ''}
       <div class="ng-actions" style="margin-top:8px">
@@ -5068,8 +5079,67 @@
     });
   }
 
+  function openCampusSheet() {
+    const s = openSheet({
+      title: '校园积分', width: 560,
+      body: '<p class="sheet-text">加载中…</p>',
+      actions: '<button class="wood-btn" type="button" data-cancel>关闭</button>',
+    });
+    $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+    Promise.all([API.get('/campus/me'), API.get('/campus/gifts')])
+      .then(([me, gifts]) => {
+        const balance = me.balance;
+        const giftList = (gifts.gifts || []).map((g) => {
+          const enough = balance >= g.pointsCost;
+          const stockText = g.stock === null ? '不限量' : `剩 ${g.stock} 件`;
+          return `<div class="hall-card">
+            <span class="hall-avatar">${esc(g.emoji || '🎁')}</span>
+            <div class="hall-info"><b>${esc(g.title)}</b><small>${fmt(g.pointsCost)} 积分 · ${stockText}</small></div>
+            <button class="chip-btn" type="button" data-camp-redeem="${g.id}" ${enough ? '' : 'disabled'}>${enough ? '兑换' : '积分不足'}</button>
+          </div>`;
+        }).join('') || emptyBlock('暂时没有可兑换的礼品。', 'flag');
+        const redList = (me.redemptions || []).map((r) => {
+          const statusText = r.status === 'applied' ? '待学校确认' : r.status === 'done' ? '已发放' : '已取消';
+          return `<div class="hall-card"><span class="hall-avatar">${esc(r.giftEmoji || '🎁')}</span>
+            <div class="hall-info"><b>${esc(r.giftTitle || '（已下架）')}</b><small>-${fmt(r.pointsCharged)} 积分 · ${statusText}</small></div></div>`;
+        }).join('') || emptyBlock('还没有兑换记录。', 'flag');
+        s.body().innerHTML = `
+          <div class="campus-balance">我的校园积分 <b>${fmt(balance)}</b></div>
+          <div class="panel-head"><h2><span class="wood-tag">校内礼品</span></h2></div>
+          ${giftList}
+          <div class="panel-head" style="margin-top:12px"><h2><span class="wood-tag">兑换记录</span></h2></div>
+          ${redList}`;
+        $$('[data-camp-redeem]', s.el).forEach((btn) => btn.addEventListener('click', () => redeemCampusGift(s, Number(btn.dataset.campRedeem))));
+      })
+      .catch((e) => { s.body().innerHTML = `<p class="sheet-text">${esc(e.message || '加载失败')}</p>`; });
+  }
+
+  function redeemCampusGift(s, giftId) {
+    API.post(`/campus/gifts/${giftId}/redeem`)
+      .then(() => { toast('兑换成功，等学校确认发放'); s.close(); openCampusSheet(); })
+      .catch((e) => toast(e.message || '兑换失败'));
+  }
+
+  /* 「荔行」合并栏目：搭档 / 愿望单 / 小组 子页签，三个视图原样嵌入（只合并入口，不改页面内部逻辑） */
+  function renderLixingView() {
+    const sub = ['partner', 'wish', 'groups'].includes(store.usSub) ? store.usSub : 'partner';
+    const subs = [
+      { key: 'partner', label: '搭档' },
+      { key: 'wish', label: '愿望单' },
+      { key: 'groups', label: '小组' },
+    ];
+    const body = sub === 'wish' ? renderWishView() : sub === 'groups' ? renderGroupsView() : renderUsView();
+    return `<div class="wish-tabs" role="tablist">
+        ${subs.map((s) => `<button class="wish-tab${sub === s.key ? ' is-on' : ''}" type="button" role="tab"
+          aria-selected="${sub === s.key}" data-us-sub="${s.key}">${s.label}</button>`).join('')}
+      </div>
+      ${body}`;
+  }
+
   function renderView(name) {
-    const map = { goals: renderGoalsView, wish: renderWishView, groups: renderGroupsView, us: renderUsView, data: renderMeView };
+    // 旧栏目并入「荔行」：内部 renderView('wish'/'groups') 调用点不改，统一落到 us 对应子页签
+    if (name === 'wish' || name === 'groups') { store.usSub = name; name = 'us'; }
+    const map = { goals: renderGoalsView, us: renderLixingView, data: renderMeView };
     if (!map[name]) return;
     mount.innerHTML = `<section class="view is-active">${map[name]()}</section>`;
     paintIcons(mount);
@@ -5077,7 +5147,7 @@
   /* ═══════════════════════════════════════════════════════
      事件与启动
      ═══════════════════════════════════════════════════════ */
-  const titles = { today: '首页', goals: '目标', wish: '愿望单', groups: '小组', us: '我们', data: '我的' };
+  const titles = { today: '首页', goals: '目标', wish: '愿望单', groups: '小组', us: '荔行', data: '我的' };
   const tabs = $$('.tab');
   const tabsEl = $('#tabs');
   const ink = $('#tabInk');
@@ -5123,6 +5193,8 @@
   }
 
   function switchView(name) {
+    // 旧栏目入口统一映射到「荔行」+ 对应子页签（data-goto 等旧调用点不改）
+    if (name === 'wish' || name === 'groups') { store.usSub = name; name = 'us'; }
     if (!titles[name]) return;
 
     // tab 高亮立刻响应，滑块动画不等人
@@ -5244,6 +5316,10 @@
       store.weekStart = weekStartOf(todayKey());
       renderView('goals'); return;
     }
+    if (t.closest('[data-journey]')) {
+      if (guard('登录后查看你的成就历程。')) Journey.open(() => API.get('/me/journey'));
+      return;
+    }
     const meTabBtn = t.closest('[data-me-tab]');
     if (meTabBtn) { store.meTab = meTabBtn.dataset.meTab; renderView('data'); return; }
     /* ── Tab2 两层架构：总览板 → 全屏详情 ── */
@@ -5328,6 +5404,9 @@
       if (kind === 'mini') { openRowMenu(qbCardEl, [{ label: '编辑', onClick: () => openGoalForm(id) }, { label: '详情', onClick: () => { store.goalsPane = 'bounty'; renderView('goals'); } }]); return; }
       store.goalsPane = 'commission'; renderView('goals'); return;
     }
+    const usSubBtn = t.closest('[data-us-sub]');
+    if (usSubBtn) { store.usSub = usSubBtn.dataset.usSub; renderView('us'); return; }
+
     const usTabBtn = t.closest('[data-us-tab]');
     if (usTabBtn) { store.usTab = usTabBtn.dataset.usTab; renderView('us'); return; }
     if (t.closest('[data-chat-open]')) { openChat(); return; }
@@ -5549,6 +5628,7 @@
     const sw = t.closest('[data-switch]');
     if (sw) { switchAccount(); return; }
     if (t.closest('[data-logout]')) { logout(); return; }
+    if (t.closest('[data-campus]')) { openCampusSheet(); return; }
     const acc = t.closest('[data-req-accept]');
     if (acc) {
       API.pairApprove(acc.dataset.reqAccept)

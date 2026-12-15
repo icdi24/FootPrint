@@ -1,0 +1,216 @@
+/* 个人页入口和双端共用的荔枝山谷。图标沿用两端的 12px 像素徽章。 */
+.journey-entry, dialog.journey, dialog.jr-export {
+  --jr-ink: #482c1d;
+  --jr-light: #fff7df;
+  --jr-tan: #d4a86b;
+  --jr-green: #236344;
+  font: 16px/1.4 "FusionPixel", "Microsoft YaHei", sans-serif;
+  color: var(--jr-ink);
+  box-sizing: border-box;
+}
+.journey-entry *, .journey * { box-sizing: border-box; }
+.journey .px-ico, .journey-entry .px-ico { width: 18px; height: 18px; flex-shrink: 0; }
+.journey .pxa, .journey-entry .pxa { width: 36px; height: 36px; display: inline-flex; flex-shrink: 0; }
+.journey .pxa svg, .journey-entry .pxa svg { width: 100%; height: 100%; }
+button.journey-entry {
+  position: relative; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; min-height: 96px; margin: 15px 0 22px; padding: 14px 24px;
+  border: 3px solid var(--jr-ink); border-radius: 0; cursor: pointer;
+  background: #9ad7d1 url("../assets/journey-valley.webp") center 52% / cover;
+  box-shadow: inset 0 0 0 3px #ffe4a9, 0 4px #976138;
+}
+.journey-entry > span, .journey-entry > strong {
+  display: inline-flex; align-items: center; gap: 10px; color: var(--jr-ink);
+  background: var(--jr-light); border: 2px solid var(--jr-ink); padding: 6px 14px;
+  font-size: 22px; font-weight: 400; box-shadow: 0 3px var(--jr-ink);
+}
+.journey-entry > strong { font-size: 16px; color: white; padding: 10px 15px; background: var(--jr-green); }
+.journey-entry:hover > strong { background: #12472f; }
+body:has(dialog.journey[open]) { overflow: hidden; }
+dialog.journey, dialog.jr-export {
+  position: fixed; inset: 0; margin: auto; padding: 0;
+  width: min(1160px, 95vw); max-width: none; max-height: 95dvh; overflow: auto; overscroll-behavior: contain;
+  border: 4px solid var(--jr-ink); border-radius: 0;
+  background: #fff5dc; box-shadow: 0 7px #372315, inset 0 0 0 4px #d29856;
+}
+.journey::backdrop, .jr-export::backdrop { background: rgb(24 35 29 / 68%); }
+.journey [hidden] { display: none !important; }
+.journey button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; margin: 0; padding: 6px 12px;
+  font: inherit; color: inherit; text-align: center; border: 2px solid transparent; border-radius: 0;
+  background: transparent; box-shadow: none; cursor: pointer; touch-action: manipulation;
+}
+dialog.journey button:not(:disabled):hover:not(:active):not(.longpressing) { transform: none; animation: none; filter: none; }
+.journey button:focus-visible, .journey-entry:focus-visible { outline: 3px solid #0066ac; outline-offset: -3px; }
+.journey button:disabled { cursor: default; opacity: .48; }
+.journey button:active:not(:disabled) { translate: 0 1px; }
+.journey h2, .journey h3, .journey p { margin: 0; font: inherit; color: inherit; }
+.journey .jr-head, .jr-export header {
+  display: flex; align-items: center; gap: 18px; padding: 18px 24px;
+  border-bottom: 3px solid #754429; background: #f5d5a1;
+  box-shadow: inset 0 4px #ffe9bc, inset 0 -4px #d49d61;
+}
+.journey .jr-head h2, .jr-export header h3 {
+  display: flex; gap: 10px; align-items: center; margin-right: auto; font-size: 26px; line-height: 1.1; font-weight: 400;
+}
+.journey .jr-action, .journey .jr-close, .jr-player button, .jr-pages button {
+  height: 42px; border-color: var(--jr-ink); background: #fff1cd; box-shadow: 0 3px #81522e, inset 0 -3px #eac189;
+}
+.journey .jr-close { width: 42px; padding: 0; }
+.journey .jr-action, .jr-player button[data-play] {
+  padding-inline: 20px; background: var(--jr-green); color: #fffbee; box-shadow: 0 3px var(--jr-ink), inset 0 3px #539367;
+}
+.journey .jr-action:hover:not(:disabled), .jr-player button[data-play]:hover:not(:disabled) { background: #14472e; }
+.jr-period { display: flex; align-items: center; border: 2px solid #95653c; padding: 3px; background: #ffebc3; }
+.jr-period button { min-height: 32px; padding: 3px 13px; border: none; }
+.jr-period button[aria-pressed="true"] { background: #744325; color: white; }
+.jr-body { padding: 22px; }
+.jr-upper { display: grid; grid-template-columns: minmax(0, 1.78fr) minmax(340px, 1fr); align-items: start; gap: 20px; }
+.jr-world, .jr-book { border: 3px solid #654025; box-shadow: 0 4px #d29d5f; }
+.jr-world { background: #eac284; }
+.jr-map { position: relative; background: #70c8f3; }
+.jr-map canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; }
+.jr-pins button {
+  position: absolute; translate: -50% -50%; width: max(10%, 44px); height: max(21%, 44px); min-height: 0;
+  padding: 0; border: 0;
+}
+.jr-pins button[aria-current="true"] { height: 34%; margin-top: -6%; }
+.jr-pins button:active:not(:disabled) { translate: -50% -50%; }
+.jr-pins button:hover, .jr-pins button:focus-visible { outline: 3px dashed #fffcdc; }
+.jr-now {
+  display: flex; gap: 10px; align-items: center; padding: 9px 15px;
+  background: #fff1cb; border-top: 3px solid #654025; border-bottom: 2px dashed #c79253;
+}
+.jr-now strong { display: block; color: var(--jr-green); font-size: 18px; font-weight: 400; }
+.jr-now small { display: block; font-size: 14px; color: #714123; overflow-wrap: anywhere; }
+.jr-player { display: flex; align-items: center; gap: 10px; padding: 12px 14px 15px; }
+.jr-player button { padding: 4px 10px; white-space: nowrap; }
+.jr-count { font-size: 17px; margin-left: 4px; white-space: nowrap; }
+.jr-tip { color: #69401e; margin-left: auto; font-size: 14px; }
+.jr-book { display: flex; flex-direction: column; background: #fffbec; min-height: 100%; }
+.jr-tabs { display: grid; grid-template-columns: 1fr 1fr; }
+.jr-tabs button { background: #f8e4b9; color: #75502a; min-height: 48px; border: 0; }
+.jr-tabs button[aria-pressed="true"] { color: #fffbee; background: var(--jr-green); box-shadow: inset 0 -4px #12472b; }
+.jr-rows { display: flex; flex-direction: column; flex: 1; }
+.jr-rows button {
+  position: relative; display: grid; flex: 1 0 auto; grid-template-columns: auto 1fr auto; align-content: center;
+  width: 100%; min-height: 59px; gap: 3px 10px;
+  padding: 8px 12px; text-align: left; border: 0; border-bottom: 2px dashed #e7cea0;
+}
+.jr-rows button:last-child { border-bottom: 0; }
+.jr-rows button[aria-current="true"] { background: #fff0bc; box-shadow: inset 5px 0 #b85e21; }
+.jr-rows .pxa { grid-row: 1 / 3; }
+.jr-rows strong { font-size: 17px; line-height: 1.25; font-weight: 400; }
+.jr-rows small { grid-column: 2 / 4; color: #774c2a; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.jr-rows time { margin-left: auto; font-size: 15px; color: #764927; align-self: start; }
+.jr-pages { display: flex; justify-content: space-between; align-items: center; border-top: 2px solid #d7ad71; padding: 9px 10px 12px; }
+.jr-pages button { min-height: 34px; height: auto; font-size: 14px; padding: 2px 6px; }
+.jr-stats {
+  display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 22px;
+  border: 2px solid #c28d4e; background: #ffedc9; padding: 15px 0; box-shadow: inset 0 0 0 4px #fff7df;
+}
+.jr-stats > div { display: flex; align-items: center; justify-content: center; gap: 13px; }
+.jr-stats > div + div { border-left: 2px dashed #d4a86b; }
+.jr-stats .pxa { width: 46px; height: 46px; }
+.jr-stats b { display: block; font-size: 26px; font-weight: 400; line-height: 1.2; color: var(--jr-ink); }
+.jr-stats span { font-size: 15px; color: #77512c; }
+.jr-message, .journey .jr-message, .jr-empty { text-align: center; padding: 80px 20px; }
+.jr-empty .pxa { width: 74px; height: 74px; }
+.jr-empty h3 { font-size: 26px; margin: 12px; }
+.jr-empty p { color: #774c2a; margin-bottom: 22px; }
+dialog.jr-export { width: min(448px, 92vw); font-size: 16px; }
+.jr-export header { padding: 12px 20px; }
+.jr-export p { margin: 15px 20px; color: #704623; }
+.jr-export .jr-formats { display: grid; gap: 12px; padding: 0 20px 4px; }
+.jr-formats button {
+  justify-content: flex-start; text-align: left; border: 2px solid #925f34; box-shadow: 0 3px #bd8756; padding: 13px; background: #fffbee;
+}
+.jr-formats small { display: block; font-size: 14px; color: #774c2a; }
+.jr-formats b { margin-left: auto; color: var(--jr-green); font-weight: 400; font-size: 18px; }
+.jr-export .jr-notice { color: var(--jr-green); font-size: 15px; margin-bottom: 20px; }
+.jr-export [data-cancel] { margin: 0 20px 22px; }
+@media (hover: hover) {
+  .jr-rows button[aria-current="false"]:hover, .jr-formats button:hover:not(:disabled),
+  .jr-period button[aria-pressed="false"]:hover, .journey .jr-close:hover, .jr-player button[data-step]:hover:not(:disabled),
+  .jr-tabs button[aria-pressed="false"]:hover, .jr-pages button:hover:not(:disabled) { background-color: #ffdf9f; }
+}
+@media (max-width: 1070px) {
+  .jr-upper { gap: 14px; grid-template-columns: minmax(0, 1.55fr) minmax(315px, 1fr); }
+  .jr-body { padding: 16px; }
+  .jr-tip { display: none; }
+  .jr-count { margin-left: auto; }
+  .jr-rows button { padding: 6px 8px; min-height: 54px; column-gap: 6px; }
+  .jr-rows small { font-size: 13px; }
+  .jr-stats b { font-size: 22px; }
+}
+@media (min-width: 891px) and (max-height: 810px) {
+  dialog.journey { width: min(1080px, 95vw); max-height: 97dvh; }
+  .jr-body { padding: 14px; }
+  .journey .jr-head { padding: 10px 18px; }
+  .jr-stats { margin-top: 14px; padding: 10px 0; }
+  .jr-now { padding-block: 5px; }
+  .jr-player { padding-block: 8px 11px; }
+}
+@media (max-width: 890px) {
+  dialog.journey {
+    width: 100%; height: 100dvh; max-height: 100dvh; margin: 0; border: none;
+    box-shadow: none; padding-bottom: env(safe-area-inset-bottom);
+  }
+  .jr-body { display: flex; flex-direction: column; gap: 15px; max-width: 690px; padding: 12px; margin: auto; }
+  .jr-upper { display: contents; }
+  .jr-stats { order: 1; margin: 0; padding: 11px 0; }
+  .jr-book { order: 2; min-height: auto; margin-bottom: 8px; }
+  .journey .jr-head {
+    position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 1fr auto auto; gap: 10px;
+    padding: calc(10px + env(safe-area-inset-top)) 13px 12px;
+  }
+  .journey .jr-head h2 { font-size: 21px; gap: 6px; }
+  .jr-head .pxa { width: 30px; height: 30px; }
+  .jr-period { grid-row: 2; grid-column: 1 / -1; }
+  .jr-period button { flex: 1; padding: 2px 4px; }
+  .journey .jr-action, .jr-player button[data-play] { padding: 4px 12px; }
+  .jr-head .jr-action, .journey .jr-close { min-height: 36px; height: 36px; }
+  .journey .jr-close { width: 36px; }
+  .jr-player { padding: 8px 10px 11px; gap: 9px; }
+  .jr-rows button { min-height: 64px; column-gap: 10px; padding: 8px 11px; }
+  .jr-rows small { font-size: 14px; }
+  .jr-now { padding: 7px 10px; }
+  .jr-now strong { font-size: 16px; }
+  .jr-map canvas { max-width: 100%; }
+  .jr-stats > div { gap: 6px; }
+  .jr-stats .pxa { width: 32px; height: 32px; }
+  .jr-tabs button { min-height: 42px; }
+  .jr-empty { padding: 44px 15px; }
+}
+@media (max-width: 600px) {
+  button.journey-entry { padding: 11px; min-height: 94px; margin: 12px 0 18px; gap: 4px; }
+  .journey-entry > span, .journey-entry > strong { font-size: 17px; gap: 5px; padding: 4px 7px; }
+  .journey-entry > strong { font-size: 14px; padding: 9px 6px; }
+  .journey-entry .pxa { width: 30px; height: 30px; }
+  .jr-stats > div { flex-direction: column; gap: 2px; text-align: center; min-width: 0; }
+  .jr-stats b { font-size: clamp(15px, 4.3vw, 22px); overflow-wrap: anywhere; }
+  .jr-stats span { font-size: 13px; }
+  .jr-rows strong { font-size: 16px; }
+  .jr-formats button { padding: 10px 7px; }
+  .jr-formats .pxa { width: 30px; height: 30px; }
+  .jr-count { font-size: 15px; }
+}
+@media (max-width: 365px) {
+  .journey .jr-head h2 { font-size: 18px; }
+  .jr-head .jr-action { padding-inline: 8px; }
+  .journey-entry .pxa, .jr-head .pxa, .jr-formats .pxa { display: none; }
+  .jr-player button, .jr-player button[data-play] { padding-inline: 7px; }
+  .jr-player { padding-inline: 7px; gap: 6px; }
+  .jr-now { gap: 6px; }
+  .jr-now strong, .jr-rows strong { font-size: 15px; }
+  .jr-stats span { font-size: 12px; }
+  .jr-count { font-size: 14px; }
+  .jr-rows button { column-gap: 6px; padding-inline: 7px; }
+  .jr-rows .pxa { width: 28px; height: 28px; }
+  .jr-export .jr-formats { padding-inline: 12px; }
+  .journey-entry > span { font-size: 15px; }
+  .jr-pins button { width: 15%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .journey *, .journey-entry { animation: none !important; transition: none !important; }
+}

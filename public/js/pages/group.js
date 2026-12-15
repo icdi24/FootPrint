@@ -1,4 +1,5 @@
 // 单组详情：成员 / 申请审核 / 共同目标 / 打卡贡献 / 进度 / 贡献榜 / 退出解散。
+const ORG_TYPE_LABEL = { class: '班级', club: '社团', college: '学院' };
 const GroupDetail = {
   groupId: null,
   onChanged: null,
@@ -42,7 +43,7 @@ const GroupDetail = {
       <div class="group-head">
         <div class="group-emoji">${UI.esc(d.emoji)}</div>
         <div class="group-title">${UI.esc(d.name)}</div>
-        <div class="group-sub">${d.memberCount} 人 · ${isOwner ? '我是组长' : '我是成员'}${d.isPublic ? ' · 公开组' : ' · 私密组'}</div>
+        <div class="group-sub">${d.memberCount} 人 · ${isOwner ? '我是组长' : '我是成员'}${d.isPublic ? ' · 公开组' : ' · 私密组'}${d.isOfficial ? ' · 🏛️ 官方' : ''}${d.orgType ? ' · ' + (ORG_TYPE_LABEL[d.orgType] || d.orgType) : ''}</div>
         ${d.description ? `<div class="hall-note">${UI.esc(d.description)}</div>` : ''}
       </div>
 
