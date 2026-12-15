@@ -2344,19 +2344,168 @@
         <p class="fg-label">路线（共 ${(b.chain || []).length} 步）</p>
         <div class="bd-chain">
           ${(b.chain || []).map((c, i) => `
-            <div class="bd-step is-${c.status}">
+            <div class="bd-step is-${c.status}" data-bd-step="${bid}:${i}" style="cursor:pointer;">
               <span class="bd-step-idx">${i + 1}</span>
               <div class="bd-step-main">
                 <b>${c.emoji || '📌'} ${esc(c.title)}</b>
-                <small>计划 ${c.plannedDate ? c.plannedDate.slice(5).replace('-', '/') : '未排期'} · ${chainStatus[c.status] || ''}</small>
+                <small>计划 ${c.plannedDate ? c.plannedDate.slice(5).replace('-', '/') : '未排期'} · ${chainStatus[c.planStatus] || chainStatus[c.status] || ''}</small>
               </div>
             </div>`).join('') || '<p class="task-empty">还没有拆解。加一个小目标，这条路才有方向。</p>'}
         </div>`,
       actions: `<button class="text-btn" type="button" data-cancel>关闭</button>
+        <button class="wood-btn" type="button" data-bd-decompose="${b.id}">✨ 让荔子拆解</button>
         <button class="wood-btn" type="button" data-bd-add="${b.id}">+ 加个小目标</button>`,
     });
     $('[data-cancel]', s.el).addEventListener('click', () => s.close());
     $('[data-bd-add]', s.el).addEventListener('click', () => { s.close(); openChainAdd(bid); });
+    $('[data-bd-decompose]', s.el).addEventListener('click', () => { s.close(); openDecomposePreview(bid); });
+    // 点击步骤卡片打开详情
+    s.el.querySelectorAll('[data-bd-step]').forEach((step) => {
+      step.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        const [bigId, idx] = step.dataset.bdStep.split(':');
+        const bg = store.biggoals.find((x) => String(x.id) === String(bigId));
+        const chainItem = bg && bg.chain && bg.chain[Number(idx)];
+        if (chainItem) openChainDetail(bigId, chainItem);
+      });
+    });
+  }
+
+  /* 让荔子拆解：预览与确认 */
+  function openDecomposePreview(bid) {
+    const b = store.biggoals.find((x) => String(x.id) === String(bid));
+    if (!b) return;
+    toast('荔子正在拆解…');
+    API.post(`/biggoals/${bid}/decompose-preview`, {}).then((preview) => {
+      if (!preview.steps || !preview.steps.length) {
+        toast('荔子这次没拆出步骤，请稍后重试');
+        return;
+      }
+      const checked = new Set(preview.steps.map((s) => s.index));
+      const s = openSheet({
+        title: '✨ 荔子拆解预览',
+        width: 520,
+        body: `
+          <div class="dp-summary">${esc(preview.summary || '')}</div>
+          <p class="sheet-text">确认后将追加到路线末尾，保留全部已有小目标与验收记录</p>
+          <div class="dp-steps">
+            ${preview.steps.map((step) => `
+              <div class="dp-step" data-idx="${step.index}">
+                <label class="dp-check"><input type="checkbox" data-idx="${step.index}" ${checked.has(step.index) ? 'checked' : ''}/></label>
+                <div class="dp-step-main">
+                  <b>${esc(step.title)}</b>
+                  ${step.description ? `<p class="dp-step-desc">${esc(step.description)}</p>` : ''}
+                  <small>验收：${esc(step.accept_criteria || '未填写')} · 计划 ${step.planned_date || '未设定'} · 预估 ${step.duration_min} 分钟</small>
+                </div>
+              </div>
+            `).join('')}
+          </div>`,
+        actions: `<button class="text-btn" type="button" data-cancel>取消</button>
+          <button class="wood-btn" type="button" data-ok>确认加入路线</button>`,
+      });
+      s.el.querySelectorAll('input[type=checkbox][data-idx]').forEach((cb) => {
+        cb.addEventListener('change', () => { if (cb.checked) checked.add(Number(cb.dataset.idx)); else checked.delete(Number(cb.dataset.idx)); });
+      });
+      $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+      $('[data-ok]', s.el).addEventListener('click', async () => {
+        const selected = preview.steps.filter((st) => checked.has(st.index));
+        if (!selected.length) { toast('请至少保留一个步骤'); return; }
+        try {
+          const r = await API.post(`/biggoals/${bid}/decompose-confirm`, { draft_id: preview.draft_id, steps: selected });
+          toast(`已加入 ${r.created_goals.length} 个小目标`);
+          s.close();
+          await loadAll();
+        } catch (e) { toast(e.message || '确认失败'); }
+      });
+    }).catch((e) => {
+      toast(e.message || '荔子暂时走神了，请稍后重试');
+    });
+  }
+
+  /* 小目标详情（点击路线步骤打开） */
+  function openChainDetail(bid, c) {
+    // 先用已有数据渲染骨架，再拉取完整详情补全字段
+    const statusBadge = { draft: { label: '草稿', cls: 'gray' }, active: { label: '进行中', cls: 'active' }, reviewing: { label: '已送审待验收', cls: 'reviewing' }, achieved: { label: '已验收通过', cls: 'achieved' }, abandoned: { label: '已放弃', cls: 'abandoned' }, archived: { label: '已归档', cls: 'abandoned' } };
+    const planBadge = { planned: '待解锁(计划中)', released: '进行中', done: '已达成' };
+    const goalStatus = c.goalStatus || c.status;
+    const badge = statusBadge[goalStatus] || statusBadge.active;
+    const editable = goalStatus === 'draft' || goalStatus === 'active';
+    const s = openSheet({
+      title: '小目标详情',
+      width: 460,
+      body: `<div class="cd-loading">加载中…</div>`,
+      actions: `<button class="text-btn" type="button" data-cancel>关闭</button>`,
+    });
+    $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+
+    // 拉取完整大目标详情，找到对应链项（后端 chainOf 已返回全部字段）
+    API.get(`/biggoals/${bid}`).then((detail) => {
+      const chain = (detail && (detail.chain || detail.goals)) || [];
+      const item = chain.find((g) => String(g.id) === String(c.id)) || chain.find((g) => String(g.goal_id) === String(c.id));
+      if (!item) { s.el.querySelector('.cd-loading').textContent = '找不到这个小目标'; return; }
+      const st = item.status;
+      const bdg = statusBadge[st] || statusBadge.active;
+      const canEdit = st === 'draft' || st === 'active';
+      const readonlyHint = st === 'reviewing' ? '已送审等待对方验收，当前不可编辑' : st === 'achieved' ? '已验收通过，不可编辑' : (st === 'abandoned' || st === 'archived') ? '已结束，不可编辑' : '';
+      const body = s.el.querySelector('.sheet-body') || s.el;
+      body.innerHTML = `
+        <div class="cd-head">
+          <span class="cd-emoji">${item.emoji || '🎯'}</span>
+          <div class="cd-info"><b>${esc(item.title)}</b> <span class="sc-badge ${bdg.cls}">${bdg.label}</span>${item.plan_status ? ` · ${planBadge[item.plan_status] || ''}` : ''}</div>
+        </div>
+        <div class="cd-block"><div class="cd-label">说明</div><p>${item.description ? esc(item.description) : '暂无说明'}</p></div>
+        <div class="cd-block"><div class="cd-label">验收标准</div><p>${item.accept_criteria ? esc(item.accept_criteria) : '未填写'}</p></div>
+        <div class="cd-block"><div class="cd-label">计划时间</div><p>${item.planned_date ? item.planned_date : '未设定'}</p></div>
+        ${readonlyHint ? `<p class="cd-readonly-hint">${esc(readonlyHint)}</p>` : ''}`;
+      // 更新底部按钮
+      const actionsEl = s.el.querySelector('.sheet-actions') || s.el.querySelector('.sheet-foot');
+      if (canEdit && actionsEl) {
+        actionsEl.innerHTML = `<button class="text-btn" type="button" data-cancel>关闭</button><button class="wood-btn" type="button" data-edit>编辑</button>`;
+        $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+        $('[data-edit]', s.el).addEventListener('click', () => { s.close(); openChainEdit(bid, item); });
+      }
+    }).catch(() => {
+      s.el.querySelector('.cd-loading').textContent = '加载失败，请重试';
+    });
+  }
+
+  /* 编辑路线上的小目标 */
+  function openChainEdit(bid, c) {
+    const s = openSheet({
+      title: '编辑小目标',
+      width: 440,
+      body: `
+        <label class="fg-field">标题（必填）
+          <input id="ce-title" type="text" maxlength="30" value="${esc(c.title)}"/>
+        </label>
+        <label class="fg-field">说明
+          <textarea id="ce-desc" rows="2" maxlength="200">${esc(c.description || '')}</textarea>
+        </label>
+        <label class="fg-field">验收标准
+          <textarea id="ce-crit" rows="3" maxlength="500">${esc(c.accept_criteria || '')}</textarea>
+        </label>
+        <label class="fg-field">计划日期
+          <input id="ce-date" type="date" value="${c.planned_date || ''}"/>
+        </label>`,
+      actions: `<button class="text-btn" type="button" data-cancel>取消</button>
+        <button class="wood-btn" type="button" data-ok>保存</button>`,
+    });
+    $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+    $('[data-ok]', s.el).addEventListener('click', async () => {
+      const title = $('#ce-title', s.el).value.trim();
+      if (!title) { toast('标题必填'); return; }
+      try {
+        await API.patch(`/biggoals/${bid}/goals/${c.id}`, {
+          title,
+          description: $('#ce-desc', s.el).value.trim(),
+          accept_criteria: $('#ce-crit', s.el).value.trim(),
+          planned_date: $('#ce-date', s.el).value || undefined,
+        });
+        toast('已保存');
+        s.close();
+        await loadAll();
+      } catch (e) { toast(e.message || '保存失败'); }
+    });
   }
 
   /* 右栏：大目标路线 */
@@ -2396,7 +2545,7 @@
         <div class="big-actions">
           <button class="wood-btn wood-btn-sm" type="button" data-chain-add="${b.id}">+ 加个小目标</button>
           <button class="text-btn" type="button" data-big-shift="${b.id}">整体顺延</button>
-          <button class="text-btn" type="button" data-zoowy="${b.id}">让荔子拆</button>
+          <button class="text-btn" type="button" data-bd-decompose="${b.id}">✨ 让荔子拆解</button>
         </div>
       </section>`;
     }).join('');
@@ -4926,7 +5075,7 @@
   /* ═══════════════════════════════════════════════════════
      事件与启动
      ═══════════════════════════════════════════════════════ */
-  const titles = { today: '首页', goals: '目标', wish: '愿望单', groups: '小组', us: '我们', data: '我的' };
+  const titles = { today: '首页', goals: '任务', wish: '愿望单', groups: '小组', us: '我们', data: '我的' };
   const tabs = $$('.tab');
   const tabsEl = $('#tabs');
   const ink = $('#tabInk');
@@ -5228,8 +5377,8 @@
     }
     const bigOpen = t.closest('[data-big-open]');
     if (bigOpen) { openBigDetail(bigOpen.dataset.bigOpen); return; }
-    const zoowyBtn = t.closest('[data-zoowy]');
-    if (zoowyBtn) { openZoowy(zoowyBtn.dataset.zoowy); return; }
+    const decomposeBtn = t.closest('[data-bd-decompose]');
+    if (decomposeBtn) { openDecomposePreview(decomposeBtn.dataset.bdDecompose); return; }
     const shiftBtn = t.closest('[data-big-shift]');
     if (shiftBtn) { openBigShift(shiftBtn.dataset.bigShift); return; }
     if (t.closest('[data-new-biggoal]')) { openBigGoalForm(null); return; }

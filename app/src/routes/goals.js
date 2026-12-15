@@ -423,7 +423,7 @@ module.exports = function goalsRoutes(db) {
   r.put('/goals/:id', mw.requireUser, mw.requireGoalOwner, async (req, res, next) => {
     try {
       const g = req.goal;
-      if (['achieved', 'abandoned', 'archived'].includes(g.status)) {
+      if (['reviewing', 'achieved', 'abandoned', 'archived'].includes(g.status)) {
         return res.status(400).json({ error: '该状态的目标不能编辑' });
       }
       const errors = validateGoalBody(req.body, true);

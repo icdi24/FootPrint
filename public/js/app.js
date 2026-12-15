@@ -33,7 +33,7 @@ const App = (() => {
 
   const TABS = [
     { key: 'home', label: '首页', icon: 'home' },
-    { key: 'goals', label: '目标', icon: 'target' },
+    { key: 'goals', label: '任务', icon: 'target' },
     { key: 'us', label: '荔行', icon: 'us' },
     { key: 'me', label: '我的', icon: 'me' },
   ];
