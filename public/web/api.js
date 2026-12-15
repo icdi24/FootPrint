@@ -198,6 +198,7 @@
     createBlock: (payload) => api.post('/schedule/blocks', payload),
     updateBlock: (id, patch) => api.patch(`/schedule/blocks/${id}`, patch),
     deleteBlock: (id, revision) => api.del(`/schedule/blocks/${id}${Number.isInteger(revision) ? `?revision=${revision}` : ''}`),
+    unscheduleBlock: (id, revision) => api.post(`/schedule/blocks/${id}/unschedule`, Number.isInteger(revision) ? { revision } : {}),
     importDaily: (date) => api.post('/schedule/import-daily', date ? { date } : {}),
   };
 

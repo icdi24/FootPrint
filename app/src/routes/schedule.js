@@ -22,6 +22,62 @@ function hhmmToMin(s) {
   return Number(m[1]) * 60 + Number(m[2]);
 }
 
+// 当天分钟数 -> HH:MM（冲突提示与详情用，24:00 边界用 1440 表示）
+function minToHHMM(m) {
+  const v = Math.max(0, Math.min(1440, Math.round(m)));
+  return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`;
+}
+
+// 某待办当前的已排时长与活跃分段数（零表变更，纯查询计算；忽略 ignoreId 用于 PATCH 排除自身）
+async function todoScheduleStats(c, userId, todoId, ignoreId = 0) {
+  const row = await c.get(
+    `SELECT COALESCE(SUM(duration_min), 0)::integer AS scheduled_minutes, COUNT(*)::integer AS active_block_count
+       FROM schedule_blocks
+      WHERE user_id = ? AND source_type = 'todo' AND source_id = ? AND deleted_at IS NULL AND id <> ?`,
+    [userId, todoId, ignoreId]
+  );
+  return {
+    scheduledMinutes: Number(row.scheduled_minutes || 0),
+    activeBlockCount: Number(row.active_block_count || 0),
+  };
+}
+
+// 待办剩余可排时长（estimated_minutes 兜底 30）
+function remainingMinutesOf(todo, scheduledMinutes) {
+  const estimated = Number((todo && todo.estimated_minutes != null) ? todo.estimated_minutes : 30);
+  return Math.max(0, estimated - scheduledMinutes);
+}
+
+// 手牌池查询：未完成未删除的待办，且「未排过」或「仍有 ≥15 分钟剩余可排时长」。
+// 已排满（有活跃分段且剩余 <15）不再出现，防止重复派发。
+const POOL_TODO_SQL = `
+  SELECT t.*, s.scheduled_minutes, s.active_block_count
+    FROM todos t
+    LEFT JOIN LATERAL (
+      SELECT COALESCE(SUM(duration_min), 0)::integer AS scheduled_minutes, COUNT(*)::integer AS active_block_count
+        FROM schedule_blocks sb
+       WHERE sb.user_id = t.user_id AND sb.source_type = 'todo' AND sb.source_id = t.id AND sb.deleted_at IS NULL
+    ) s ON TRUE
+   WHERE t.user_id = ? AND t.deleted_at IS NULL AND t.done = 0
+     AND (s.active_block_count = 0 OR GREATEST(0, COALESCE(t.estimated_minutes, 30) - s.scheduled_minutes) >= 15)
+   ORDER BY t.id DESC`;
+
+// 手牌条目 DTO：附带剩余时长相关字段，供前端多段徽章与再排入默认时长使用
+function poolTodoDto(t) {
+  const scheduledMinutes = Number(t.scheduled_minutes || 0);
+  return {
+    id: Number(t.id),
+    title: t.title,
+    estimatedMinutes: Number(t.estimated_minutes != null ? t.estimated_minutes : 30),
+    scheduledMinutes,
+    remainingMinutes: remainingMinutesOf(t, scheduledMinutes),
+    activeBlockCount: Number(t.active_block_count || 0),
+    bigGoalId: t.big_goal_id != null ? Number(t.big_goal_id) : null,
+    dateTag: t.date_tag,
+    dueDate: t.due_date || null,
+  };
+}
+
 function blockRow(r) {
   return {
     id: Number(r.id),
@@ -49,27 +105,30 @@ async function ownedBlock(c, req) {
     'SELECT * FROM schedule_blocks WHERE user_id = ? AND id = ? AND deleted_at IS NULL', [req.user.id, id]
   );
   if (!block) throw scheduleError(404, '时间块不存在');
-  const revision = req.method === 'DELETE' && req.query.revision !== undefined
-    ? Number(req.query.revision) : req.body?.revision;
+  // revision 统一支持 query 与 body（DELETE 走 query，PATCH/unschedule 走 body），
+  // 提供且不匹配即并发冲突，防止覆盖他人已保存的改动。
+  const raw = req.body?.revision !== undefined ? req.body.revision : req.query.revision;
+  const revision = raw === undefined || raw === null || raw === '' ? undefined : Number(raw);
   if (revision !== undefined && revision !== block.revision) {
-    throw scheduleError(409, '时间块已修改，请刷新后重试');
+    throw scheduleError(409, '该日程已被更新，请刷新后重试');
   }
   return block;
 }
 
-async function ownedSource(c, userId, type, value, ignoreId = 0) {
+async function ownedSource(c, userId, type, value, ignoreId = 0, durationMin = 0) {
   const id = value === null || value === undefined || value === '' ? null : Number(value);
   if (id !== null && (!Number.isInteger(id) || id < 1 || id > 2147483647)) throw scheduleError(400, '关联编号无效');
   if (type === 'todo') {
     const todo = await c.get(
-      'SELECT id FROM todos WHERE id = ? AND user_id = ? AND deleted_at IS NULL AND done = 0', [id, userId]
+      'SELECT id, estimated_minutes FROM todos WHERE id = ? AND user_id = ? AND deleted_at IS NULL AND done = 0', [id, userId]
     );
     if (!todo) throw scheduleError(400, '关联的待办不存在、已完成或不属于你');
-    const duplicate = await c.get(
-      `SELECT id FROM schedule_blocks WHERE user_id = ? AND source_type = 'todo' AND source_id = ?
-         AND deleted_at IS NULL AND id <> ? LIMIT 1`, [userId, id, ignoreId]
-    );
-    if (duplicate) throw scheduleError(409, '这条待办已有时间块');
+    // 多段安排：首段任意合法时长；已有分段时，仅当剩余可排时长足够才允许再派发
+    const { scheduledMinutes, activeBlockCount } = await todoScheduleStats(c, userId, id, ignoreId);
+    const remaining = remainingMinutesOf(todo, scheduledMinutes);
+    if (activeBlockCount >= 1 && (remaining < 15 || durationMin > remaining)) {
+      throw scheduleError(409, '该待办已排满或剩余时长不足，不能重复派发');
+    }
   } else if (id !== null && (type === 'daily' || type === 'mini')) {
     const goal = await c.get('SELECT id FROM goals WHERE id = ? AND owner_id = ?', [id, userId]);
     if (!goal) throw scheduleError(400, '关联的目标不存在或不属于你');
@@ -77,17 +136,23 @@ async function ownedSource(c, userId, type, value, ignoreId = 0) {
   return id;
 }
 
-async function conflictsWithSchedule(c, userId, date, start, duration, ignoreId = 0) {
+// 找到与给定时段重叠的第一条日程（跨日边界取相邻两天；排除 ignoreId 自身）
+async function findScheduleConflict(c, userId, date, start, duration, ignoreId = 0) {
   const rows = await c.all(
-    `SELECT block_date, start_min, duration_min FROM schedule_blocks WHERE user_id = ? AND deleted_at IS NULL
+    `SELECT block_date, start_min, duration_min, title FROM schedule_blocks WHERE user_id = ? AND deleted_at IS NULL
        AND id <> ? AND block_date BETWEEN ? AND ?`,
     [userId, ignoreId, addDaysStr(date, -1), date]
   );
   const from = localMinute(date, start);
-  return rows.some((row) => {
+  for (const row of rows) {
     const other = localMinute(row.block_date, row.start_min);
-    return from < other + row.duration_min && other < from + duration;
-  });
+    if (from < other + row.duration_min && other < from + duration) return row;
+  }
+  return null;
+}
+
+async function conflictsWithSchedule(c, userId, date, start, duration, ignoreId = 0) {
+  return Boolean(await findScheduleConflict(c, userId, date, start, duration, ignoreId));
 }
 
 module.exports = function scheduleRoutes(db) {
@@ -108,26 +173,12 @@ module.exports = function scheduleRoutes(db) {
            ORDER BY block_date, start_min, id`, [req.user.id, from, to]
         ),
         // 同一快照读取手牌和时间轴，避免并发移动时在两处同时显示。
-        poolTodos: await c.all(
-          `SELECT t.* FROM todos t
-           WHERE t.user_id = ? AND t.deleted_at IS NULL AND t.done = 0
-             AND NOT EXISTS (SELECT 1 FROM schedule_blocks sb
-                             WHERE sb.user_id = t.user_id AND sb.source_type = 'todo'
-                               AND sb.source_id = t.id AND sb.deleted_at IS NULL)
-           ORDER BY t.id DESC`, [req.user.id]
-        ),
+        poolTodos: await c.all(POOL_TODO_SQL, [req.user.id]),
       }), { readOnly: true });
       res.json({
         from, to,
         blocks: blocks.map(blockRow),
-        pool: poolTodos.map((t) => ({
-          id: Number(t.id),
-          title: t.title,
-          estimatedMinutes: Number(t.estimated_minutes),
-          bigGoalId: t.big_goal_id != null ? Number(t.big_goal_id) : null,
-          dateTag: t.date_tag,
-          dueDate: t.due_date || null,
-        })),
+        pool: poolTodos.map(poolTodoDto),
       });
     } catch (e) { next(e); }
   });
@@ -136,25 +187,8 @@ module.exports = function scheduleRoutes(db) {
   r.get('/schedule/pool', mw.requireUser, async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     try {
-      const poolTodos = await db.all(
-        `SELECT t.* FROM todos t
-         WHERE t.user_id = ? AND t.deleted_at IS NULL AND t.done = 0
-           AND NOT EXISTS (SELECT 1 FROM schedule_blocks sb
-                           WHERE sb.user_id = t.user_id AND sb.source_type = 'todo'
-                             AND sb.source_id = t.id AND sb.deleted_at IS NULL)
-         ORDER BY t.id DESC`,
-        [req.user.id]
-      );
-      res.json({
-        pool: poolTodos.map((t) => ({
-          id: Number(t.id),
-          title: t.title,
-          estimatedMinutes: Number(t.estimated_minutes),
-          bigGoalId: t.big_goal_id != null ? Number(t.big_goal_id) : null,
-          dateTag: t.date_tag,
-          dueDate: t.due_date || null,
-        })),
-      });
+      const poolTodos = await db.all(POOL_TODO_SQL, [req.user.id]);
+      res.json({ pool: poolTodos.map(poolTodoDto) });
     } catch (e) { next(e); }
   });
 
@@ -176,7 +210,7 @@ module.exports = function scheduleRoutes(db) {
     if (!title || title.length > 60) throw scheduleError(400, '名称需为 1–60 字');
     const note = String(b.note || '').trim().slice(0, 1000);
 
-    const sourceId = await ownedSource(c, req.user.id, sourceType, b.source_id);
+    const sourceId = await ownedSource(c, req.user.id, sourceType, b.source_id, 0, durationMin);
     if (await conflictsWithSchedule(c, req.user.id, b.block_date, startMin, durationMin)) {
       throw scheduleError(409, '与已有排程冲突，请换一个时段');
     }
@@ -222,16 +256,32 @@ module.exports = function scheduleRoutes(db) {
       }
       sets.push('duration_min = ?'); params.push(durationMin);
     }
-    // 移动/拉伸后兜底校验不跨天
+    // 移动/拉伸后兜底校验不跨天（结束必须晚于开始且不越 24:00 边界）
     const newStart = b.start_min !== undefined ? Number(b.start_min) : block.start_min;
     const newDur = b.duration_min !== undefined ? Number(b.duration_min) : block.duration_min;
     const newDate = b.block_date ?? block.block_date;
     const moved = newDate !== block.block_date || newStart !== block.start_min || newDur !== block.duration_min;
-    if (moved && newStart + newDur > 1440) {
-      throw scheduleError(400, '时间块超出当天 24:00');
+    if (newStart + newDur > 1440) {
+      throw scheduleError(400, '结束时间超出当天 24:00');
     }
-    if (moved && await conflictsWithSchedule(c, req.user.id, newDate, newStart, newDur, block.id)) {
-      throw scheduleError(409, '与已有排程冲突，请换一个时段');
+    if (moved) {
+      const conflict = await findScheduleConflict(c, req.user.id, newDate, newStart, newDur, block.id);
+      if (conflict) {
+        throw scheduleError(409,
+          `与「${conflict.title}」（${conflict.block_date} ${minToHHMM(conflict.start_min)}–${minToHHMM(conflict.start_min + conflict.duration_min)}）冲突，请换一个时段`);
+      }
+    }
+    // 多段待办：存在其它活跃分段时，改时长需保证 other_scheduled + 新时长 ≤ estimated_minutes；
+    // 单段时保持允许用户自由调整时长。
+    const finalType = b.source_type !== undefined ? b.source_type : block.source_type;
+    const finalSourceId = b.source_id !== undefined ? b.source_id : block.source_id;
+    if (finalType === 'todo' && finalSourceId != null && b.duration_min !== undefined) {
+      const stats = await todoScheduleStats(c, req.user.id, Number(finalSourceId), block.id);
+      const todo = await c.get('SELECT estimated_minutes FROM todos WHERE id = ? AND user_id = ?', [Number(finalSourceId), req.user.id]);
+      const estimated = Number((todo && todo.estimated_minutes != null) ? todo.estimated_minutes : 30);
+      if (stats.activeBlockCount >= 1 && stats.scheduledMinutes + newDur > estimated) {
+        throw scheduleError(400, `剩余可排时长不足，最多还能排 ${Math.max(0, estimated - stats.scheduledMinutes)} 分钟`);
+      }
     }
     if (b.title !== undefined) {
       const title = String(b.title).trim();
@@ -254,7 +304,7 @@ module.exports = function scheduleRoutes(db) {
     if (b.source_type !== undefined || b.source_id !== undefined) {
       const type = b.source_type === undefined ? block.source_type : b.source_type;
       if (!SOURCE_TYPES.includes(type)) throw scheduleError(400, 'source_type 非法');
-      const sourceId = await ownedSource(c, req.user.id, type, b.source_id === undefined ? block.source_id : b.source_id, block.id);
+      const sourceId = await ownedSource(c, req.user.id, type, b.source_id === undefined ? block.source_id : b.source_id, block.id, newDur);
       sets.push('source_type = ?', 'source_id = ?'); params.push(type, sourceId);
     }
 
@@ -262,6 +312,13 @@ module.exports = function scheduleRoutes(db) {
     sets.push('updated_at = ?', 'revision = revision + 1'); params.push(nowIso());
     params.push(req.user.id, block.id);
     const row = await c.get(`UPDATE schedule_blocks SET ${sets.join(', ')} WHERE user_id = ? AND id = ? RETURNING *`, params);
+    // 时间或提醒开关变化时，取消该 block 旧的未取消提醒，保证刷新提醒列表立即按新时间生效
+    if (moved || b.remind !== undefined) {
+      await c.run(
+        `UPDATE schedule_reminders SET cancelled_at = ?, revision = revision + 1
+          WHERE user_id = ? AND source_type = 'block' AND source_id = ? AND cancelled_at IS NULL`, [nowIso(), req.user.id, block.id]
+      );
+    }
     if (row.source_type === 'todo' && (moved || row.source_id !== block.source_id)) {
       await c.run(
         `UPDATE todos SET schedule_deferred_until = NULL, updated_at = ?
@@ -274,9 +331,55 @@ module.exports = function scheduleRoutes(db) {
   // 软删除 / 移回手牌栏
   r.delete('/schedule/blocks/:id', mw.requireUser, scheduleMutation(db, async (req, c) => {
     const block = await ownedBlock(c, req);
+    const now = nowIso();
     await c.run('UPDATE schedule_blocks SET deleted_at = ?, updated_at = ?, revision = revision + 1 WHERE user_id = ? AND id = ?',
-      [nowIso(), nowIso(), req.user.id, block.id]);
+      [now, now, req.user.id, block.id]);
+    // 同一事务内取消该 block 关联的未取消提醒
+    await c.run(
+      `UPDATE schedule_reminders SET cancelled_at = ?, revision = revision + 1
+        WHERE user_id = ? AND source_type = 'block' AND source_id = ? AND cancelled_at IS NULL`, [now, req.user.id, block.id]
+    );
     return { ok: true };
+  }));
+
+  // 原子「移回手牌 / 取消排程」：软删除仅此一条 schedule_blocks，绝不删除 todos/goals；
+  // 来源硬保护：仅 source_type === custom（手动独立块/课表）禁止退回手牌，走「删除日程」；
+  // todo/daily/mini 一律允许本人拖回手牌（存量旧块也不因 fixed=true 被拦截）。
+  r.post('/schedule/blocks/:id/unschedule', mw.requireUser, scheduleMutation(db, async (req, c) => {
+    const block = await ownedBlock(c, req);
+    if (block.source_type === 'custom') {
+      throw scheduleError(400, '独立日程不可移回手牌，请使用删除日程');
+    }
+    if (!['todo', 'daily', 'mini'].includes(block.source_type)) {
+      throw scheduleError(400, '该来源不可移回手牌，请使用删除日程');
+    }
+    const now = nowIso();
+    const row = await c.get(
+      `UPDATE schedule_blocks SET deleted_at = ?, updated_at = ?, revision = revision + 1
+        WHERE user_id = ? AND id = ? RETURNING *`, [now, now, req.user.id, block.id]
+    );
+    // 同一事务内取消该 block 关联的未取消提醒
+    await c.run(
+      `UPDATE schedule_reminders SET cancelled_at = ?, revision = revision + 1
+        WHERE user_id = ? AND source_type = 'block' AND source_id = ? AND cancelled_at IS NULL`, [now, req.user.id, block.id]
+    );
+    let remainingMinutes = null;
+    let activeBlockCount = null;
+    if (row.source_type === 'todo' && row.source_id != null) {
+      const stats = await todoScheduleStats(c, req.user.id, row.source_id);
+      const todo = await c.get('SELECT estimated_minutes FROM todos WHERE id = ? AND user_id = ?', [row.source_id, req.user.id]);
+      remainingMinutes = remainingMinutesOf(todo, stats.scheduledMinutes);
+      activeBlockCount = stats.activeBlockCount;
+    }
+    return {
+      ok: true,
+      block: blockRow(row),
+      source_type: row.source_type,
+      source_id: row.source_id,
+      returned_to_pool: row.source_type === 'todo',
+      remaining_minutes: remainingMinutes,
+      active_block_count: activeBlockCount,
+    };
   }));
 
   // 一键精准导入指定日期的日常目标：
