@@ -74,6 +74,9 @@ const api = {
   deleteBlock(id, revision) {
     return this.delete(`/api/schedule/blocks/${id}${Number.isInteger(revision) ? `?revision=${revision}` : ''}`);
   },
+  unscheduleBlock(id, revision) {
+    return this.post(`/api/schedule/blocks/${id}/unschedule`, Number.isInteger(revision) ? { revision } : {});
+  },
   importDaily(date) { return this.post('/api/schedule/import-daily', date ? { date } : {}); },
   async upload(file, kind) {
     let ext = (file.name.split('.').pop() || 'jpg').toLowerCase();

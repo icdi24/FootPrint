@@ -28,7 +28,7 @@
     state.blocks = (range.blocks || []).map((b) => ({
       id: b.id, sourceType: b.sourceType, sourceId: b.sourceId,
       title: b.title, note: b.note, startMin: b.startMin, durationMin: b.durationMin,
-      done: !!b.done, remind: !!b.remind, revision: b.revision,
+      done: !!b.done, remind: !!b.remind, revision: b.revision, fixed: !!b.fixed,
     }));
     state.pool = range.pool || [];
     return true;
@@ -53,6 +53,9 @@
         scrollParent: wrap, pxPerHour: pxH, onChange: scheduleFeedback,
         onTap: (b) => openDetail(b),
         onDrop: (todoId, start, dur) => placeAt(todoId, start, dur),
+        dropZoneEl: ensureDropZone(),
+        onDragStateChange: (s) => dropZoneState(s),
+        onUnschedule: (block) => unscheduleBlock(block),
       });
       lockHeight(wrap, timeline, pxH);
       // 松手放置后保持放大（老板规则 3），重绘后还原放大视野
@@ -99,8 +102,65 @@
     return {
       updateBlock: (id, patch) => A.updateBlock(id, patch),
       createBlock: (payload) => A.createBlock(payload),
-      deleteBlock: (id) => A.deleteBlock(id),
+      deleteBlock: (id, revision) => A.deleteBlock(id, revision),
+      unscheduleBlock: (id, revision) => A.unscheduleBlock(id, revision),
     };
+  }
+
+  /* 桌面「移回手牌」落区：动态挂到 #schPool，叠加显示（不改 index.html） */
+  function ensureDropZone() {
+    const pool = $('#schPool');
+    if (!pool) return null;
+    let el = pool.querySelector('.sch-drop-zone');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'sch-drop-zone';
+      el.setAttribute('aria-hidden', 'true');
+      el.innerHTML = '<span class="dz-label">拖到这里取消排程</span>';
+      pool.appendChild(el);
+    }
+    return el;
+  }
+
+  function dropZoneState(s) {
+    const pool = $('#schPool');
+    if (!pool) return;
+    const el = pool.querySelector('.sch-drop-zone') || ensureDropZone();
+    if (!el) return;
+    el.classList.toggle('is-active', !!s.active);
+    el.classList.toggle('is-drop-ready', !!s.hit);
+  }
+
+  function refreshReminders() {
+    window.FP_SCHEDULE_ASSISTANT?.resumeNotifications?.();
+  }
+
+  async function unscheduleBlock(block) {
+    const A = window.FP_API;
+    try {
+      const res = await A.unscheduleBlock(block.id, block.revision);
+      await refresh();
+      refreshReminders();
+      toast(block.sourceType === 'todo'
+        ? (res.active_block_count > 0 ? `已移回手牌，剩余 ${res.remaining_minutes} 分钟` : '已移回手牌')
+        : '已取消本次排程，原目标已保留', false);
+      return true;
+    } catch (e) {
+      if (e.payload?.code !== 'session_changed') toast(e.message || '移回手牌失败', true);
+      return false;
+    }
+  }
+
+  function defaultTodoMinutes(t) {
+    if (!t) return 30;
+    if (t.activeBlockCount > 0) return Math.max(15, t.remainingMinutes || 0);
+    return Math.max(15, t.estimatedMinutes || 30);
+  }
+
+  function fmtDuration(min) {
+    if (min < 60) return `${min} 分钟`;
+    const h = Math.floor(min / 60); const m = min % 60;
+    return m ? `${h} 小时 ${m} 分钟` : `${h} 小时`;
   }
 
   function renderPool() {
@@ -113,6 +173,7 @@
            aria-label="待办 ${esc(t.title)}，点击排入日程，或拖到时间轴落位">
         <div class="pc-title">${esc(t.title)}</div>
         <div class="pc-meta">${t.estimatedMinutes ? t.estimatedMinutes + '′' : '待办'}${t.dueDate ? ' · 截 ' + fmtDateShort(t.dueDate) : ''}</div>
+        ${t.activeBlockCount > 0 && t.remainingMinutes > 0 ? `<span class="pc-remain">剩余 ${t.remainingMinutes} 分钟</span>` : ''}
       </div>`).join('');
     list.querySelectorAll('.sch-pool-card').forEach((card) => {
       card.addEventListener('click', () => quickPlace(Number(card.dataset.id)));
@@ -126,7 +187,7 @@
       handDrag = window.SCH_TIMELINE.makeHandDrag({
         handRoot: list,
         timeline,
-        durationOf: (id) => { const t = state.pool.find((x) => x.id === id); return Math.max(15, (t && t.estimatedMinutes) || 30); },
+        durationOf: (id) => { const t = state.pool.find((x) => x.id === id); return defaultTodoMinutes(t); },
         onDrop: (todoId, start, dur) => placeAt(todoId, start, dur),
       });
     }
@@ -156,7 +217,7 @@
   async function quickPlace(todoId) {
     const E = window.SCH_ENGINE; const A = window.FP_API;
     const t = state.pool.find((x) => x.id === todoId); if (!t) return;
-    const dur = Math.max(15, t.estimatedMinutes || 30);
+    const dur = defaultTodoMinutes(t);
     const start = E.firstQuickSlot(state.date, dur, state.blocks);
     if (start == null) return toast('当天没有足够空档，请换一天', true);
     try {
@@ -231,38 +292,106 @@
   function openDetail(block) {
     const E = window.SCH_ENGINE; const A = window.FP_API;
     const layer = document.getElementById('sheetLayer'); if (!layer) return;
+    const canReturn = E.canReturnToHand(block);
+    const startMin = Number(block.startMin) || 0;
+    const endMin = startMin + (Number(block.durationMin) || 0);
+    const endIs24 = endMin >= 1440;
+    const typeInfo = block.fixed && block.sourceType !== 'custom'
+      ? { label: '课表固定', cls: 'fixed' }
+      : { label: { daily: '每日目标', mini: '阶段目标', todo: '待办', custom: '手动日程' }[block.sourceType] || '自定义', cls: block.sourceType || 'custom' };
+
     const back = document.createElement('div');
     back.className = 'sheet-backdrop';
     back.dataset.scheduleSheet = '';
-    const typeLabel = { daily: '日常修行', mini: '小目标', todo: '待办', custom: '自定义' }[block.sourceType] || '自定义';
-    back.innerHTML = `<div class="sheet" style="max-width:380px;">
+    back.innerHTML = `<div class="sheet" style="max-width:400px;">
       <div class="sheet-head"><h2>${esc(block.title)}</h2></div>
-      <div class="sheet-body" style="font-size:13px;line-height:1.8;">
-        <div><b>时段：</b>${E.minToHHMM(block.startMin)}–${E.minToHHMM(block.startMin + block.durationMin)}</div>
-        <div><b>时长：</b>${block.durationMin} 分钟</div>
-        <div><b>类型：</b>${typeLabel}</div>
-        <div><b>状态：</b>${block.done ? '已完成' : '进行中'}</div>
-        ${block.note ? `<div><b>备注：</b>${esc(block.note)}</div>` : ''}
-        <p style="font-size:11px;color:var(--ink-3);margin:8px 0 0;">拖块主体移动，拖右侧上、下手柄调整开始或结束时间。</p>
+      <div class="sheet-body sch-detail">
+        <div class="sd-row"><span class="sd-label">来源</span><span class="sd-tag sd-tag-${typeInfo.cls}">${typeInfo.label}</span></div>
+        <div class="sd-row"><span class="sd-label">状态</span><span class="sd-val">${block.done ? '已完成' : '进行中'}</span></div>
+        ${block.note ? `<div class="sd-row"><span class="sd-label">备注</span><span class="sd-val">${esc(block.note)}</span></div>` : ''}
+        <div class="sd-time-grid">
+          <label class="sd-time-field"><span class="sd-label">开始时间</span>
+            <input type="time" id="sd-start" value="${E.minToHHMM(startMin)}" inputmode="numeric"></label>
+          <label class="sd-time-field"><span class="sd-label">结束时间</span>
+            <span class="sd-time-end">
+              <input type="time" id="sd-end" value="${E.minToHHMM(endIs24 ? 1439 : endMin)}" ${endIs24 ? 'disabled' : ''} inputmode="numeric">
+              <span class="sd-end24"><input type="checkbox" id="sd-end24" ${endIs24 ? 'checked' : ''}><i>24:00</i></span>
+            </span></label>
+        </div>
+        <div class="sd-duration" id="sd-duration"></div>
+        <div class="sd-error" id="sd-error" hidden></div>
       </div>
       <div class="sheet-actions">
-        <button class="text-btn" type="button" data-cancel>关闭</button>
+        <button class="text-btn" type="button" data-cancel>取消</button>
         <button class="text-btn" type="button" data-toggle>${block.done ? '标记未完成' : '标记完成'}</button>
-        <button class="wood-btn wood-btn-danger" type="button" data-del>删除</button>
+        <button class="wood-btn wood-btn-danger" type="button" data-remove>${canReturn ? '移回手牌' : '删除日程'}</button>
+        <button class="wood-btn" type="button" data-save>保存</button>
       </div></div>`;
     layer.appendChild(back);
     requestAnimationFrame(() => back.classList.add('is-on'));
     const close = () => { back.classList.remove('is-on'); setTimeout(() => back.remove(), 220); };
     back.addEventListener('click', (e) => { if (e.target === back) close(); });
+
+    const startInput = back.querySelector('#sd-start');
+    const endInput = back.querySelector('#sd-end');
+    const end24 = back.querySelector('#sd-end24');
+    const durEl = back.querySelector('#sd-duration');
+    const errEl = back.querySelector('#sd-error');
+    const readTime = () => {
+      const s = E.hhmmToMin(startInput.value);
+      const e = end24.checked ? 1440 : E.hhmmToMin(endInput.value);
+      return { startMin: s, endMin: e, durationMin: (s == null || e == null) ? null : e - s };
+    };
+    const validate = () => {
+      const s = readTime();
+      if (s.startMin == null || s.endMin == null) { errEl.textContent = '请填写有效的开始与结束时间'; errEl.hidden = false; return null; }
+      if (s.endMin <= s.startMin) { errEl.textContent = '结束时间必须晚于开始时间'; errEl.hidden = false; return null; }
+      if (s.durationMin < 15) { errEl.textContent = '持续时长不能少于 15 分钟'; errEl.hidden = false; return null; }
+      if (s.endMin > 1440 || s.startMin > 1439) { errEl.textContent = '超出当日 00:00–24:00 边界'; errEl.hidden = false; return null; }
+      errEl.hidden = true; errEl.textContent = '';
+      return s;
+    };
+    const refreshDur = () => {
+      const s = readTime();
+      if (s.startMin == null || s.endMin == null) { durEl.textContent = ''; return; }
+      if (s.endMin <= s.startMin) { durEl.textContent = '持续时长：—'; return; }
+      durEl.textContent = `持续时长：${fmtDuration(s.durationMin)}`;
+    };
+    end24.addEventListener('change', () => { endInput.disabled = end24.checked; refreshDur(); });
+    [startInput, endInput].forEach((el) => el.addEventListener('input', refreshDur));
+    refreshDur();
+
     back.querySelector('[data-cancel]').addEventListener('click', close);
     back.querySelector('[data-toggle]').addEventListener('click', async () => {
       try { await A.updateBlock(block.id, { done: !block.done, revision: block.revision }); close(); await refresh(); }
       catch (e) { toast(e.message || '失败', true); }
     });
-    back.querySelector('[data-del]').addEventListener('click', async () => {
-      if (!confirm('删除这个时间块？')) return;
-      try { await A.deleteBlock(block.id, block.revision); close(); await refresh(); }
-      catch (e) { toast(e.message || '删除失败', true); }
+    back.querySelector('[data-remove]').addEventListener('click', async () => {
+      if (canReturn) {
+        try {
+          const res = await A.unscheduleBlock(block.id, block.revision);
+          close(); await refresh(); refreshReminders();
+          toast(block.sourceType === 'todo'
+            ? (res.active_block_count > 0 ? `已移回手牌，剩余 ${res.remaining_minutes} 分钟` : '已移回手牌')
+            : '已取消本次排程，原目标已保留', false);
+        } catch (e) { toast(e.message || '移回手牌失败', true); }
+      } else {
+        if (!confirm('删除这个时间块？')) return;
+        try { await A.deleteBlock(block.id, block.revision); close(); await refresh(); refreshReminders(); }
+        catch (e) { toast(e.message || '删除失败', true); }
+      }
+    });
+    back.querySelector('[data-save]').addEventListener('click', async () => {
+      const s = validate();
+      if (!s) return; // 保持弹窗打开、保留填写值
+      if (s.startMin === startMin && s.durationMin === block.durationMin) { close(); return; }
+      try {
+        await A.updateBlock(block.id, { start_min: s.startMin, duration_min: s.durationMin, revision: block.revision });
+        close(); await refresh(); refreshReminders();
+        toast('日程时间已更新');
+      } catch (e) {
+        errEl.textContent = e.message || '保存失败'; errEl.hidden = false;
+      }
     });
   }
 

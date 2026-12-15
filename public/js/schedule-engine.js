@@ -337,6 +337,14 @@
     return res;
   }
 
+  /* 判断某时间块能否「拖回手牌 / 取消排程」：
+     仅来源为待办/每日目标/阶段目标，且非固定（独立日程 custom 或课表固定 fixed 不可退回）。
+     resize-top / resize-bot 拉伸永远不触发本判断。 */
+  function canReturnToHand(block) {
+    return !!block && !block.fixed
+      && (block.sourceType === 'todo' || block.sourceType === 'daily' || block.sourceType === 'mini');
+  }
+
   window.SCH_ENGINE = {
     PX_PER_MIN, SNAP_MIN, MIN_DUR, HOUR_START, HOUR_END,
     EDGE_SCROLL_ZONE, EDGE_SCROLL_SPEED, DENSITY, WINDOW, WEEK_WINDOW, ZOOM, DRAG_ARM_PX,
@@ -345,7 +353,7 @@
     windowFor, compactSegments, buildSegments, minToY, yToMin, strictToMin, segmentsHeight, buildZoomSegments,
     compactPxPerHour, timelinePxPerHourFor, AXIS_STEP_MIN,
     totalHeightPx: () => (WINDOW.defEnd - WINDOW.defStart) / 60 * DENSITY.compact,
-    scheduleFrom, firstQuickSlot, reducedMotion,
+    scheduleFrom, firstQuickSlot, reducedMotion, canReturnToHand,
   };
 
   /* ═══════════════════════════════════════════════════════════════
@@ -373,6 +381,11 @@
       container, scrollParent, blocks,
       api: opts.api, date: opts.date,
       onChange: opts.onChange, onTap: opts.onTap, onDrop: opts.onDrop,
+      // 拖回手牌：宿主视图提供落区矩形查询钩子、拖拽态回调与取消排程回调。
+      getDropZoneRect: opts.getDropZoneRect || (opts.dropZoneEl
+        ? () => (opts.dropZoneEl.isConnected ? opts.dropZoneEl.getBoundingClientRect() : null) : null),
+      onDragStateChange: opts.onDragStateChange,
+      onUnschedule: opts.onUnschedule,
       pxCompact,
       segstate: {
         segs: E.compactSegments(win.from, win.to, pxCompact),
@@ -682,6 +695,7 @@
         max: Math.min(visible?.to ?? 1440, mode === 'resize-top' ? end - MIN_DUR : mode === 'move' ? 1440 - block.durationMin : 1440),
         pointerId: e.pointerId, pressY: e.clientY, moved: false,
         threshold: e.pointerType === 'touch' ? 8 : 4,
+        dropActive: false, dropHit: false,
       };
       // 先结束可能仍在播放的布局动画。重绘保留抓取节点与当前指针。
       if (inst.segstate.animating) inst.segstate.tl?.progress(1);
@@ -690,12 +704,49 @@
       document.addEventListener('pointermove', onPointerMove);
       document.addEventListener('pointerup', onPointerUp);
       document.addEventListener('pointercancel', cancelDrag);
+      document.addEventListener('keydown', onKeyDown);
     }
 
     function slot(d, edge) {
       if (d.mode === 'move') return { startMin: edge, durationMin: d.end - d.start };
       if (d.mode === 'resize-top') return { startMin: edge, durationMin: d.end - edge };
       return { startMin: d.start, durationMin: edge - d.start };
+    }
+
+    function onKeyDown(e) {
+      if (e.key === 'Escape') cancelDrag();
+    }
+
+    // 指针是否命中「移回手牌」落区（4px 容差，便于手指命中）
+    function hitDropZone(e) {
+      if (!inst.getDropZoneRect) return false;
+      const rect = inst.getDropZoneRect();
+      if (!rect || !rect.width || !rect.height) return false;
+      const pad = 4;
+      return e.clientX >= rect.left - pad && e.clientX <= rect.right + pad
+        && e.clientY >= rect.top - pad && e.clientY <= rect.bottom + pad;
+    }
+
+    function updateDropZone(d, e) {
+      if (d.mode !== 'move' || !canReturnToHand(d.block)) {
+        // 不可退回的块（custom / fixed）：不激活落区
+        if (d.dropActive) {
+          d.dropActive = false; d.dropHit = false;
+          d.el.classList.remove('is-returning');
+          inst.onDragStateChange?.({ active: false, hit: false });
+        }
+        return;
+      }
+      if (!d.dropActive) {
+        d.dropActive = true;
+        inst.onDragStateChange?.({ active: true, hit: false });
+      }
+      const hit = hitDropZone(e);
+      if (hit !== d.dropHit) {
+        d.dropHit = hit;
+        d.el.classList.toggle('is-returning', hit);
+        inst.onDragStateChange?.({ active: true, hit });
+      }
     }
 
     function onPointerMove(e) {
@@ -724,6 +775,8 @@
       inst._pointer = { x: e.clientX, y: e.clientY };
       showTip(e, d.mode === 'move' ? label : `${label} · ${durationMin}′`);
       showPreview(inst, startMin, durationMin, d.block.id);
+      // 移动模式下实时命中「移回手牌」落区（拉伸模式绝不触发）
+      updateDropZone(d, e);
     }
 
     function finishDrag() {
@@ -732,12 +785,18 @@
       document.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('pointerup', onPointerUp);
       document.removeEventListener('pointercancel', cancelDrag);
+      document.removeEventListener('keydown', onKeyDown);
       d.el.removeEventListener('lostpointercapture', cancelDrag);
       try { d.el.releasePointerCapture(d.pointerId); } catch (_) { /* 指针已结束 */ }
       d.el.classList.remove('dragging');
+      d.el.classList.remove('is-returning');
       container.classList.remove('is-dragging');
       hideTip();
       if (d.moved) hidePreview();
+      if (d.dropActive) {
+        d.dropActive = false; d.dropHit = false;
+        inst.onDragStateChange?.({ active: false, hit: false });
+      }
       return d;
     }
 
@@ -751,16 +810,19 @@
       if (!drag || drag.pointerId !== e.pointerId) return;
       // 触屏的最后一次位移有时只出现在 pointerup。
       onPointerMove(e);
+      const dropHit = drag.dropHit && drag.mode === 'move';
       const d = finishDrag();
       const { startMin, durationMin } = slot(d, d.snapped);
       if (window.__SCH_DEBUG_ON) {
         window.__SCH_LAST_DRAG = { mode: d.mode, moved: d.moved, origStart: d.start,
-          newStart: startMin, origDur: d.end - d.start, newDur: durationMin };
+          newStart: startMin, origDur: d.end - d.start, newDur: durationMin, droppedToHand: dropHit };
       }
       if (!d.moved) {
         if (d.mode === 'move') inst.onTap?.(d.block);
         return;
       }
+      // 命中明确落区 → 移回手牌 / 取消排程（松手在普通外部区域走下方复原分支）
+      if (dropHit) { void unschedule(d.block); return; }
       if (!hitAxis(inst, e)) { paint(inst); return; }
       const patch = {};
       if (startMin !== d.start) patch.start_min = startMin;
@@ -785,6 +847,23 @@
         if (!inst.destroyed) {
           paint(inst);
           await inst.onChange?.('conflict', err.message || '保存失败');
+        }
+      } finally {
+        saving = false;
+      }
+    }
+
+    /* 移回手牌：宿主 onUnschedule 负责请求/刷新/toast，返回 true 表示成功。
+       失败返回 false 或抛错时，立即 paint() 复原到原位置，绝不残留拖动位移。 */
+    async function unschedule(block) {
+      saving = true;
+      try {
+        const ok = inst.onUnschedule ? await inst.onUnschedule(block) : false;
+        if (!inst.destroyed && ok !== true) paint(inst);
+      } catch (err) {
+        if (!inst.destroyed) {
+          paint(inst);
+          await inst.onChange?.('conflict', (err && err.message) || '移回手牌失败');
         }
       } finally {
         saving = false;
