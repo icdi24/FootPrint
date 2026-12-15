@@ -753,9 +753,9 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
 /* ── 6. 详情浮层（复盘卡） ──────────────────────────────────── */
 .sch-detail { font-size: 12px; line-height: 1.8; }
 .sch-detail .sd-title {
-  font-family: var(--fmono); font-size: 14px; color: var(--ink);
+  font-family: var(--font-px, "FusionPixel"), sans-serif; font-size: 16px; color: var(--ink, #3E3125);
   padding-bottom: 6px; margin-bottom: 6px;
-  border-bottom: 2px dashed var(--line-strong);
+  border-bottom: 2px dashed var(--line-strong, #C9A875);
 }
 .sch-detail .sd-row {
   display: flex; align-items: baseline; gap: 8px; padding: 2px 0;
@@ -767,14 +767,17 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
 
 /* ── 6a. 详情改时：来源标签 + 起止时间编辑 + 校验提示 ─────────── */
 .sch-detail .sd-tag {
-  font-family: var(--fmono); font-size: 10px; line-height: 1.5;
-  padding: 0 6px; border: 1px solid var(--ol); background: var(--org-s); color: var(--org-d);
+  font-family: var(--font-px, "FusionPixel"), sans-serif;
+  font-size: 11px; line-height: 1.4;
+  padding: 2px 8px;
+  border: 2px solid;
+  border-radius: 0;
 }
-.sch-detail .sd-tag-todo { background: var(--gld); color: var(--ink); }
-.sch-detail .sd-tag-daily { background: var(--grn-s); color: var(--grn-d); }
-.sch-detail .sd-tag-mini { background: var(--org-s); color: var(--org-d); }
-.sch-detail .sd-tag-big { background: var(--gld-s, #F6E7C8); color: var(--gld-d, #8A6224); }
-.sch-detail .sd-tag-custom { background: var(--bg-2); color: var(--ink-2); }
+.sch-detail .sd-tag-todo { background: #FBEDD5; border-color: #E8953C; color: #8A4E0F; }
+.sch-detail .sd-tag-daily { background: #E2EFDA; border-color: #3F7C37; color: #2E6228; }
+.sch-detail .sd-tag-mini { background: #FBEDD5; border-color: #E8953C; color: #8A4E0F; }
+.sch-detail .sd-tag-big { background: #E0EAF6; border-color: #35608F; color: #35608F; }
+.sch-detail .sd-tag-custom { background: #F3E4C2; border-color: #A2703F; color: #5C4A36; }
 
 .sch-detail .sd-time-grid {
   display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px;
@@ -803,15 +806,25 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
   color: var(--red-deep, #93342B); background: rgba(180,74,64,.10);
   border: 1px solid var(--red, #B44A40);
 }
-.sch-detail .sd-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.sch-detail .sd-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .sch-detail .sd-btn {
-  height: 44px; width: 100%;
-  font-family: inherit; font-size: 12px; color: var(--ink);
-  background: var(--crd); border: 2px solid var(--ol);
-  box-shadow: var(--px-shadow); cursor: pointer;
+  min-height: 44px; width: 100%;
+  font-family: inherit; font-size: 12px;
+  color: var(--ink, #3E3125);
+  background: var(--card, #FFFDF6);
+  border: 2px solid var(--line-strong, #C9A875);
+  border-radius: 0;
+  box-shadow: 0 2px 0 var(--line-strong, #C9A875);
+  cursor: pointer;
+  transition: transform .06s linear, box-shadow .06s linear, background .12s linear;
 }
-.sch-detail .sd-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(59,46,34,.3); }
-.sch-detail .sd-btn--danger { background: var(--red, #B44A40); color: #FFFDF6; }
+.sch-detail .sd-btn:active { transform: translateY(2px); box-shadow: 0 0 0 var(--line-strong, #C9A875); }
+.sch-detail .sd-btn--danger {
+  background: var(--red, #B44A40); color: #FFFDF6;
+  border-color: var(--red-deep, #93342B);
+  box-shadow: 0 2px 0 var(--red-deep, #93342B);
+}
+.sch-detail .sd-btn--danger:active { box-shadow: 0 0 0 var(--red-deep, #93342B); }
 
 /* ── 6b. 「移回手牌」明确落区 ───────────────────────────────────
    手机端：固定底部落区条（拖起可退块时弹出）；桌面端：叠加在 #schPool 上。 */

@@ -577,6 +577,7 @@ const HomePage = {
     const body = document.createElement('div');
     body.className = 'sch-detail';
     body.innerHTML = `
+      <div class="sd-title">${UI.esc(block.title)}</div>
       <div class="sd-meta-bar">
         <span class="sd-tag sd-tag-${typeInfo.cls}">${typeInfo.label}</span>
         <span class="sd-status-pill${block.done ? ' is-done' : ''}">${block.done ? '已完成' : '进行中'}</span>
