@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>荔程碑 · 学院工作台</title>
+<link rel="stylesheet" href="web/styles.css">
+<style>
+  .hidden { display: none !important; }
+  body { background: var(--bg); background-image: var(--paper-grain); }
+  .sch-wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 40px; }
+  .sch-top { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .sch-top h1 { font: 20px var(--font-px); letter-spacing: .05em; color: var(--wood-deep); }
+  .sch-top .sp { flex: 1; }
+  .sch-top .chip, .sch-top .chip-btn { white-space: nowrap; flex: none; }
+  .sch-grid { display: grid; grid-template-columns: 190px 1fr; gap: 16px; align-items: start; }
+  .sch-nav { display: flex; flex-direction: column; gap: 8px; }
+  .sch-nav .chip-btn { justify-content: flex-start; width: 100%; }
+  .sch-main { padding: 18px 4px 22px; }
+  .sch-filter { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+  .rv-list { display: flex; flex-direction: column; gap: 12px; }
+  .rv-card {
+    display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center;
+    padding: 12px 14px; background: var(--paper);
+    border: 2px solid var(--wood-mid); box-shadow: var(--sh-px-sm);
+  }
+  .rv-who { font: 14px var(--font-px); color: var(--ink); }
+  .rv-who small { display: block; font-size: 12px; color: var(--ink-3); }
+  .rv-title { font: 14px var(--font-px); color: var(--wood-deep); margin-top: 2px; }
+  .rv-ev { font: 12px/1.9 var(--font-px); color: var(--ink-2); max-width: 380px; }
+  .rv-act { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+  .rv-state { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .rv-state .chip:not(.chip-muted) { background: var(--btn); border-color: var(--btn-dark); }
+  .sch-note { margin-top: 14px; font: 12px/1.9 var(--font-px); color: var(--ink-3); }
+  .sch-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 640px; }
+  .sch-form label { display: flex; flex-direction: column; gap: 4px; font: 13px var(--font-px); color: var(--ink-2); }
+  .sch-form input, .sch-form textarea {
+    padding: 8px 10px; font: 13px var(--font-px); color: var(--ink);
+    background: var(--paper); border: 2px solid var(--line-strong);
+  }
+  .sch-form .full { grid-column: 1 / -1; }
+  .sch-login { max-width: 420px; margin: 8vh auto 0; padding: 26px 24px; display: flex; flex-direction: column; gap: 12px; }
+  .sch-login h1 { font: 20px var(--font-px); color: var(--wood-deep); text-align: center; }
+  .sch-login label { display: flex; flex-direction: column; gap: 4px; font: 13px var(--font-px); color: var(--ink-2); }
+  .sch-login input, .sch-login select {
+    padding: 9px 10px; font: 13px var(--font-px); color: var(--ink);
+    background: var(--paper); border: 2px solid var(--line-strong);
+  }
+  .sch-err { font: 12px/1.9 var(--font-px); color: var(--berry-ink); min-height: 1em; }
+  .sch-toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+    padding: 8px 16px; font: 13px var(--font-px); color: var(--paper);
+    background: var(--wood-deep); border: 2px solid var(--wood-dark); box-shadow: 0 4px 0 rgba(0,0,0,.25);
+    opacity: 0; pointer-events: none; transition: opacity .16s var(--ease); max-width: 80vw;
+  }
+  .sch-toast.on { opacity: 1; }
+  .sch-mock { position: fixed; top: 0; left: 0; right: 0; text-align: center; font: 12px var(--font-px);
+    color: var(--paper); background: var(--berry-deep); padding: 3px 0; z-index: 9; }
+  @media (max-width: 760px) {
+    .sch-top { flex-wrap: wrap; gap: 8px; }
+    .sch-top h1 { font-size: 16px; }
+    .sch-grid { grid-template-columns: 1fr; }
+    .sch-nav { flex-direction: row; overflow-x: auto; }
+    .sch-nav .chip-btn { width: auto; flex: none; }
+    .rv-card { grid-template-columns: 1fr; }
+    .rv-act { flex-direction: row; }
+    .sch-form { grid-template-columns: 1fr; }
+    .sch-form input, .sch-form textarea, .sch-login input, .sch-login select, #q-activity { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="sch-mock hidden" id="mock-banner">模拟模式：未接后端，仅视觉与流程走查</div>
+
+<div class="sch-wrap">
+  <section id="login-view" class="wood-panel sch-login hidden">
+    <h1>荔程碑 · 学院工作台</h1>
+    <label>用户名<input id="lg-user" autocomplete="username"></label>
+    <label>密码<input id="lg-pass" type="password" autocomplete="current-password"></label>
+    <label id="lg-role-wrap" class="hidden">模拟角色<select id="lg-role">
+      <option value="admin">admin（学校管理员）</option>
+      <option value="school_reviewer">school_reviewer（学院审核员）</option>
+      <option value="member">member（学生）</option>
+    </select></label>
+    <button class="wood-btn btn-approve" id="lg-btn">登录</button>
+    <p class="sch-err" id="lg-err"></p>
+    <p class="sch-note">审核员账号由管理员离线发号；学生账号无权限进入工作台。</p>
+  </section>
+
+  <section id="deny-view" class="wood-panel sch-login hidden">
+    <h1>无权限</h1>
+    <p class="sch-note">学生账号不能进入学院工作台（403）。如需审核权限，请联系学校管理员离线发号。</p>
+    <button class="chip-btn" id="deny-back">返回登录</button>
+  </section>
+
+  <div id="app-view" class="hidden">
+    <header class="sch-top">
+      <h1>荔程碑 · 学院工作台</h1>
+      <span class="chip chip-gold" id="me-badge"></span>
+      <span class="sp"></span>
+      <button class="chip-btn" id="logout">退出</button>
+    </header>
+    <div class="sch-grid">
+      <nav class="sch-nav" id="nav"></nav>
+      <main class="sch-main">
+        <section id="view-queue">
+          <div class="panel-head panel-head-tight"><h2>审核队列</h2><p>通过才入账 · 冲销留负条目</p></div>
+          <div class="sch-filter">
+            <label class="sch-note" style="margin:0">活动</label>
+            <select id="q-activity" class="chip-btn" style="padding:6px 10px"></select>
+            <button class="chip-btn" id="q-refresh">刷新</button>
+          </div>
+          <div class="rv-list" id="q-list"></div>
+          <p class="sch-note" id="q-empty"></p>
+        </section>
+        <section id="view-publish" hidden>
+          <div class="panel-head panel-head-tight"><h2>活动发布</h2><p>固定分服务端存储 · 过审自动入账</p></div>
+          <form class="sch-form" id="pub-form">
+            <label>活动名称<input name="title" maxlength="40" required></label>
+            <label>奖励积分<input name="pointsReward" type="number" min="0" step="1" value="20" required></label>
+            <label>开始日期<input name="startDate" type="date"></label>
+            <label>结束日期<input name="endDate" type="date"></label>
+            <label class="full">说明<textarea name="description" rows="3" maxlength="500"></textarea></label>
+            <label>emoji<input name="emoji" maxlength="8" value="📚"></label>
+            <div class="full"><button class="wood-btn btn-approve" type="submit">发布活动</button></div>
+          </form>
+        </section>
+        <section id="view-grant" hidden>
+          <div class="panel-head panel-head-tight"><h2>发放积分</h2><p>仅 admin · note 必填 · 入审计 · 可冲销</p></div>
+          <form class="sch-form" id="grant-form">
+            <label>学生 user id<input name="userId" type="number" min="1" required></label>
+            <label>数量<input name="amount" type="number" min="1" step="1" required></label>
+            <label class="full">备注（必填）<input name="note" maxlength="200" required></label>
+            <div class="full"><button class="wood-btn btn-approve" type="submit">发放</button></div>
+          </form>
+        </section>
+        <section id="view-void" hidden>
+          <div class="panel-head panel-head-tight"><h2>冲销</h2><p>负条目不删原流水 · reason 必填</p></div>
+          <form class="sch-form" id="void-form">
+            <label>学生 user id<input name="userId" type="number" min="1" required></label>
+            <label>数量<input name="amount" type="number" min="1" step="1" required></label>
+            <label>原审计 refId<input name="refId" type="number" min="0" value="0"></label>
+            <label>理由（必填）<input name="reason" maxlength="200" required></label>
+            <div class="full"><button class="wood-btn" type="submit">冲销</button></div>
+          </form>
+          <p class="sch-note">MVP 仅 admin 开放冲销入口；审核员冲自己过审流水待审计查询接口就绪后开放（见补契约 11 条）。</p>
+        </section>
+        <section id="view-ledger" hidden>
+          <div class="panel-head panel-head-tight"><h2>官方积分账 / 冲销记录</h2></div>
+          <p class="sch-note">占位：等管理端全量流水查询接口（GET /campus/admin/ledger，补契约第 11 条）就绪后实现。</p>
+        </section>
+        <section id="view-assign" hidden>
+          <div class="panel-head panel-head-tight"><h2>任务分派</h2></div>
+          <p class="sch-note">P2：派小组 / 个人。MVP 为学生自主 join（活动页确认参加→进手牌池）。</p>
+        </section>
+      </main>
+    </div>
+  </div>
+</div>
+<div class="sch-toast" id="toast"></div>
+<script src="js/school.js"></script>
+</body>
+</html>
