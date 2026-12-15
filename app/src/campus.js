@@ -35,4 +35,22 @@ async function grantCampusPoints(db, { userId, amount, type, note = '' }) {
   return campusLedgerAdd(db, { userId, delta: amount, type, note });
 }
 
-module.exports = { campusBalanceOf, campusLedgerAdd, grantCampusPoints };
+// 审计：grant / approve / reject / void 全记录（谁/何时/对谁/金额/理由）
+async function campusAudit(db, { actorId, action, targetUserId, amount = 0, refType = '', refId = 0, reason = '' }) {
+  await db.run(
+    `INSERT INTO campus_audit (actor_id, action, target_user_id, amount, ref_type, ref_id, reason, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [actorId, action, targetUserId, amount, refType, refId, reason, nowIso()]
+  );
+}
+
+// 冲销：写负条目（不删原流水），并记审计
+async function voidCampusPoints(db, { userId, amount, reason, actorId, refId = 0 }) {
+  if (!Number.isInteger(amount) || amount <= 0) {
+    throw Object.assign(new Error('冲销数量需为正整数'), { status: 400 });
+  }
+  await campusAudit(db, { actorId, action: 'void', targetUserId: userId, amount, refType: 'campus_ledger', refId, reason });
+  return campusLedgerAdd(db, { userId, delta: -amount, type: 'void', refType: 'campus_ledger', refId, note: reason || '冲销' });
+}
+
+module.exports = { campusBalanceOf, campusLedgerAdd, grantCampusPoints, campusAudit, voidCampusPoints };

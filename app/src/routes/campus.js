@@ -1,7 +1,7 @@
 // 校园积分：学校发放 / 活动奖励入账、兑换校内礼品。与个人积分 point_ledger 完全隔离。
 const express = require('express');
 const { makeMiddleware } = require('../middleware');
-const { campusBalanceOf, campusLedgerAdd, grantCampusPoints } = require('../campus');
+const { campusBalanceOf, campusLedgerAdd, grantCampusPoints, campusAudit, voidCampusPoints } = require('../campus');
 const { tx } = require('../db');
 const { nowIso } = require('../tz');
 const log = require('../log');
@@ -27,6 +27,24 @@ module.exports = function campusRoutes(db) {
           id: x.id, giftId: x.gift_id, giftTitle: x.gift_title, giftEmoji: x.gift_emoji,
           pointsCharged: Number(x.points_charged), status: x.status,
           appliedAt: x.applied_at, fulfilledAt: x.fulfilled_at,
+        })),
+      });
+    } catch (e) { next(e); }
+  });
+
+  // 我的过审流水 + 余额（供③成就面板 / 数据导出取数）
+  r.get('/campus/me/records', mw.requireUser, async (req, res, next) => {
+    try {
+      const balance = await campusBalanceOf(db, req.user.id);
+      const records = await db.all(
+        'SELECT id, delta, type, note, ref_type, ref_id, created_at FROM campus_point_ledger WHERE user_id = ? ORDER BY id DESC LIMIT 200',
+        [req.user.id]
+      );
+      res.json({
+        balance,
+        records: records.map((x) => ({
+          id: x.id, delta: Number(x.delta), type: x.type, note: x.note,
+          refType: x.ref_type, refId: Number(x.ref_id), createdAt: x.created_at,
         })),
       });
     } catch (e) { next(e); }
@@ -84,8 +102,8 @@ module.exports = function campusRoutes(db) {
     } catch (e) { next(e); }
   });
 
-  // 学校确认发放（供管理端）
-  r.post('/campus/redemptions/:id/done', mw.requireUser, mw.requireAdmin, async (req, res, next) => {
+  // 学校确认发放（供管理端；MVP 冻结，接口保留）
+  r.post('/campus/redemptions/:id/done', mw.requireUser, mw.requireCampusAdmin, async (req, res, next) => {
     try {
       const red = await db.get('SELECT * FROM campus_redemptions WHERE id = ?', [Number(req.params.id) || 0]);
       if (!red) return res.status(404).json({ error: '兑换记录不存在' });
@@ -96,23 +114,47 @@ module.exports = function campusRoutes(db) {
     } catch (e) { next(e); }
   });
 
-  // 学校手动发放校园积分（供管理端）
-  r.post('/campus/admin/grant', mw.requireUser, mw.requireAdmin, async (req, res, next) => {
+  // 学校手动发放校园积分（仅 admin；note 必填；入审计）
+  r.post('/campus/admin/grant', mw.requireUser, mw.requireSchoolAdmin, async (req, res, next) => {
     try {
       const b = req.body || {};
       const userId = Number(b.userId) || 0;
       const amount = Number(b.amount);
-      const note = String(b.note || '');
+      const note = String(b.note || '').trim();
+      if (!note) return res.status(400).json({ error: '发放备注（note）必填' });
       const target = await db.get('SELECT id, login_name, nickname FROM users WHERE id = ?', [userId]);
       if (!target) return res.status(404).json({ error: '用户不存在' });
       const result = await grantCampusPoints(db, { userId, amount, type: 'school_grant', note });
+      await campusAudit(db, { actorId: req.user.id, action: 'grant', targetUserId: userId, amount, refId: result.id, reason: note });
       log.log('campus_grant', `学校向 ${target.login_name || target.nickname} 发放 ${amount} 校园积分`);
       res.json({ ok: true, balance: result.balanceAfter });
     } catch (e) { next(e); }
   });
 
-  // 学校上架/创建校园礼品（供管理端）
-  r.post('/campus/admin/gifts', mw.requireUser, mw.requireAdmin, async (req, res, next) => {
+  // 冲销校园积分（负条目，不删原流水；school_reviewer 冲自己过审的，admin 冲任意）
+  r.post('/campus/admin/void', mw.requireUser, mw.requireCampusAdmin, async (req, res, next) => {
+    try {
+      const b = req.body || {};
+      const userId = Number(b.userId) || 0;
+      const amount = Number(b.amount);
+      const refId = Number(b.refId) || 0;
+      const reason = String(b.reason || '').trim();
+      if (!reason) return res.status(400).json({ error: '冲销理由（reason）必填' });
+      const target = await db.get('SELECT id FROM users WHERE id = ?', [userId]);
+      if (!target) return res.status(404).json({ error: '用户不存在' });
+      // school_reviewer 只能冲自己过审的流水
+      if (req.user.role === 'school_reviewer' && refId > 0) {
+        const orig = await db.get('SELECT id FROM campus_audit WHERE id = ? AND action = ? AND actor_id = ?', [refId, 'approve', req.user.id]);
+        if (!orig) return res.status(403).json({ error: '只能冲销自己过审的流水' });
+      }
+      const result = await voidCampusPoints(db, { userId, amount, reason, actorId: req.user.id, refId });
+      log.log('campus_void', `${req.user.login_name} 冲销 ${userId} 的 ${amount} 校园积分`);
+      res.json({ ok: true, balance: result.balanceAfter });
+    } catch (e) { next(e); }
+  });
+
+  // 学校上架/创建校园礼品（供管理端；MVP 冻结，接口保留）
+  r.post('/campus/admin/gifts', mw.requireUser, mw.requireCampusAdmin, async (req, res, next) => {
     try {
       const b = req.body || {};
       const title = String(b.title || '').trim();

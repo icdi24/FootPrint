@@ -73,6 +73,7 @@ async function main() {
   app.use('/api', require('./routes/hall')(db));
   app.use('/api', require('./routes/groups')(db));
   app.use('/api', require('./routes/campus')(db));
+  app.use('/api', require('./routes/activities')(db));
   app.use('/api', require('./routes/admin')(db));
   app.use('/api', require('./routes/status')(db));
 

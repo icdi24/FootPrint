@@ -590,6 +590,62 @@ CREATE TABLE IF NOT EXISTS campus_redemptions (
   fulfilled_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_campus_redemptions_user ON campus_redemptions(user_id, id DESC);
+
+-- 校园积分审计：grant / approve / reject / void 全记录（谁/何时/对谁/金额/理由）
+CREATE TABLE IF NOT EXISTS campus_audit (
+  id SERIAL PRIMARY KEY,
+  actor_id INTEGER NOT NULL REFERENCES users(id),
+  action TEXT NOT NULL,             -- grant / approve / reject / void
+  target_user_id INTEGER,
+  amount INTEGER,
+  ref_type TEXT NOT NULL DEFAULT '',
+  ref_id INTEGER NOT NULL DEFAULT 0,
+  reason TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_campus_audit_target ON campus_audit(target_user_id);
+
+-- ===== 学院活动：官方活动 / 参加 / 打卡 / 审核（审核通过自动发校园积分）=====
+
+CREATE TABLE IF NOT EXISTS activities (
+  id SERIAL PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  emoji TEXT NOT NULL DEFAULT '📚',
+  points_reward INTEGER NOT NULL DEFAULT 0,   -- 每次通过审核打卡发放的校园积分
+  start_date TEXT,
+  end_date TEXT,
+  status TEXT NOT NULL DEFAULT 'active',      -- active / archived
+  created_by INTEGER NOT NULL REFERENCES users(id),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_activities_status ON activities(status);
+
+-- 参加记录（多对多）
+CREATE TABLE IF NOT EXISTS activity_members (
+  activity_id INTEGER NOT NULL REFERENCES activities(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  joined_at TEXT NOT NULL,
+  PRIMARY KEY (activity_id, user_id)
+);
+
+-- 活动打卡：pending / approved / rejected；rejected 可补交重交（resubmit_of 关联原打卡）
+CREATE TABLE IF NOT EXISTS activity_checkins (
+  id SERIAL PRIMARY KEY,
+  activity_id INTEGER NOT NULL REFERENCES activities(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  evidence_text TEXT NOT NULL DEFAULT '',
+  evidence_ids TEXT NOT NULL DEFAULT '',      -- 逗号分隔图片 id（复用 uploads）
+  status TEXT NOT NULL DEFAULT 'pending',
+  reason TEXT NOT NULL DEFAULT '',
+  resubmit_of INTEGER,
+  reviewed_by INTEGER,
+  reviewed_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_activity_checkins_activity ON activity_checkins(activity_id, status);
+CREATE INDEX IF NOT EXISTS idx_activity_checkins_user ON activity_checkins(user_id);
 `;
 
 // 打开连接池并建表（异步）。
@@ -617,6 +673,8 @@ async function openDb(connString) {
   await pool.query('ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS daily_enabled INTEGER NOT NULL DEFAULT 0');
   // 迁移：管理员标记（后台入口用，默认 0）
   await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin INTEGER NOT NULL DEFAULT 0');
+  // 迁移：校园角色细分 —— member / admin / school_reviewer（管理端鉴权用 role）
+  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member'");
   // 迁移：微信式「状态」——单列 JSON（emoji/label/text/group/at），NULL = 没设；不改 SCHEMA 真源
   await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT');
   // 迁移：注册与配对改造 —— 邀请码绑人不绑组，pair_id 可空；两列记录待确认请求
