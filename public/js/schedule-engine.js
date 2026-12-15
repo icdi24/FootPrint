@@ -338,10 +338,11 @@
   }
 
   /* 判断某时间块能否「拖回手牌 / 取消排程」：
-     仅来源为待办/每日目标/阶段目标，且非固定（独立日程 custom 或课表固定 fixed 不可退回）。
+     按来源类型判断：待办/每日目标/阶段目标均可退回手牌（不因 fixed 拦截，
+     固定只是排程助手防覆盖标记）；仅手动独立块 custom 不可退回。
      resize-top / resize-bot 拉伸永远不触发本判断。 */
   function canReturnToHand(block) {
-    return !!block && !block.fixed
+    return !!block
       && (block.sourceType === 'todo' || block.sourceType === 'daily' || block.sourceType === 'mini');
   }
 

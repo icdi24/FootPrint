@@ -216,12 +216,10 @@ module.exports = function scheduleRoutes(db) {
     }
 
     const remind = b.remind ? 1 : 0;
-    // fixed 语义：custom 是「独立日程」，不可移回手牌；todo/daily/mini 是可移回手牌的排程落点。
-    const fixed = sourceType === 'custom';
     const info = await c.run(
-      `INSERT INTO schedule_blocks (user_id, block_date, start_min, duration_min, source_type, source_id, title, note, remind, done, fixed, deleted_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, NULL, ?, ?) RETURNING id`,
-      [req.user.id, b.block_date, startMin, durationMin, sourceType, sourceId, title, note, remind, fixed, nowIso(), nowIso()]
+      `INSERT INTO schedule_blocks (user_id, block_date, start_min, duration_min, source_type, source_id, title, note, remind, done, deleted_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?) RETURNING id`,
+      [req.user.id, b.block_date, startMin, durationMin, sourceType, sourceId, title, note, remind, nowIso(), nowIso()]
     );
     const row = await c.get('SELECT * FROM schedule_blocks WHERE id = ?', [Number(info.id)]);
     if (sourceType === 'todo') {
@@ -345,11 +343,15 @@ module.exports = function scheduleRoutes(db) {
   }));
 
   // 原子「移回手牌 / 取消排程」：软删除仅此一条 schedule_blocks，绝不删除 todos/goals；
-  // 来源硬保护：custom 或 fixed 课表不可移回手牌，只能用删除。
+  // 来源硬保护：仅 source_type === custom（手动独立块/课表）禁止退回手牌，走「删除日程」；
+  // todo/daily/mini 一律允许本人拖回手牌（存量旧块也不因 fixed=true 被拦截）。
   r.post('/schedule/blocks/:id/unschedule', mw.requireUser, scheduleMutation(db, async (req, c) => {
     const block = await ownedBlock(c, req);
-    if (block.fixed || block.source_type === 'custom' || !['todo', 'daily', 'mini'].includes(block.source_type)) {
-      throw scheduleError(400, '独立日程或固定课表不可移回手牌，请使用删除日程');
+    if (block.source_type === 'custom') {
+      throw scheduleError(400, '独立日程不可移回手牌，请使用删除日程');
+    }
+    if (!['todo', 'daily', 'mini'].includes(block.source_type)) {
+      throw scheduleError(400, '该来源不可移回手牌，请使用删除日程');
     }
     const now = nowIso();
     const row = await c.get(
@@ -413,8 +415,8 @@ module.exports = function scheduleRoutes(db) {
         continue;
       }
       const info = await c.run(
-        `INSERT INTO schedule_blocks (user_id, block_date, start_min, duration_min, source_type, source_id, title, note, remind, done, fixed, deleted_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, 'daily', ?, ?, '', 0, 0, FALSE, NULL, ?, ?) RETURNING id`,
+        `INSERT INTO schedule_blocks (user_id, block_date, start_min, duration_min, source_type, source_id, title, note, remind, done, deleted_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'daily', ?, ?, '', 0, 0, NULL, ?, ?) RETURNING id`,
         [req.user.id, blockDate, startMin, durationMin, g.id, (g.emoji ? g.emoji + ' ' : '') + g.title, nowIso(), nowIso()]
       );
       const row = await c.get('SELECT * FROM schedule_blocks WHERE id = ?', [Number(info.id)]);

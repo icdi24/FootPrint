@@ -764,7 +764,6 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
 .sch-detail .sd-tag-daily { background: var(--grn-s); color: var(--grn-d); }
 .sch-detail .sd-tag-mini { background: var(--org-s); color: var(--org-d); }
 .sch-detail .sd-tag-custom { background: var(--bg-2); color: var(--ink-2); }
-.sch-detail .sd-tag-fixed { background: var(--ink); color: var(--crd); }
 
 .sch-detail .sd-time-grid {
   display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px;

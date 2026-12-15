@@ -82,7 +82,7 @@ const HomePage = {
     this.state.blocks = (rangeRes.blocks || []).map((b) => ({
       id: b.id, sourceType: b.sourceType, sourceId: b.sourceId,
       title: b.title, note: b.note, startMin: b.startMin, durationMin: b.durationMin,
-      done: !!b.done, remind: !!b.remind, revision: b.revision, fixed: !!b.fixed,
+      done: !!b.done, remind: !!b.remind, revision: b.revision,
     }));
     this.state.pool = rangeRes.pool || [];
     if (weekRes) this.state.weekDays = weekRes.blocks || [];
@@ -553,9 +553,7 @@ const HomePage = {
     const startMin = Number(block.startMin) || 0;
     const endMin = startMin + (Number(block.durationMin) || 0);
     const endIs24 = endMin >= 1440;
-    const typeInfo = block.fixed && block.sourceType !== 'custom'
-      ? { label: '课表固定', cls: 'fixed' }
-      : { label: { daily: '每日目标', mini: '阶段目标', todo: '待办', custom: '手动日程' }[block.sourceType] || '自定义', cls: block.sourceType || 'custom' };
+    const typeInfo = { label: { daily: '每日目标', mini: '阶段目标', todo: '待办', custom: '手动日程' }[block.sourceType] || '自定义', cls: block.sourceType || 'custom' };
 
     const body = document.createElement('div');
     body.className = 'sch-detail';
