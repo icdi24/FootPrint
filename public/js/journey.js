@@ -63,16 +63,62 @@ window.Journey = (() => {
     return { days: records, range, highlights, stats: records.at(-1).totals };
   }
 
+  // CSV 与成就文档共用同一组明细列，避免两处口径漂移。
+  const docCols = ['日期', '打卡次数', '投入分钟', '获得积分', '连续奖励次数', '小目标通过数', '愿望兑现数', '完成待办数'];
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
   function csv(days) {
-    const rows = [['日期', '打卡次数', '投入分钟', '获得积分', '连续奖励次数', '小目标通过数', '愿望兑现数', '完成待办数']];
+    const rows = [docCols.slice()];
     for (const d of days) rows.push([d.day, d.checks, d.minutes, d.points, d.bonuses, d.stages, d.wishes, d.todos]);
     return new Blob(['\uFEFF', rows.map(row => row.join(',')).join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' });
+  }
+
+  // HTML 伪装 Word：Word / WPS 直接打开，中文靠 charset 与 mso 页面设置。只取统计字段，不碰目标名与留言。
+  function doc(trip) {
+    const stats = `<tr>${trip.stats.map(([key]) => `<th>${esc(key)}</th>`).join('')}</tr>
+      <tr>${trip.stats.map(([, value]) => `<td class="v">${esc(value)}</td>`).join('')}</tr>`;
+    const highlights = art.top(trip).map(d =>
+      `<li><b>${esc(fmt(d.day))}</b>　${esc(d.headline)}</li>`).join('');
+    const rows = trip.days.map(d => `<tr><td>${esc(fmt(d.day))}</td><td>${d.checks}</td><td>${d.minutes}</td>
+      <td>${d.points}</td><td>${d.bonuses}</td><td>${d.stages}</td><td>${d.wishes}</td><td>${d.todos}</td></tr>`).join('');
+    const html = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head><meta charset="utf-8"/><meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+<title>荔程碑 · 我的成就历程</title>
+<!--[if gte mso 9]><xml><w:WordDocument><w:View>Print</w:View><w:Zoom>100</w:Zoom></w:WordDocument></xml><![endif]-->
+<style>
+@page WordSection1 { size: 21cm 29.7cm; margin: 2cm 1.8cm; }
+div.WordSection1 { page: WordSection1; }
+body { font-family: "Microsoft YaHei", "微软雅黑", SimSun, sans-serif; font-size: 10.5pt; color: #482c1d; }
+h1 { font-size: 20pt; font-weight: normal; margin: 0 0 6pt; }
+p.meta { margin: 0 0 14pt; color: #77512c; }
+h2 { font-size: 13pt; font-weight: normal; margin: 16pt 0 6pt; color: #236344; }
+table { border-collapse: collapse; width: 100%; }
+td, th { border: 1pt solid #925f34; padding: 3pt 5pt; font-size: 10pt; }
+th { background: #f5d5a1; font-weight: normal; }
+table.stats td.v { font-size: 14pt; }
+ul { margin: 0; padding-left: 18pt; }
+li { margin: 0 0 4pt; }
+p.note { margin-top: 16pt; color: #236344; font-size: 9.5pt; }
+</style></head>
+<body><div class="WordSection1">
+<h1>荔程碑 · 我的成就历程</h1>
+<p class="meta">统计时段：${esc(trip.range)}　共 ${trip.days.length} 天有记录</p>
+<h2>区间统计</h2>
+<table class="stats">${stats}</table>
+<h2>高光时刻</h2>
+<ul>${highlights}</ul>
+<h2>每日明细</h2>
+<table><tr>${docCols.map(c => `<th>${c}</th>`).join('')}</tr>${rows}</table>
+<p class="note">只在本机生成，不含账号、目标名称、留言及搭档资料。</p>
+</div></body></html>`;
+    return new Blob([html], { type: 'application/msword' });
   }
 
   function download(blob, range) {
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
-    const ext = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'image/jpeg': 'jpg', 'text/csv': 'csv' }[blob.type.split(';')[0]];
+    const ext = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'image/jpeg': 'jpg', 'text/csv': 'csv', 'application/msword': 'doc' }[blob.type.split(';')[0]];
     link.download = `荔程碑-${range.replace(' - ', '_')}.${ext}`;
     document.body.append(link);
     link.click();
@@ -237,7 +283,8 @@ window.Journey = (() => {
           <button data-file="video" ${mime ? '' : 'disabled'}>${badge('flame')}<span>山谷短视频<small>${mime ? `回放 ${trip.highlights.length} 个高光站点，无声` : '当前浏览器不支持录像'}</small></span>
           <b>${mime ? mime.includes('mp4') ? 'MP4' : 'WebM' : ''}</b></button>
           <button data-file="csv">${badge('scroll')}<span>每日明细<small>所选时段内所有有记录的日期</small></span><b>CSV</b></button>
-        </div><p class="jr-notice" role="status">只在本机生成，不含昵称、任务名称和留言。</p>
+          <button data-file="doc">${badge('bars')}<span>成就文档<small>Word 文档：统计、高光与明细</small></span><b>DOC</b></button>
+        </div><p class="jr-notice" role="status">四种文件都在本机生成，不含账号、目标名称、留言及搭档资料。</p>
         <button class="jr-action" data-cancel hidden>取消生成</button>`;
       dialog.append(panel);
       panel.showModal();
@@ -261,10 +308,11 @@ window.Journey = (() => {
         msg.textContent = '正在生成…';
         try {
           const blob = file === 'csv' ? csv(trip.days)
-            : file === 'jpg' ? await art.poster(image, trip)
-              : await art.movie(image, trip, mime, signal, percent => {
-                msg.textContent = `正在生成 ${percent}% · 请保持页面在前台`;
-              });
+            : file === 'doc' ? doc(trip)
+              : file === 'jpg' ? await art.poster(image, trip)
+                : await art.movie(image, trip, mime, signal, percent => {
+                  msg.textContent = `正在生成 ${percent}% · 请保持页面在前台`;
+                });
           if (signal.aborted || !panel.open || !active()) {
             msg.textContent = '已取消生成。';
             return;
