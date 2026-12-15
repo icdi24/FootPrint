@@ -175,6 +175,7 @@
          aria-label="${esc(t.groupName || '手牌')} ${esc(t.title)}，点击排入日程，或拖到时间轴落位">
       <div class="pc-title">${esc(t.title)}</div>
       <div class="pc-meta">${t.estimatedMinutes ? t.estimatedMinutes + '′' : '待排'}${t.dueDate ? ' · 截 ' + fmtDateShort(t.dueDate) : ''}</div>
+      ${t.note && t.note.trim() ? `<div class="pc-note">✎ ${esc(t.note.trim())}</div>` : ''}
       ${t.activeBlockCount > 0 && t.remainingMinutes > 0 ? `<span class="pc-remain">剩余 ${t.remainingMinutes} 分钟</span>` : ''}
     </div>`;
   }
@@ -278,7 +279,7 @@
     const back = document.createElement('div');
     back.className = 'sheet-backdrop';
     back.dataset.scheduleSheet = '';
-    back.innerHTML = `<div class="sheet" style="max-width:380px;">
+    back.innerHTML = `<div class="sheet" style="max-width:440px;width:min(440px,calc(100vw - 32px));">
       <div class="sheet-head"><h2>新建时间块</h2></div>
       <div class="sheet-body" style="display:flex;flex-direction:column;gap:8px;">
         <input id="qcTitle" placeholder="名称" maxlength="60" style="padding:6px 8px;border:2px solid var(--wood-deep);font-size:12px;">
@@ -286,6 +287,13 @@
         <select id="qcDur" style="padding:6px 8px;border:2px solid var(--wood-deep);font-size:12px;">
           ${[15, 30, 45, 60, 90, 120].map((m) => `<option value="${m}">${m} 分钟</option>`).join('')}
         </select>
+        <div class="sd-section sd-note-card">
+          <div class="sd-sec-head">
+            <label class="sd-sec-title" for="qc-note">📝 描述（选填）</label>
+            <span class="sd-note-count" id="qc-note-count">0 / 1000</span>
+          </div>
+          <textarea id="qc-note" class="sd-note-input" rows="3" maxlength="1000" placeholder="补充具体步骤、参考要点或注意事项…"></textarea>
+        </div>
       </div>
       <div class="sheet-actions">
         <button class="text-btn" type="button" data-cancel>取消</button>
@@ -296,13 +304,21 @@
     const close = () => { back.classList.remove('is-on'); setTimeout(() => back.remove(), 220); };
     back.addEventListener('click', (e) => { if (e.target === back) close(); });
     back.querySelector('[data-cancel]').addEventListener('click', close);
+    const noteEl = back.querySelector('#qc-note');
+    const noteCount = back.querySelector('#qc-note-count');
+    noteEl.addEventListener('input', () => {
+      const n = noteEl.value.length;
+      noteCount.textContent = `${n} / 1000`;
+      noteCount.classList.toggle('is-warn', n >= 900);
+    });
     back.querySelector('[data-ok]').addEventListener('click', async () => {
       const title = back.querySelector('#qcTitle').value.trim();
       if (!title) { toast('请填名称', true); return; }
       const start = E.hhmmToMin(back.querySelector('#qcStart').value);
       const dur = Number(back.querySelector('#qcDur').value);
+      const note = noteEl.value.trim();
       try {
-        await window.FP_API.createBlock({ block_date: state.date, start_min: start, duration_min: dur, source_type: 'custom', title });
+        await window.FP_API.createBlock({ block_date: state.date, start_min: start, duration_min: dur, source_type: 'custom', title, note });
         close(); E.dust(window.innerWidth / 2, window.innerHeight / 2, { count: 8 }); toast('已创建');
         await refresh();
       } catch (e) { toast(e.message || '创建失败', true); }
@@ -317,33 +333,56 @@
     const endMin = startMin + (Number(block.durationMin) || 0);
     const endIs24 = endMin >= 1440;
     const typeInfo = { label: { daily: '每日目标', mini: '阶段目标', big: '长期主线', todo: '待办', custom: '手动日程' }[block.sourceType] || '自定义', cls: block.sourceType || 'custom' };
+    const noteHint = block.sourceType === 'todo'
+      ? '✎ 保存后同步更新到原待办，退回手牌不丢失'
+      : (['daily', 'mini', 'big'].includes(block.sourceType)
+        ? '✎ 仅记在本次日程安排，不改动原目标内容'
+        : '✎ 可随时补充或修改本次日程说明');
 
     const back = document.createElement('div');
     back.className = 'sheet-backdrop';
     back.dataset.scheduleSheet = '';
-    back.innerHTML = `<div class="sheet" style="max-width:400px;">
+    back.innerHTML = `<div class="sheet" style="max-width:440px;width:min(440px,calc(100vw - 32px));">
       <div class="sheet-head"><h2>${esc(block.title)}</h2></div>
       <div class="sheet-body sch-detail">
-        <div class="sd-row"><span class="sd-label">来源</span><span class="sd-tag sd-tag-${typeInfo.cls}">${typeInfo.label}</span></div>
-        <div class="sd-row"><span class="sd-label">状态</span><span class="sd-val">${block.done ? '已完成' : '进行中'}</span></div>
-        ${block.note ? `<div class="sd-row"><span class="sd-label">备注</span><span class="sd-val">${esc(block.note)}</span></div>` : ''}
-        <div class="sd-time-grid">
-          <label class="sd-time-field"><span class="sd-label">开始时间</span>
-            <input type="time" id="sd-start" value="${E.minToHHMM(startMin)}" inputmode="numeric"></label>
-          <label class="sd-time-field"><span class="sd-label">结束时间</span>
-            <span class="sd-time-end">
-              <input type="time" id="sd-end" value="${E.minToHHMM(endIs24 ? 1439 : endMin)}" ${endIs24 ? 'disabled' : ''} inputmode="numeric">
-              <span class="sd-end24"><input type="checkbox" id="sd-end24" ${endIs24 ? 'checked' : ''}><i>24:00</i></span>
-            </span></label>
+        <div class="sd-meta-bar">
+          <span class="sd-tag sd-tag-${typeInfo.cls}">${typeInfo.label}</span>
+          <span class="sd-status-pill${block.done ? ' is-done' : ''}">${block.done ? '已完成' : '进行中'}</span>
         </div>
-        <div class="sd-duration" id="sd-duration"></div>
+        <div class="sd-section sd-time-card">
+          <div class="sd-sec-head">
+            <span class="sd-sec-title">⏰ 排程时段</span>
+            <span class="sd-dur-pill" id="sd-duration"></span>
+          </div>
+          <div class="sd-time-grid">
+            <label class="sd-time-field"><span class="sd-label">开始时间</span>
+              <input type="time" id="sd-start" value="${E.minToHHMM(startMin)}" inputmode="numeric"></label>
+            <label class="sd-time-field"><span class="sd-label">结束时间</span>
+              <span class="sd-time-end">
+                <input type="time" id="sd-end" value="${E.minToHHMM(endIs24 ? 1439 : endMin)}" ${endIs24 ? 'disabled' : ''} inputmode="numeric">
+                <span class="sd-end24"><input type="checkbox" id="sd-end24" ${endIs24 ? 'checked' : ''}><i>24:00</i></span>
+              </span></label>
+          </div>
+        </div>
+        <div class="sd-section sd-note-card">
+          <div class="sd-sec-head">
+            <label class="sd-sec-title" for="sd-note">📝 描述 / 备注</label>
+            <span class="sd-note-count" id="sd-note-count"></span>
+          </div>
+          <textarea id="sd-note" class="sd-note-input" rows="3" maxlength="1000" placeholder="记录具体步骤、参考要点或执行备注…">${esc(block.note || '')}</textarea>
+          <div class="sd-note-hint">${noteHint}</div>
+        </div>
         <div class="sd-error" id="sd-error" hidden></div>
       </div>
-      <div class="sheet-actions">
-        <button class="text-btn" type="button" data-cancel>取消</button>
-        <button class="text-btn" type="button" data-toggle>${block.done ? '标记未完成' : '标记完成'}</button>
-        <button class="wood-btn wood-btn-danger" type="button" data-remove>${canReturn ? '移回手牌' : '删除日程'}</button>
-        <button class="wood-btn" type="button" data-save>保存</button>
+      <div class="sheet-actions sd-sheet-actions">
+        <div class="sd-aux-actions">
+          <button class="text-btn" type="button" data-toggle>${block.done ? '标记未完成' : '标记完成'}</button>
+          <button class="wood-btn wood-btn-danger" type="button" data-remove>${canReturn ? '移回手牌' : '删除日程'}</button>
+        </div>
+        <div class="sd-main-actions">
+          <button class="text-btn" type="button" data-cancel>取消</button>
+          <button class="wood-btn" type="button" data-save>保存</button>
+        </div>
       </div></div>`;
     layer.appendChild(back);
     requestAnimationFrame(() => back.classList.add('is-on'));
@@ -355,6 +394,17 @@
     const end24 = back.querySelector('#sd-end24');
     const durEl = back.querySelector('#sd-duration');
     const errEl = back.querySelector('#sd-error');
+    const noteEl = back.querySelector('#sd-note');
+    const noteCount = back.querySelector('#sd-note-count');
+
+    const updateNoteCount = () => {
+      const n = noteEl.value.length;
+      noteCount.textContent = `${n} / 1000`;
+      noteCount.classList.toggle('is-warn', n >= 900);
+    };
+    noteEl.addEventListener('input', updateNoteCount);
+    updateNoteCount();
+
     const readTime = () => {
       const s = E.hhmmToMin(startInput.value);
       const e = end24.checked ? 1440 : E.hhmmToMin(endInput.value);
@@ -371,9 +421,13 @@
     };
     const refreshDur = () => {
       const s = readTime();
-      if (s.startMin == null || s.endMin == null) { durEl.textContent = ''; return; }
-      if (s.endMin <= s.startMin) { durEl.textContent = '持续时长：—'; return; }
-      durEl.textContent = `持续时长：${fmtDuration(s.durationMin)}`;
+      if (s.startMin == null || s.endMin == null || s.endMin <= s.startMin || s.durationMin < 15 || s.endMin > 1440 || s.startMin > 1439) {
+        durEl.textContent = '—';
+        durEl.classList.add('is-invalid');
+        return;
+      }
+      durEl.classList.remove('is-invalid');
+      durEl.textContent = `${s.durationMin} 分钟`;
     };
     end24.addEventListener('change', () => { endInput.disabled = end24.checked; refreshDur(); });
     [startInput, endInput].forEach((el) => el.addEventListener('input', refreshDur));
@@ -402,11 +456,15 @@
     back.querySelector('[data-save]').addEventListener('click', async () => {
       const s = validate();
       if (!s) return; // 保持弹窗打开、保留填写值
-      if (s.startMin === startMin && s.durationMin === block.durationMin) { close(); return; }
+      const note = noteEl.value.trim();
+      const timeChanged = s.startMin !== startMin || s.durationMin !== block.durationMin;
+      if (!timeChanged && note === (block.note || '').trim()) { close(); return; }
+      const patch = { note, revision: block.revision };
+      if (timeChanged) { patch.start_min = s.startMin; patch.duration_min = s.durationMin; }
       try {
-        await A.updateBlock(block.id, { start_min: s.startMin, duration_min: s.durationMin, revision: block.revision });
+        await A.updateBlock(block.id, patch);
         close(); await refresh(); refreshReminders();
-        toast('日程时间已更新');
+        toast(timeChanged ? '日程已更新' : '描述已更新');
       } catch (e) {
         errEl.textContent = e.message || '保存失败'; errEl.hidden = false;
       }

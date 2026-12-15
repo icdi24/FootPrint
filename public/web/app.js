@@ -3311,7 +3311,7 @@
           <span class="qb-idx" aria-hidden="true">${i + 1}</span>
           <div class="qc-title"><span class="qc-emoji">${esc(it.emoji)}</span><span class="qc-name">${esc(it.title)}</span></div>
           <div class="qc-meta">${it.estimatedMinutes}′ · ${it.dueDate ? '截止 ' + isoFmtMD(it.dueDate) : '随时'}${it.bigGoalId ? ' · 主线：' + esc(bigName(it.bigGoalId)) : ''}${it.done && raw.doneAt ? ' · 完成于 ' + timeAgo(raw.doneAt) : ''}</div>
-          ${it.note ? `<div class="qc-note">${esc(it.note)}</div>` : ''}
+          ${it.note ? `<div class="qc-note">${esc(it.note)}</div>` : `<div class="qc-note is-empty">＋ 点击可补充描述</div>`}
           <div class="qc-actions">
             ${it.done ? '<button type="button" class="qc-mini-btn" data-act="undo">放回待办</button>' : '<button type="button" class="qc-mini-btn primary" data-act="done">✓ 完成</button>'}
             <button type="button" class="qc-mini-btn" data-act="edit">编辑</button>
@@ -3496,9 +3496,13 @@
             ${bigs.map((b) => `<option value="${b.id}" ${Number(t.bigGoalId) === Number(b.id) ? 'selected' : ''}>${esc(b.emoji || '🏔️')} ${esc(b.title)}</option>`).join('')}
           </select>
         </label>
-        <label class="fg-field">备注（可选）
-          <textarea id="tdNote" rows="2" maxlength="1000">${esc(t.note || '')}</textarea>
-        </label>`,
+        <div class="sd-section sd-note-card">
+          <div class="sd-sec-head">
+            <label class="sd-sec-title" for="tdNote">📝 描述（选填）</label>
+            <span class="sd-note-count" id="tdNoteCount"></span>
+          </div>
+          <textarea id="tdNote" class="sd-note-input" rows="3" maxlength="1000" placeholder="补充具体步骤、参考要点或注意事项…">${esc(t.note || '')}</textarea>
+        </div>`,
       actions: `<button class="text-btn" type="button" data-cancel>取消</button>
         <button class="wood-btn" type="button" data-ok>${editing ? '保存' : '贴上去'}</button>`,
     });
@@ -3509,6 +3513,15 @@
       $$('[data-tag]', tagRow).forEach((x) => x.classList.toggle('is-on', x === b));
       $('#tdDueWrap', s.el).hidden = b.dataset.tag !== 'date';
     });
+    const tdNoteEl = $('#tdNote', s.el);
+    const tdNoteCount = $('#tdNoteCount', s.el);
+    const updateTdNoteCount = () => {
+      const n = tdNoteEl.value.length;
+      tdNoteCount.textContent = `${n} / 1000`;
+      tdNoteCount.classList.toggle('is-warn', n >= 900);
+    };
+    tdNoteEl.addEventListener('input', updateTdNoteCount);
+    updateTdNoteCount();
     $('[data-cancel]', s.el).addEventListener('click', () => s.close());
     $('[data-ok]', s.el).addEventListener('click', async () => {
       const title = ($('#tdTitle', s.el).value || '').trim();

@@ -146,6 +146,15 @@ module.exports = function todosRoutes(db) {
     sets.push('updated_at = ?'); params.push(nowIso());
     params.push(id);
     await c.run(`UPDATE todos SET ${sets.join(', ')} WHERE id = ?`, params);
+    // 待办描述反向同步：改 note 时同步该用户下关联此待办的活跃日程块 note，
+    // 保证任务页改完描述后日程表立刻一致（同一事务内，revision 递增以触发并发保护）。
+    if (b.note !== undefined) {
+      await c.run(
+        `UPDATE schedule_blocks SET note = ?, updated_at = ?, revision = revision + 1
+          WHERE user_id = ? AND source_type = 'todo' AND source_id = ? AND deleted_at IS NULL`,
+        [String(b.note).trim().slice(0, 1000), nowIso(), req.user.id, id]
+      );
+    }
     const row = await c.get('SELECT * FROM todos WHERE id = ?', [id]);
     return { todo: todoRow(row) };
   }));

@@ -507,7 +507,7 @@ const GoalsPage = {
         <span class="qb-idx" aria-hidden="true">${i + 1}</span>
         <div class="qc-title"><span class="qc-emoji">${Q.esc(it.emoji)}</span><span class="qc-name">${Q.esc(it.title)}</span></div>
         <div class="qc-meta">${it.estimatedMinutes}′ · ${it.dueDate ? `截止 ${UI.fmtDate(it.dueDate)}` : '随时'}${rel ? ` · 主线：${Q.esc(rel)}` : ''}${it.done && real.doneAt ? ` · 完成于 ${UI.fmtTimeIso(real.doneAt)}` : ''}</div>
-        ${it.note ? `<div class="qc-note">${Q.esc(it.note)}</div>` : ''}
+        ${it.note ? `<div class="qc-note">${Q.esc(it.note)}</div>` : `<div class="qc-note is-empty">＋ 点击可补充描述</div>`}
         <div class="qc-actions">
           ${it.done
             ? '<button type="button" class="qc-mini-btn" data-act="undo">放回待办</button>'
@@ -620,11 +620,23 @@ const GoalsPage = {
           ${bigs.map((b) => `<option value="${b.id}" ${Number(t.bigGoalId) === Number(b.id) ? 'selected' : ''}>${Q.esc(b.emoji || '🏔️')} ${Q.esc(b.title)}</option>`).join('')}
         </select>
       </div>
-      <div class="gf-row">
-        <label class="gf-label">备注（可选）</label>
-        <textarea id="td-note" rows="2" maxlength="1000" placeholder="补充一点细节，将来自己好回忆">${Q.esc(t.note || '')}</textarea>
+      <div class="sd-section sd-note-card">
+        <div class="sd-sec-head">
+          <label class="sd-sec-title" for="td-note">📝 描述（选填）</label>
+          <span class="sd-note-count" id="td-note-count"></span>
+        </div>
+        <textarea id="td-note" class="sd-note-input" rows="3" maxlength="1000" placeholder="补充具体步骤、参考要点或注意事项…">${Q.esc(t.note || '')}</textarea>
       </div>
     `;
+    const noteEl = body.querySelector('#td-note');
+    const noteCount = body.querySelector('#td-note-count');
+    const updateNoteCount = () => {
+      const n = noteEl.value.length;
+      noteCount.textContent = `${n} / 1000`;
+      noteCount.classList.toggle('is-warn', n >= 900);
+    };
+    noteEl.addEventListener('input', updateNoteCount);
+    updateNoteCount();
     const tagSeg = body.querySelector('#td-tag');
     tagSeg.addEventListener('click', (e) => {
       const b = e.target.closest('button');

@@ -84,6 +84,7 @@ function poolTodoDto(t) {
     bigGoalId: t.big_goal_id != null ? Number(t.big_goal_id) : null,
     dateTag: t.date_tag,
     dueDate: t.due_date || null,
+    note: t.note || '',
   };
 }
 
@@ -108,7 +109,7 @@ async function buildPool(c, userId, date) {
     ['stage', 'mini', 'bounty', 'est_total_min', 60, 2000000],
   ]) {
     const rows = await c.all(
-      `SELECT g.id, g.title, g.${estCol} AS est_min,
+      `SELECT g.id, g.title, g.description, g.${estCol} AS est_min,
               COALESCE(SUM(sb.duration_min), 0)::integer AS scheduled_minutes,
               COUNT(sb.id)::integer AS active_block_count
          FROM goals g
@@ -130,12 +131,13 @@ async function buildPool(c, userId, date) {
         group, groupName: GROUP_NAME[group], title: g.title,
         estimatedMinutes: est, remainingMinutes: remaining, activeBlockCount: active,
         dueDate: null, date,
+        note: g.description || '',
       });
     }
   }
 
   const bigs = await c.all(
-    `SELECT bg.id, bg.title,
+    `SELECT bg.id, bg.title, bg.description,
             COALESCE(SUM(sb.duration_min), 0)::integer AS scheduled_minutes,
             COUNT(sb.id)::integer AS active_block_count
        FROM big_goals bg
@@ -155,6 +157,7 @@ async function buildPool(c, userId, date) {
       group: 'mainline', groupName: GROUP_NAME.mainline, title: bg.title,
       estimatedMinutes: 60, remainingMinutes: remaining, activeBlockCount: active,
       dueDate: null, date,
+      note: bg.description || '',
     });
   }
 
@@ -241,6 +244,26 @@ async function conflictsWithSchedule(c, userId, date, start, duration, ignoreId 
   return Boolean(await findScheduleConflict(c, userId, date, start, duration, ignoreId));
 }
 
+// 排入时未显式传 note：从来源自动继承原始描述（零表变更，纯读取）。
+// todo → todos.note；daily/mini → goals.description；big → big_goals.description；
+// 目标来源仅做「继承快照」，绝不回写原目标描述。
+async function inheritSourceNote(c, userId, sourceType, sourceId) {
+  if (sourceId == null) return '';
+  if (sourceType === 'todo') {
+    const t = await c.get('SELECT note FROM todos WHERE id = ? AND user_id = ?', [sourceId, userId]);
+    return t && t.note != null ? String(t.note) : '';
+  }
+  if (sourceType === 'daily' || sourceType === 'mini') {
+    const g = await c.get('SELECT description FROM goals WHERE id = ? AND owner_id = ?', [sourceId, userId]);
+    return g && g.description != null ? String(g.description) : '';
+  }
+  if (sourceType === 'big') {
+    const bg = await c.get('SELECT description FROM big_goals WHERE id = ? AND owner_id = ?', [sourceId, userId]);
+    return bg && bg.description != null ? String(bg.description) : '';
+  }
+  return '';
+}
+
 module.exports = function scheduleRoutes(db) {
   const r = express.Router();
   const mw = makeMiddleware(db);
@@ -289,9 +312,12 @@ module.exports = function scheduleRoutes(db) {
     const sourceType = SOURCE_TYPES.includes(b.source_type) ? b.source_type : 'custom';
     const title = String(b.title || '').trim();
     if (!title || title.length > 60) throw scheduleError(400, '名称需为 1–60 字');
-    const note = String(b.note || '').trim().slice(0, 1000);
 
     const sourceId = await ownedSource(c, req.user.id, sourceType, b.source_id, 0, durationMin);
+    // 描述继承：未显式传 note 时从来源读取；显式传（含空串）则以请求体为准
+    const note = b.note === undefined
+      ? await inheritSourceNote(c, req.user.id, sourceType, sourceId)
+      : String(b.note).trim().slice(0, 1000);
     if (await conflictsWithSchedule(c, req.user.id, b.block_date, startMin, durationMin)) {
       throw scheduleError(409, '与已有排程冲突，请换一个时段');
     }
@@ -404,6 +430,14 @@ module.exports = function scheduleRoutes(db) {
       await c.run(
         `UPDATE todos SET schedule_deferred_until = NULL, updated_at = ?
            WHERE user_id = ? AND id = ? AND schedule_deferred_until IS NOT NULL`, [nowIso(), req.user.id, row.source_id]
+      );
+    }
+    // 待办反向同步（核心体验闭环）：todo 来源块改描述时，同事务内回写原待办 note，
+    // 用户拖回手牌后描述绝不丢失。目标来源（daily/mini/big）绝不回写原目标 description。
+    if (b.note !== undefined && row.source_type === 'todo' && row.source_id != null) {
+      await c.run(
+        `UPDATE todos SET note = ?, updated_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+        [String(b.note).trim().slice(0, 1000), nowIso(), row.source_id, req.user.id]
       );
     }
     return { block: blockRow(row) };
