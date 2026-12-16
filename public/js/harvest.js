@@ -83,7 +83,8 @@
     timers.forEach(clearInterval);
     timers = [];
     if (!connection) return;
-    timers.push(setInterval(() => { if (!dialog && connection.active()) sync(); }, 30000));
+    // 面板打开时也要轮询：自然跨时段结束后角标与列表必须在 60 秒内自动更新。
+    timers.push(setInterval(() => { if (connection.active()) sync(); }, 30000));
   }
 
   function stopTimers() {
@@ -97,7 +98,7 @@
     if (item.done) return item.sourceType === 'daily' ? '本次已完成，打卡仍走原流程' : '本次已完成';
     if (item.sourceType === 'todo') {
       return item.wholeAllowed
-        ? `本段 ${item.durationMin} 分钟 · 完成将同步源待办`
+        ? `本段 ${item.durationMin} 分钟 · 完成后，任务页也会标为完成`
         : `本段 ${item.durationMin} 分钟 · 完成本段不会结束整项`;
     }
     if (['daily', 'mini', 'big'].includes(item.sourceType)) return '仅完成本次 · 不代替打卡或验收';
@@ -198,7 +199,25 @@
       R(X - 10, 42, 21, 10, '#442537'); R(X - 9, 43, 19, 8, '#c37337');
       R(X - 11, 41, 23, 3, '#522631'); R(X - 10, 41, 21, 2, '#ffbd58');
       R(X - 8, 46, 17, 1, '#853d2b'); R(X - 8, 49, 17, 1, '#853d2b');
-      for (let i = 0; i < count; i++) { fruit(X - 6 + i * 6, 39); fruit(X - 4 + i * 5, 37); }
+      // 果篮口中心 X、上沿 y=41；逐层居中堆放，超过 9 颗只保留计数牌。
+      if (count <= 9 && count > 0) {
+        const layers = [
+          { pts: [[-7, -2], [-2, -2], [3, -2], [8, -2]], cx: 0.5 },
+          { pts: [[-5, -6], [0, -6], [5, -6]], cx: 0 },
+          { pts: [[-2, -10], [3, -10]], cx: 0.5 },
+        ];
+        let left = count;
+        for (const layer of layers) {
+          if (left <= 0) break;
+          const n = Math.min(left, layer.pts.length);
+          const mid = Math.floor((layer.pts.length - n) / 2);
+          const chosen = layer.pts.slice(mid, mid + n);
+          const avg = chosen.reduce((s, p) => s + p[0], 0) / n;
+          const shift = layer.cx - avg;
+          for (const [dx, dy] of chosen) fruit(X + dx + shift, 41 + dy);
+          left -= n;
+        }
+      }
       const a = X - 25;
       R(a - 6, 49, 15, 2, '#203836'); R(a - 4, 47, 3, 3, '#452130'); R(a + 3, 47, 3, 3, '#452130');
       disk(a, 41, 8, '#542538'); disk(a, 41, 7, '#de3d45'); disk(a + 2, 42, 5, '#ffe2a3');
@@ -352,8 +371,16 @@
       paintDialog();
       if (connection && connection.refresh) connection.refresh();
     } catch (error) {
+      // 撤销已失效：只清掉这一条记录，保留可读原因，禁止反复点击。
+      undoToken = null;
+      const undo = $('.hv-undo', dialog);
+      if (undo) undo.hidden = true;
       const msg = $('.hv-msg', dialog);
-      if (msg) msg.textContent = error.message || '撤销失败，请刷新后重试';
+      if (msg) {
+        msg.dataset.keep = '1';
+        msg.textContent = error.message || '撤销失败，请刷新后重试';
+        setTimeout(() => { delete msg.dataset.keep; }, 6000);
+      }
     } finally { btn.disabled = false; }
   }
 

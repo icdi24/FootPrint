@@ -14,6 +14,9 @@
 .sch-top-grid .sch-row-actions { flex: none; }
 .hv-date-short { display: none; }
 .sch-topbar, #schBoard, .sch-grid-wrap, .sch-body { overflow-x: clip; }
+/* 桌面日程标题右侧有装饰方块，入口右留 16px 并给原位提醒数字留位 */
+.sch-header .sch-date-nav [data-harvest-trigger] { margin-right: 16px; }
+.sch-header [data-schedule-assistant] { margin-right: 4px; }
 html, body { overflow-x: hidden; }
 
 @media (max-width: 959px) {
@@ -164,7 +167,8 @@ dialog.fp-harvest-dialog::backdrop { background: rgba(38, 24, 40, .40); }
   background: #fffadd; color: #1c5b49; border: 2px solid #203d30;
   box-shadow: 0 1px 0 #203d30; vertical-align: -2px;
 }
-.fp-harvest-dialog [hidden] { display: none !important; }
+/* 本组件内的 hidden 必须真正隐藏（计数为 0 / 未加载时不留空圆点） */
+.fp-harvest-dialog [hidden], .sch-harvest-trigger [hidden] { display: none !important; }
 .hv-whole { background: #fff6d8; }
 .hv-stamp {
   display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px;
