@@ -42,10 +42,11 @@
   .sch-top h1 { font: 20px var(--font-px); letter-spacing: .05em; color: var(--wood-deep); }
   .sch-top .sp { flex: 1; }
   .sch-top .chip, .sch-top .chip-btn { white-space: nowrap; flex: none; }
-  .sch-grid { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 18px; align-items: start; }
+  .sch-grid { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 18px; align-items: stretch; min-height: calc(100vh - 172px); }
   /* 左深：整块深绛木牌侧栏（页头＋导航＋页脚说明），与学生端卡片同语言 */
   .sch-rail {
-    position: sticky; top: 18px;
+    position: relative;
+    display: flex; flex-direction: column;
     background: var(--wood-deep); color: var(--paper);
     border: 2px solid var(--wood-dark); box-shadow: 0 4px 0 rgba(74, 23, 27, .25);
     padding: 14px 12px 12px;
@@ -62,8 +63,9 @@
   }
   .sch-nav .chip-btn:hover { border-color: rgba(246, 220, 210, .35); color: var(--paper); }
   .sch-nav .chip-btn.is-on { background: var(--paper); color: var(--wood-deep); border-color: var(--wood-light); box-shadow: 0 3px 0 var(--wood-dark); }
-  .sch-railfoot { margin-top: 12px; padding: 10px 6px 0; border-top: 2px dashed rgba(246, 220, 210, .28);
+  .sch-railfoot { margin-top: auto; padding: 12px 6px 0; border-top: 2px dashed rgba(246, 220, 210, .28);
     font: 11px/1.9 var(--font-px); color: var(--ink-on-wood); opacity: .8; }
+  .sch-railfoot::before { content: ''; display: block; height: 12px; }
   /* 右浅：摘要带＋纸面内容区 */
   .sch-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
   .sch-stat {
@@ -74,10 +76,25 @@
   .sch-stat b { display: block; font: 22px var(--font-num); color: var(--btn); line-height: 1.15; }
   .sch-stat span { font: 12px var(--font-px); color: var(--ink-3); }
   .sch-stat.s-pending b { color: var(--berry-deep); }
-  .sch-main { min-width: 0; }
+  .sch-main { min-width: 0; background: var(--card); border: 2px solid var(--wood-mid);
+    box-shadow: 0 4px 0 rgba(110, 42, 38, .18); padding: 16px 18px 20px; }
   #q-activity { max-width: 100%; }
   .sch-filter #q-activity { flex: 1; min-width: 0; }
   .sch-main .panel-head h2 { font-size: 18px; }
+  .q-layout { display: grid; grid-template-columns: minmax(0, 1fr) 252px; gap: 16px; align-items: start; }
+  .q-aside { border-left: 2px dashed var(--line-strong); padding-left: 14px; }
+  .q-aside h3 { font: 14px var(--font-px); color: var(--wood-deep); margin-bottom: 10px; }
+  .a-card { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 10px;
+    background: var(--paper); border: 2px solid var(--line-strong); cursor: pointer;
+    font: 12px/1.8 var(--font-px); color: var(--ink-2); }
+  .a-card:hover { border-color: var(--wood-mid); }
+  .a-card.is-cur { border-color: var(--btn); background: var(--bg-2); box-shadow: 0 3px 0 rgba(110,42,38,.15); }
+  .a-card b { display: block; font: 13px var(--font-px); color: var(--ink); }
+  .a-card .a-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .a-card .chip { cursor: pointer; }
+  .q-empty-art { text-align: center; padding: 34px 12px; }
+  .q-empty-art .big { font-size: 40px; display: block; margin-bottom: 10px; }
+  .q-empty-art p { font: 14px/1.9 var(--font-px); color: var(--ink-3); }
   .sch-filter { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
   .rv-list { display: flex; flex-direction: column; gap: 12px; }
   .rv-card {
@@ -139,7 +156,10 @@
     .sch-top { flex-wrap: wrap; gap: 8px; }
     .sch-top h1 { font-size: 16px; }
     .sch-grid { grid-template-columns: 1fr; }
-    .sch-rail { position: static; padding: 10px; }
+    .sch-rail { position: static; padding: 10px; display: block; }
+    .sch-main { padding: 12px; }
+    .q-layout { grid-template-columns: 1fr; }
+    .q-aside { border-left: none; border-top: 2px dashed var(--line-strong); padding-left: 0; padding-top: 12px; }
     .sch-railhead { display: none; }
     .sch-railfoot { display: none; }
     .sch-nav { flex-direction: row; overflow-x: auto; }
@@ -201,7 +221,7 @@
         <div class="sch-stats" id="sch-stats">
           <div class="sch-stat s-pending"><b id="st-pending">–</b><span>待审打卡</span></div>
           <div class="sch-stat"><b id="st-acts">–</b><span>进行中活动</span></div>
-          <div class="sch-stat"><b id="st-approved">–</b><span>今日过审入账积分</span></div>
+          <div class="sch-stat"><b id="st-approved">–</b><span>今日入账积分</span></div>
         </div>
         <section id="view-queue">
           <div class="panel-head panel-head-tight"><h2>审核队列</h2><p>通过才入账 · 冲销留负条目</p></div>
@@ -210,8 +230,16 @@
             <select id="q-activity" class="chip-btn" style="padding:6px 10px"></select>
             <button class="chip-btn" id="q-refresh">刷新</button>
           </div>
-          <div class="rv-list" id="q-list"></div>
-          <p class="sch-note" id="q-empty"></p>
+          <div class="q-layout">
+            <div>
+              <div class="rv-list" id="q-list"></div>
+              <div id="q-empty"></div>
+            </div>
+            <aside class="q-aside">
+              <h3>活动速览</h3>
+              <div id="a-list"></div>
+            </aside>
+          </div>
         </section>
         <section id="view-publish" hidden>
           <div class="panel-head panel-head-tight"><h2>活动发布</h2><p>固定分服务端存储 · 过审自动入账</p></div>

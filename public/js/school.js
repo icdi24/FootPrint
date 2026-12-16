@@ -99,7 +99,7 @@
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
-  // ---------- 摘要带（MVP：当前活动待审数；跨活动全量/今日入账待补契约 11 流水接口） ----------
+  // ---------- 摘要带（待审=全活动合计，逐活动拉取；今日入账待补契约 11 流水接口） ----------
   function renderStats(pending) {
     $('#st-pending').textContent = pending;
     $('#st-acts').textContent = activities.length;
@@ -125,7 +125,7 @@
         nav.querySelectorAll('.chip-btn').forEach(function (x) { x.classList.remove('is-on'); });
         b.classList.add('is-on');
         TABS.forEach(function (x) { $('#view-' + x.id).hidden = x.id !== t.id; });
-        if (t.id === 'queue') loadQueue();
+        if (t.id === 'queue') renderQueue();
       });
       nav.appendChild(b);
     });
@@ -133,7 +133,8 @@
   }
 
   // ---------- 审核队列 ----------
-  function loadActivities() {
+  var pendingMap = {};   // activityId -> checkins[]（null=该活动拉取失败）
+  function loadAll() {
     return api('GET', '/api/activities').then(function (j) {
       activities = j.activities || [];
       var sel = $('#q-activity'); sel.innerHTML = '';
@@ -142,18 +143,57 @@
         o.value = a.id; o.textContent = a.emoji + ' ' + a.title + '（+' + a.pointsReward + '）';
         sel.appendChild(o);
       });
-      curActivity = activities[0] ? activities[0].id : null;
+      if (!curActivity || !activities.some(function (a) { return a.id === curActivity; })) {
+        curActivity = activities[0] ? activities[0].id : null;
+      }
       if (curActivity) sel.value = curActivity;
+      return Promise.all(activities.map(function (a) {
+        return api('GET', '/api/activities/' + a.id + '/checkins')
+          .then(function (r) { return { id: a.id, list: r.checkins || [] }; })
+          .catch(function () { return { id: a.id, list: null }; });
+      }));
+    }).then(function (rows) {
+      pendingMap = {};
+      var total = 0;
+      rows.forEach(function (r) { pendingMap[r.id] = r.list; if (r.list) total += r.list.length; });
+      renderStats(total);
+      renderAside();
+      renderQueue();
+    }).catch(function (e) { toast(e.message); });
+  }
+  function renderAside() {
+    var box = $('#a-list'); box.innerHTML = '';
+    if (!activities.length) { box.innerHTML = '<p class="sch-note">还没有活动，去「活动发布」建一个。</p>'; return; }
+    activities.forEach(function (a) {
+      var p = pendingMap[a.id];
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'a-card' + (a.id === curActivity ? ' is-cur' : '');
+      b.innerHTML = '<b>' + esc(a.emoji || '📚') + ' ' + esc(a.title) + '</b>' +
+        '<span>' + esc(a.startDate || '即日') + ' ~ ' + esc(a.endDate || '长期') + ' · ' + (a.memberCount || 0) + ' 人参加</span>' +
+        '<span class="a-meta"><span class="chip chip-gold">+' + (a.pointsReward || 0) + ' 分</span>' +
+        '<span class="chip ' + (p && p.length ? '' : 'chip-muted') + '">' + (p === null ? '待审拉取失败' : '待审 ' + p.length) + '</span></span>';
+      b.addEventListener('click', function () {
+        curActivity = a.id; $('#q-activity').value = a.id;
+        renderAside(); renderQueue();
+      });
+      box.appendChild(b);
     });
   }
-  function loadQueue() {
-    if (!curActivity) { $('#q-list').innerHTML = ''; $('#q-empty').textContent = '暂无活动，先去「活动发布」创建。'; renderStats(0); return; }
-    api('GET', '/api/activities/' + curActivity + '/checkins').then(function (j) {
-      var list = $('#q-list'); list.innerHTML = '';
-      var cs = j.checkins || [];
-      renderStats(cs.length);
-      $('#q-empty').textContent = cs.length ? '' : '该活动暂无待审打卡。';
-      cs.forEach(function (c) {
+  function renderQueue() {
+    var list = $('#q-list'); list.innerHTML = '';
+    var empty = $('#q-empty'); empty.innerHTML = '';
+    if (!curActivity) {
+      empty.innerHTML = '<div class="q-empty-art"><span class="big">🌱</span><p>暂无活动，先去「活动发布」创建。</p></div>';
+      return;
+    }
+    var cs = pendingMap[curActivity];
+    if (!cs) { empty.innerHTML = '<p class="sch-note">该活动待审拉取失败，点「刷新」重试。</p>'; return; }
+    if (!cs.length) {
+      empty.innerHTML = '<div class="q-empty-art"><span class="big">🎉</span><p>该活动待审清零，<br>点右侧其他活动继续审核。</p></div>';
+      return;
+    }
+    cs.forEach(function (c) {
         var card = document.createElement('article');
         card.className = 'rv-card';
         card.innerHTML =
@@ -183,7 +223,7 @@
         if (!(c.evidenceIds || []).length) imgs.remove();
         card.querySelector('.js-approve').addEventListener('click', function () {
           api('POST', '/api/activities/' + curActivity + '/checkins/' + c.id + '/approve')
-            .then(function (j2) { toast('已通过 #' + c.id + '，入账 +' + (j2.reward || 0) + ' 校园积分'); loadQueue(); })
+            .then(function (j2) { toast('已通过 #' + c.id + '，入账 +' + (j2.reward || 0) + ' 校园积分'); loadAll(); })
             .catch(function (e) { toast(e.message); });
         });
         card.querySelector('.js-reject').addEventListener('click', function () {
@@ -192,12 +232,11 @@
           reason = reason.trim();
           if (!reason) { toast('驳回理由不能为空'); return; }
           api('POST', '/api/activities/' + curActivity + '/checkins/' + c.id + '/reject', { reason: reason })
-            .then(function () { toast('已驳回 #' + c.id + '，等学生补交'); loadQueue(); })
+            .then(function () { toast('已驳回 #' + c.id + '，等学生补交'); loadAll(); })
             .catch(function (e) { toast(e.message); });
         });
         list.appendChild(card);
-      });
-    }).catch(function (e) { toast(e.message); });
+    });
   }
 
   // ---------- 改密（v2 §1：/me/password；强制改密标记待后端补） ----------
@@ -266,7 +305,7 @@
       if (me.role !== 'admin' && me.role !== 'school_reviewer') { show('deny'); return; }
       $('#me-badge').textContent = (me.role === 'admin' ? '学校管理员' : '学院审核员') + ' · ' + (me.nickname || me.login_name);
       show('app'); renderNav(); pwNudge();
-      loadActivities().then(loadQueue).catch(function (e) { toast(e.message); });
+      loadAll();
     }).catch(function () { show('login'); });
   }
   $('#lg-btn').addEventListener('click', function () {
@@ -280,15 +319,15 @@
   $('#logout').addEventListener('click', function () {
     api('POST', '/api/logout').then(function () { me = null; show('login'); }).catch(function (e) { toast(e.message); });
   });
-  $('#q-activity').addEventListener('change', function () { curActivity = Number(this.value); loadQueue(); });
-  $('#q-refresh').addEventListener('click', function () { loadActivities().then(loadQueue); });
+  $('#q-activity').addEventListener('change', function () { curActivity = Number(this.value); renderAside(); renderQueue(); });
+  $('#q-refresh').addEventListener('click', function () { loadAll(); });
   $('#pub-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var f = new FormData(this);
     api('POST', '/api/activities', {
       title: f.get('title'), description: f.get('description'), emoji: f.get('emoji'),
       pointsReward: Number(f.get('pointsReward')), startDate: f.get('startDate') || null, endDate: f.get('endDate') || null
-    }).then(function (j) { toast('已发布「' + j.activity.title + '」'); this.reset(); loadActivities(); }.bind(this))
+    }).then(function (j) { toast('已发布「' + j.activity.title + '」'); this.reset(); loadAll(); }.bind(this))
       .catch(function (e2) { toast(e2.message); });
   });
   $('#grant-form').addEventListener('submit', function (e) {
@@ -317,7 +356,7 @@
       me = { id: 1, login_name: 'mock', nickname: '模拟管理员', role: params.get('role') || 'admin', is_admin: 1 };
       if (me.role === 'member') { show('deny'); } else {
         $('#me-badge').textContent = (me.role === 'admin' ? '学校管理员' : '学院审核员') + ' · 模拟';
-        show('app'); renderNav(); pwNudge(); loadActivities().then(loadQueue);
+        show('app'); renderNav(); pwNudge(); loadAll();
       }
     }
   } else {
