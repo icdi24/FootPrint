@@ -120,6 +120,12 @@ window.JourneyArt = (() => {
     }
   }
 
+  // 海报与成就文档共用同一口径：按权重取最多三项高光，再按日期排。
+  function top(trip) {
+    return trip.highlights.slice().sort((a, b) => b.rank - a.rank).slice(0, 3)
+      .sort((a, b) => a.day.localeCompare(b.day));
+  }
+
   function frame(ctx, image, trip, index, progress, video) {
     ctx.save();
     ctx.scale(ctx.canvas.width / 1200, ctx.canvas.width / 1200);
@@ -142,8 +148,7 @@ window.JourneyArt = (() => {
       label(ctx, stop.headline, 600, 1222, 74, pine, 'center', 990);
       label(ctx, stop.detail, 600, 1336, 43, ink, 'center', 980);
     } else {
-      const rows = trip.highlights.slice().sort((a, b) => b.rank - a.rank).slice(0, 3)
-        .sort((a, b) => a.day.localeCompare(b.day));
+      const rows = top(trip);
       rows.forEach((item, i) => {
         const y = 1218 + (i - (rows.length - 1) / 2) * 109;
         sprite(ctx, star, 142, y, 4);
@@ -216,5 +221,5 @@ window.JourneyArt = (() => {
     }
   }
 
-  return { position, map, poster, format, movie };
+  return { position, map, poster, format, movie, top };
 })();
