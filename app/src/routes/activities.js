@@ -55,10 +55,12 @@ module.exports = function activitiesRoutes(db) {
     } catch (e) { next(e); }
   });
 
-  // 学生浏览活动（active）
+  // 浏览活动：默认只回 active（进行中）；?includeEnded=1 含已结束/归档，供管理端处理遗留待审
   r.get('/activities', mw.requireUser, async (req, res, next) => {
     try {
-      const rows = await db.all("SELECT * FROM activities WHERE status = 'active' ORDER BY id DESC");
+      const includeEnded = req.query.includeEnded === '1';
+      const where = includeEnded ? "status IN ('active','archived')" : "status = 'active'";
+      const rows = await db.all(`SELECT * FROM activities WHERE ${where} ORDER BY id DESC`);
       const list = [];
       for (const a of rows) {
         list.push(activityBrief(a, await memberCount(a.id), await isJoined(a.id, req.user.id)));
@@ -75,8 +77,14 @@ module.exports = function activitiesRoutes(db) {
       if (a.status !== 'active') return res.status(400).json({ error: '活动已结束' });
       if (await isJoined(a.id, req.user.id)) return res.status(400).json({ error: '你已经参加过这个活动了' });
       await db.run('INSERT INTO activity_members (activity_id, user_id, joined_at) VALUES (?, ?, ?)', [a.id, req.user.id, nowIso()]);
+      // join→日程联动：学生侧生成官方日程卡进手牌池（todos 源，复用日程表的拖拽排程；活动有日期就挂到那天）
+      const dateTag = a.start_date ? 'date' : 'anytime';
+      await db.run(
+        `INSERT INTO todos (user_id, title, note, date_tag, due_date, estimated_minutes, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [req.user.id, a.title, `学院活动「${a.title}」`, dateTag, a.start_date || null, 30, nowIso(), nowIso()]
+      );
       log.log('activity_join', `${req.user.login_name} 参加活动「${a.title}」`);
-      // TODO(join 联动)：join 成功后学生侧生成官方日程卡进手牌池（复用日程表的一键导入/时间段）
       res.json({ ok: true, joined: true });
     } catch (e) { next(e); }
   });
@@ -143,9 +151,9 @@ module.exports = function activitiesRoutes(db) {
       if (reward > 0) {
         await grantCampusPoints(db, { userId: c.user_id, amount: reward, type: 'activity_reward', note: `活动「${a.title}」打卡奖励` });
       }
-      await campusAudit(db, { actorId: req.user.id, action: 'approve', targetUserId: c.user_id, amount: reward, refType: 'activity_checkin', refId: c.id, reason: a.title });
+      const audit = await campusAudit(db, { actorId: req.user.id, action: 'approve', targetUserId: c.user_id, amount: reward, refType: 'activity_checkin', refId: c.id, reason: a.title });
       log.log('activity_approve', `${req.user.login_name} 通过活动打卡 #${c.id}`);
-      res.json({ ok: true, reward });
+      res.json({ ok: true, reward, auditId: audit.id });
     } catch (e) { next(e); }
   });
 

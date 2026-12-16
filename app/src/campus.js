@@ -35,13 +35,14 @@ async function grantCampusPoints(db, { userId, amount, type, note = '' }) {
   return campusLedgerAdd(db, { userId, delta: amount, type, note });
 }
 
-// 审计：grant / approve / reject / void 全记录（谁/何时/对谁/金额/理由）
+// 审计：grant / approve / reject / void 全记录（谁/何时/对谁/金额/理由）。返回审计记录 id（供冲销回填 refId）。
 async function campusAudit(db, { actorId, action, targetUserId, amount = 0, refType = '', refId = 0, reason = '' }) {
-  await db.run(
+  const info = await db.run(
     `INSERT INTO campus_audit (actor_id, action, target_user_id, amount, ref_type, ref_id, reason, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     [actorId, action, targetUserId, amount, refType, refId, reason, nowIso()]
   );
+  return { id: Number(info.id) };
 }
 
 // 冲销：写负条目（不删原流水），并记审计

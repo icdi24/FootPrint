@@ -251,7 +251,9 @@ module.exports = function opsRoutes(db, dataDir) {
       const up = await db.get('SELECT * FROM uploads WHERE id = ?', [Number(req.params.id) || 0]);
       if (!up) return res.status(404).json({ error: '文件不存在' });
       const partner = await mw.partnerOf(req.user.id);
-      if (up.user_id !== req.user.id && (!partner || up.user_id !== partner.id)) {
+      // 审核角色（admin / school_reviewer）可读任何打卡证据图，否则只限本人或搭档
+      const isReviewer = req.user.role === 'admin' || req.user.role === 'school_reviewer';
+      if (up.user_id !== req.user.id && !isReviewer && (!partner || up.user_id !== partner.id)) {
         return res.status(403).json({ error: '无权查看' });
       }
       const p = path.join(uploadsDir, `${up.id}.${up.ext}`);
