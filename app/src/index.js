@@ -23,6 +23,7 @@ const zoowyRoutes = require('./routes/zoowy');
 const todosRoutes = require('./routes/todos');
 const scheduleRoutes = require('./routes/schedule');
 const scheduleAssistantRoutes = require('./routes/schedule-assistant');
+const harvestRoutes = require('./routes/harvest');
 const { startScheduleReminders } = require('./schedule-reminders');
 const { scheduleDaily } = require('./agent/workflows/daily');
 const { scheduleAutoApprove } = require('./verify-auto');
@@ -71,6 +72,7 @@ async function main() {
   app.use('/api', todosRoutes(db));
   app.use('/api', scheduleRoutes(db));
   app.use('/api', scheduleAssistantRoutes(db));
+  app.use('/api', harvestRoutes(db));
   app.use('/api', require('./routes/pair')(db));
   app.use('/api', require('./routes/chat')(db));
   app.use('/api', require('./routes/hall')(db));

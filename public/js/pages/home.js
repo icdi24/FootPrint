@@ -7,6 +7,8 @@
 //   ② 日历窗口在手机上按首屏剩余高度自适应算 px/h（夹在 30–32），07:00–24:00 一屏零截断；
 //   ③ 周视图去掉底部横排刻度，改最左侧竖排 07/10/13/16/19/22/24 时间轴 + 每小时水平虚线。
 // 默认一整块 07:00–24:00，细节由停留放大查看。
+const HV_LYCHEE = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path fill="#ed4947" d="M3 3h6v6H3z"/><path fill="#ff8b6e" d="M3 3h6v2H3z"/><path fill="#70203b" d="M3 8h6v1H3z"/><path fill="#ffd080" d="M5 4h1v1H5z"/><path fill="#85b84d" d="M6 1h3v2H7zM8 0h2v2H8z"/></svg>';
+const HV_BASKET = '<svg viewBox="0 0 14 12" aria-hidden="true" focusable="false"><path fill="#c37337" d="M1 4h12l-1 7H2z"/><path fill="#ffbd58" d="M2 4h10v1H2z"/><path fill="#853d2b" d="M3 6h1v4H3zm3 0h1v4H6zm3 0h1v4H9z"/><path fill="#ed4947" d="M4 1h3v3H4z"/><path fill="#85b84d" d="M5 0h2v1H5z"/></svg>';
 const HomePage = {
   state: {
     date: null,
@@ -114,6 +116,14 @@ const HomePage = {
           <button class="nav-btn" id="sch-prev" aria-label="前一天">${window.icon('left')}</button>
           <span class="sch-date-label" id="sch-date-label">${navLabel}</span>
           <button class="nav-btn" id="sch-next" aria-label="后一天">${window.icon('right')}</button>
+          <button type="button" class="sch-tbtn sch-harvest-trigger" data-harvest-trigger data-date="${this.state.date}" aria-expanded="false" aria-controls="fp-harvest-dialog" aria-label="今日收成，0 项待处理">
+            <span class="hv-lychee" aria-hidden="true">${HV_LYCHEE}</span>
+            <span class="hv-basket" aria-hidden="true">${HV_BASKET}</span>
+            <span class="hv-label">今日收成</span>
+            <span class="hv-count">0/0</span>
+            <span class="hv-caret" aria-hidden="true">▾</span>
+            <span class="hv-dot" hidden>0</span>
+          </button>
         </div>
         <div class="sch-actions">
           <button class="sch-tbtn" id="sch-chat" aria-label="和荔子聊聊">荔子</button>
@@ -156,6 +166,7 @@ const HomePage = {
     else this.renderTimeline();
     this.renderPool();
     this.bindActions(root);
+    if (window.FP_HARVEST) window.FP_HARVEST.sync(this.state.date);
   },
 
   weekLabel() {
@@ -207,6 +218,7 @@ const HomePage = {
       onChange: (kind, message) => this.scheduleFeedback(kind, message),
       onTap: (b) => this.openDetail(b),
       onDrop: (todoId, startMin, dur) => this.placeAt(todoId, startMin, dur),
+      onHarvest: (b) => window.FP_HARVEST?.quickComplete(b.id, b.revision),
       dropZoneEl: dropZone || undefined,
       onDragStateChange: (state) => this.dropZoneState(state),
       onUnschedule: (block) => this.unscheduleBlock(block),
@@ -756,6 +768,8 @@ const HomePage = {
       return false;
     }
     this.renderFull(root);
+    // 收成角标随当前查看日期刷新（登录态恢复、日期切换、操作后都走这里）
+    if (window.FP_HARVEST) window.FP_HARVEST.sync(this.state.date);
     // 松手放置后保持放大（老板规则 3）：renderFull 会重建时间轴实例，
     // 所以必须在本帧结束后再把放大视野还原到新实例上（立即 zoomAt 会被随后的 paint 覆盖）。
     if (keep && zoomCenter != null && this._timeline) {

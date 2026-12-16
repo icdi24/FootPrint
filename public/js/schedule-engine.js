@@ -383,6 +383,7 @@
       container, scrollParent, blocks,
       api: opts.api, date: opts.date,
       onChange: opts.onChange, onTap: opts.onTap, onDrop: opts.onDrop,
+      onHarvest: opts.onHarvest,
       // 拖回手牌：宿主视图提供落区矩形查询钩子、拖拽态回调与取消排程回调。
       getDropZoneRect: opts.getDropZoneRect || (opts.dropZoneEl
         ? () => (opts.dropZoneEl.isConnected ? opts.dropZoneEl.getBoundingClientRect() : null) : null),
@@ -649,6 +650,8 @@
       ${noteText && Number(block.durationMin) >= 45 ? `<div class="sch-b-note">${esc(noteText)}</div>` : ''}
       <div class="sb-time">${minToHHMM(block.startMin)}–${minToHHMM(block.startMin + block.durationMin)}</div>
       ${block.done ? `<span class="sb-check is-done">${window.icon ? window.icon('check') : '✓'}</span>` : ''}
+      ${!block.done && Number(block.durationMin) >= 60 && height >= 26
+        ? '<button type="button" class="sch-hv-tick" data-hv-tick aria-label="一键完成本段" title="一键完成本段">✓</button>' : ''}
       <div class="sch-handle top" title="调整开始时间"></div>
       <div class="sch-handle bot" title="调整结束时间"></div>`;
     return el;
@@ -668,6 +671,8 @@
 
     function onPointerDown(e) {
       if (drag || saving || e.button !== 0 || !e.isPrimary) return;
+      // 一键完成勾选钮独立于拖拽/拉伸，按下即隔离手势。
+      if (e.target.closest('.sch-hv-tick')) return;
       const segments = inst.segstate.segs;
       let handle = e.target.closest('.sch-handle');
       if (handle) {
@@ -883,12 +888,22 @@
     }
     function hideTip() { if (tipEl) { tipEl.remove(); tipEl = null; } }
 
+    function onTickClick(e) {
+      const btn = e.target.closest('.sch-hv-tick');
+      if (!btn || !container.contains(btn)) return;
+      e.stopPropagation();
+      const el = btn.closest('.sch-block');
+      const block = inst.blocks.find((b) => b.id === Number(el && el.dataset.id));
+      if (block && inst.onHarvest) inst.onHarvest(block);
+    }
     container.addEventListener('pointerdown', onPointerDown);
+    container.addEventListener('click', onTickClick);
     return {
       activeElement: () => drag?.el,
       destroy() {
         cancelDrag();
         container.removeEventListener('pointerdown', onPointerDown);
+        container.removeEventListener('click', onTickClick);
       },
     };
   }

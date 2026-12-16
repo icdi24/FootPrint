@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="css/app.css"/>
   <link rel="stylesheet" href="css/schedule-rpg.css"/>
   <link rel="stylesheet" href="css/schedule-assistant.css"/>
+  <link rel="stylesheet" href="css/harvest.css"/>
   <link rel="stylesheet" href="css/journey.css"/>
 </head>
 <body>
@@ -32,6 +33,7 @@
   <script src="js/schedule-engine.js"></script>
   <script src="js/schedule-rpg-ui.js"></script>
   <script src="js/schedule-assistant.js"></script>
+  <script src="js/harvest.js"></script>
   <script src="js/status.js"></script>
   <script src="js/app.js"></script>
   <script src="js/pages/auth.js"></script>
@@ -63,6 +65,11 @@
     App.register('me', MePage);
     window.FP_SCHEDULE_ASSISTANT.connect({
       api, prefix: '/api', active: () => !App.isGuest(),
+      refresh: () => App.state.tab === 'home' && HomePage._root?.isConnected ? HomePage.refresh() : undefined,
+    });
+    window.FP_HARVEST.connect({
+      api, prefix: '/api', active: () => !App.isGuest(),
+      getDate: () => HomePage.state.date,
       refresh: () => App.state.tab === 'home' && HomePage._root?.isConnected ? HomePage.refresh() : undefined,
     });
   </script>

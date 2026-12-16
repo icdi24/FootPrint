@@ -541,10 +541,24 @@ CREATE TABLE IF NOT EXISTS schedule_blocks (
   remind INTEGER NOT NULL DEFAULT 0,            -- 0/1
   done INTEGER NOT NULL DEFAULT 0,              -- 0/1
   deleted_at TEXT,                              -- 软删除，NULL = 未删
+  returned_at TEXT,                             -- 今日收成：退回手牌的时刻，区别于普通删除
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_schedule_blocks_user_date ON schedule_blocks(user_id, block_date);
+
+-- 今日收成：完成/退回的撤销凭证（基于真实前后状态，不复活无关提醒）
+CREATE TABLE IF NOT EXISTS harvest_actions (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  block_id INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  before_state JSONB NOT NULL DEFAULT '{}',
+  after_state JSONB NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  undone_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_harvest_actions_user ON harvest_actions(user_id, created_at DESC);
 
 -- 个人排程预览与应用回执，应用记录可撤销。
 CREATE TABLE IF NOT EXISTS schedule_proposals (
@@ -634,6 +648,7 @@ async function openDb(connString) {
   await pool.query('ALTER TABLE schedule_blocks ADD COLUMN IF NOT EXISTS fixed BOOLEAN NOT NULL DEFAULT TRUE');
   await pool.query('ALTER TABLE schedule_blocks ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 0');
   await pool.query('ALTER TABLE todos ADD COLUMN IF NOT EXISTS schedule_deferred_until TEXT');
+  await pool.query('ALTER TABLE schedule_blocks ADD COLUMN IF NOT EXISTS returned_at TEXT');
   // 迁移：计划链字段（P0-2，与现有 status 状态机解耦；老目标四列全空 = 不在计划链）
   // 注意：不加 FK —— goals 建表早于 big_goals，纯列也符合本项目 point_ledger 的轻约束风格
   await pool.query('ALTER TABLE goals ADD COLUMN IF NOT EXISTS big_goal_id INTEGER');

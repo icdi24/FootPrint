@@ -125,7 +125,7 @@ async function buildPool(c, userId, date) {
       const est = Number(g.est_min) || defEst;
       const scheduled = Number(g.scheduled_minutes) || 0;
       const active = Number(g.active_block_count) || 0;
-      const remaining = Math.max(15, est - scheduled);
+      const remaining = Math.max(0, est - scheduled);
       items.push({
         uid: uidBase + Number(g.id), id: Number(g.id), sourceType,
         group, groupName: GROUP_NAME[group], title: g.title,
@@ -151,7 +151,7 @@ async function buildPool(c, userId, date) {
   for (const bg of bigs) {
     const scheduled = Number(bg.scheduled_minutes) || 0;
     const active = Number(bg.active_block_count) || 0;
-    const remaining = Math.max(15, 60 - scheduled);
+    const remaining = Math.max(0, 60 - scheduled);
     items.push({
       uid: 3000000 + Number(bg.id), id: Number(bg.id), sourceType: 'big',
       group: 'mainline', groupName: GROUP_NAME.mainline, title: bg.title,

@@ -757,6 +757,11 @@
     api: API, prefix: '', active: () => !isGuest(),
     refresh: () => window.FP_SCH_PANEL?.refresh(),
   });
+  window.FP_HARVEST?.connect({
+    api: API, prefix: '', active: () => !isGuest(),
+    getDate: () => window.FP_SCH_PANEL?.state?.date,
+    refresh: () => window.FP_SCH_PANEL?.refresh(),
+  });
   const AD = window.FP_ADAPT;
 
 

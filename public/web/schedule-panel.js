@@ -53,6 +53,7 @@
         scrollParent: wrap, pxPerHour: pxH, onChange: scheduleFeedback,
         onTap: (b) => openDetail(b),
         onDrop: (todoId, start, dur) => placeAt(todoId, start, dur),
+        onHarvest: (b) => window.FP_HARVEST?.quickComplete(b.id, b.revision),
         dropZoneEl: ensureDropZone(),
         onDragStateChange: (s) => dropZoneState(s),
         onUnschedule: (block) => unscheduleBlock(block),
@@ -485,6 +486,7 @@
     try {
       if (!await load()) return false;
       render();
+      if (window.FP_HARVEST) window.FP_HARVEST.sync(state.date);
       return true;
     } catch (error) {
       if (error.payload?.code !== 'session_changed' && signedIn()) toast(error.message, true);

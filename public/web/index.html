@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="/web/motion.css"/>
   <link rel="stylesheet" href="/css/schedule-rpg.css"/>
   <link rel="stylesheet" href="/css/schedule-assistant.css"/>
+  <link rel="stylesheet" href="/css/harvest.css"/>
   <link rel="stylesheet" href="/css/journey.css"/>
 </head>
 <body data-view="today" data-auth="pair" data-chart="today">
@@ -82,6 +83,14 @@
                   <button class="nav-btn" id="schPrev">‹</button>
                   <span class="sch-date-label" id="schDateLabel">—</span>
                   <button class="nav-btn" id="schNext">›</button>
+                  <button type="button" class="sch-tbtn sch-harvest-trigger" data-harvest-trigger aria-expanded="false" aria-controls="fp-harvest-dialog" aria-label="今日收成，0 项待处理">
+                    <span class="hv-lychee" aria-hidden="true"><svg viewBox="0 0 12 12"><path fill="#ed4947" d="M3 3h6v6H3z"/><path fill="#ff8b6e" d="M3 3h6v2H3z"/><path fill="#70203b" d="M3 8h6v1H3z"/><path fill="#ffd080" d="M5 4h1v1H5z"/><path fill="#85b84d" d="M6 1h3v2H7zM8 0h2v2H8z"/></svg></span>
+                    <span class="hv-basket" aria-hidden="true"><svg viewBox="0 0 14 12"><path fill="#c37337" d="M1 4h12l-1 7H2z"/><path fill="#ffbd58" d="M2 4h10v1H2z"/><path fill="#853d2b" d="M3 6h1v4H3zm3 0h1v4H6zm3 0h1v4H9z"/><path fill="#ed4947" d="M4 1h3v3H4z"/><path fill="#85b84d" d="M5 0h2v1H5z"/></svg></span>
+                    <span class="hv-label">今日收成</span>
+                    <span class="hv-count">0/0</span>
+                    <span class="hv-caret" aria-hidden="true">▾</span>
+                    <span class="hv-dot" hidden>0</span>
+                  </button>
                 </div>
               </div>
               <div class="sch-body" id="schScrollWrap" style="max-height:70vh;overflow:auto;">
@@ -143,6 +152,7 @@
   <script src="/web/adapter.js"></script>
   <script src="/web/schedule-panel.js"></script>
   <script src="/js/schedule-assistant.js"></script>
+  <script src="/js/harvest.js"></script>
   <script src="/js/journey-art.js"></script>
   <script src="/js/journey.js"></script>
   <script src="/web/app.js"></script>
