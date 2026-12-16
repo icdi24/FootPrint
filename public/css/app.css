@@ -2428,16 +2428,17 @@ body { line-height: 22px; }
    对话逻辑仍全部来自 js/pages/zoowy.js，这里只做容器与皮肤
    ============================================================ */
 .zf-dock {
-  position: fixed; right: -14px; top: 46%;
+  position: fixed; right: 0; top: 46%;
   z-index: 60;
   display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
   transition: right .18s ease-out;
-  /* 默认态刻意露出 14px 做成「贴边」，但固定定位元素在左侧溢出时
-     document.scrollWidth 只算右侧，144px 宽的浮标会多出 4px 横向滚动条。
-     「贴边」视觉靠 .zf-dock:hover 的 right:0 实现，这里把布局盒钉在视口内。 */
+  /* 默认浮标完整留在视口内；日程窄屏改由工具栏入口承接。 */
   max-width: calc(100vw - 4px);
 }
 .zf-dock[hidden] { display: none; }
+@media (max-width: 759px) {
+  body:has(#sch-grid) .zf-dock { display: none; }
+}
 #app-shell.hidden ~ .zf-dock { visibility: hidden; }
 .zf-dock:hover { right: 0; }          /* 鼠标靠近时从边边滑出来一点 */
 .zf-dock.is-open { display: none; }   /* 对话窗打开时让位，用面板上的 ✕ 收起 */
@@ -2548,7 +2549,7 @@ button.zf-fab:not(:disabled):hover:not(:active):not(.longpressing) { z-index: 60
 
 /* ===== zoowy 浮标可拖动：脱离贴边锚点后改用 left/top 定位 ===== */
 .zf-dock.is-dragged,
-.zf-dock.is-dragged:hover { right: auto; }  /* 盖过默认 right:-14px 和 hover 的 right:0 */
+.zf-dock.is-dragged:hover { right: auto; }  /* 手动位置覆盖默认贴边锚点 */
 .zf-dock.is-dragging { transition: none; }
 .zf-dock.is-dragging .zf-fab { cursor: grabbing; }
 .zf-fab { touch-action: none; }             /* 触屏拖动时不带着页面一起滚 */

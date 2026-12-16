@@ -116,6 +116,7 @@ const HomePage = {
           <button class="nav-btn" id="sch-next" aria-label="后一天">${window.icon('right')}</button>
         </div>
         <div class="sch-actions">
+          <button class="sch-tbtn" id="sch-chat" aria-label="和荔子聊聊">荔子</button>
           <button class="sch-tbtn" id="sch-import" title="导入今天的日常目标" aria-label="导入今日">${window.icon('download')}<span>导入</span></button>
           <button class="sch-tbtn primary" id="sch-add" title="新建时间块" aria-label="新建时间块">${window.icon('plus')}<span>新建</span></button>
           <button type="button" class="sch-tbtn" aria-label="排程助手与站内提醒" data-schedule-assistant="plan">排程</button>
@@ -445,6 +446,7 @@ const HomePage = {
       this.refresh();
     }));
     const imp = root.querySelector('#sch-import');
+    root.querySelector('#sch-chat').addEventListener('click', () => window.ZoowyFloat.open());
     if (imp) imp.addEventListener('click', () => this.importDaily());
     const add = root.querySelector('#sch-add');
     if (add) add.addEventListener('click', () => this.quickCreate());

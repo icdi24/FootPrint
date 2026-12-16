@@ -194,10 +194,10 @@ const ZoowyFloat = (() => {
     dock = document.createElement('div');
     dock.className = 'zf-dock';
     dock.innerHTML = `
-      <button class="zf-fab" type="button" aria-label="和 zoowy 聊聊（可拖动）" aria-expanded="false" title="点一下聊天，按住可拖动">
-        ${mouseIcon()}<span class="zf-fab-label">zoowy</span>
+      <button class="zf-fab" type="button" aria-label="和荔子聊聊（可拖动）" aria-expanded="false" title="点一下聊天，按住可拖动">
+        ${mouseIcon()}<span class="zf-fab-label">荔子</span>
       </button>
-      <button class="zf-hide" type="button" aria-label="隐藏 zoowy 浮标" title="隐藏浮标">−</button>
+      <button class="zf-hide" type="button" aria-label="隐藏荔子浮标" title="隐藏浮标">−</button>
       <button class="zf-peek" type="button" aria-label="把小老鼠叫回来" title="把小老鼠叫回来"></button>`;
     fab = dock.querySelector('.zf-fab');
     fab.addEventListener('click', openChat);
@@ -218,11 +218,11 @@ const ZoowyFloat = (() => {
     panel.className = 'zf-panel';
     panel.hidden = true;
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'zoowy 对话');
+    panel.setAttribute('aria-label', '荔子对话');
     panel.innerHTML = `
       <header class="zf-head">
         <span class="zf-head-ico">${mouseIcon()}</span>
-        <span class="zf-head-title">zoowy · 随时聊聊</span>
+        <span class="zf-head-title">荔子 · 随时聊聊</span>
         <button type="button" class="zf-close" aria-label="收起对话">✕</button>
       </header>
       <div class="zf-host"></div>
@@ -242,7 +242,7 @@ const ZoowyFloat = (() => {
     if (panel && !panel.hidden) { close(); return; }
     // App.boot() 确认登录态后才显示 app-shell 和浮标。
     if (App.isGuest()) { UI.requireAuth(); return; }
-    ZoowyChat.open({ title: 'zoowy', surface: 'floating' });
+    ZoowyChat.open({ title: '荔子', surface: 'floating' });
   }
 
   // 由 ZoowyChat.open({ surface: 'floating' }) 在构建完 body 后调用
@@ -250,7 +250,7 @@ const ZoowyFloat = (() => {
     if (!panel) build();
     // 重复打开时先清掉旧会话，避免两套事件监听 / 轮询叠在一起
     host.replaceChildren(body);
-    const label = title && title !== 'zoowy' ? `zoowy · ${title}` : 'zoowy · 随时聊聊';
+    const label = title && title !== 'zoowy' && title !== '荔子' ? `荔子 · ${title}` : '荔子 · 随时聊聊';
     panel.querySelector('.zf-head-title').textContent = label;
     panel.hidden = false;
     syncPanelSide();
