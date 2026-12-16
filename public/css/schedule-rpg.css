@@ -87,6 +87,11 @@
 .sch-tbtn.primary { background: var(--grn); color: var(--crd); }
 .sch-tbtn.primary:hover { background: var(--grn-d); }
 .sch-actions { display: flex; gap: 4px; flex-wrap: nowrap; flex: none; }
+/* 窄屏为完整日期让出组间空隙，保留荔子及各操作按钮的命中尺寸。 */
+@media (max-width: 420px) {
+  .sch-topbar { gap: 4px; }
+  .sch-topbar .sch-actions { gap: 2px; }
+}
 
 /* 手机外壳：六 Tab 导航占 64px，页面底部留白再收一点（桌面端的 #app-shell 不动） */
 @media (max-width: 959px) {
