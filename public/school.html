@@ -22,29 +22,77 @@
     --paper-grain: repeating-linear-gradient(0deg, transparent 0 3px, rgba(110, 42, 38, .022) 3px 4px);
   }
   .hidden { display: none !important; }
-  body { background: var(--bg); background-image: var(--paper-grain); }
-  .sch-wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 40px; }
-  .sch-top { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  body {
+    background-color: var(--bg);
+    /* 三层底纹同学生端，换荔红色相：红棕小点＋荔红大点＋横线，大面积暖白靠它打碎 */
+    background-image:
+      radial-gradient(rgba(110, 42, 38, .07) 1.2px, transparent 1.3px),
+      radial-gradient(rgba(158, 31, 53, .08) 2px, transparent 2.2px),
+      repeating-linear-gradient(0deg, transparent 0 38px, rgba(110, 42, 38, .035) 38px 39px);
+    background-size: 9px 9px, 68px 68px, auto;
+    background-position: 0 0, 20px 28px, 0 0;
+  }
+  .sch-bunting { height: 9px; border-bottom: 3px solid var(--wood-deep); image-rendering: pixelated;
+    background: repeating-linear-gradient(90deg,
+      #8A1538 0 10px, #C9505C 10px 20px,
+      #F5C451 20px 30px, #E8B49E 30px 40px,
+      #FFF6F1 40px 50px); }
+  .sch-wrap { max-width: 1240px; margin: 0 auto; padding: 18px 20px 40px; }
+  .sch-top { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
   .sch-top h1 { font: 20px var(--font-px); letter-spacing: .05em; color: var(--wood-deep); }
   .sch-top .sp { flex: 1; }
   .sch-top .chip, .sch-top .chip-btn { white-space: nowrap; flex: none; }
-  .sch-grid { display: grid; grid-template-columns: 190px 1fr; gap: 16px; align-items: start; }
-  .sch-nav { display: flex; flex-direction: column; gap: 8px; }
-  .sch-nav .chip-btn { justify-content: flex-start; width: 100%; }
-  .sch-main { padding: 18px 4px 22px; }
-  .sch-filter { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; align-items: center; }
+  .sch-grid { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 18px; align-items: start; }
+  /* 左深：整块深绛木牌侧栏（页头＋导航＋页脚说明），与学生端卡片同语言 */
+  .sch-rail {
+    position: sticky; top: 18px;
+    background: var(--wood-deep); color: var(--paper);
+    border: 2px solid var(--wood-dark); box-shadow: 0 4px 0 rgba(74, 23, 27, .25);
+    padding: 14px 12px 12px;
+  }
+  .sch-railhead { padding: 2px 6px 12px; border-bottom: 2px dashed rgba(246, 220, 210, .28); margin-bottom: 10px; }
+  .sch-railhead b { font: 16px var(--font-px); letter-spacing: .12em; color: var(--paper); }
+  .sch-railhead p { font: 11px/1.8 var(--font-px); color: var(--ink-on-wood); opacity: .85; margin-top: 4px; }
+  .sch-nav { display: flex; flex-direction: column; gap: 6px; }
+  .sch-nav .chip-btn {
+    justify-content: flex-start; width: 100%;
+    background: transparent; color: var(--ink-on-wood);
+    border: 2px solid transparent; box-shadow: none;
+    padding: 8px 10px; font: 14px var(--font-px); letter-spacing: .04em;
+  }
+  .sch-nav .chip-btn:hover { border-color: rgba(246, 220, 210, .35); color: var(--paper); }
+  .sch-nav .chip-btn.is-on { background: var(--paper); color: var(--wood-deep); border-color: var(--wood-light); box-shadow: 0 3px 0 var(--wood-dark); }
+  .sch-railfoot { margin-top: 12px; padding: 10px 6px 0; border-top: 2px dashed rgba(246, 220, 210, .28);
+    font: 11px/1.9 var(--font-px); color: var(--ink-on-wood); opacity: .8; }
+  /* 右浅：摘要带＋纸面内容区 */
+  .sch-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .sch-stat {
+    position: relative; padding: 10px 14px 9px;
+    background: var(--paper); border: 2px solid var(--line-strong);
+    box-shadow: 0 3px 0 rgba(110, 42, 38, .12);
+  }
+  .sch-stat b { display: block; font: 22px var(--font-num); color: var(--btn); line-height: 1.15; }
+  .sch-stat span { font: 12px var(--font-px); color: var(--ink-3); }
+  .sch-stat.s-pending b { color: var(--berry-deep); }
+  .sch-main { min-width: 0; }
+  #q-activity { max-width: 100%; }
+  .sch-filter #q-activity { flex: 1; min-width: 0; }
+  .sch-main .panel-head h2 { font-size: 18px; }
+  .sch-filter { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
   .rv-list { display: flex; flex-direction: column; gap: 12px; }
   .rv-card {
-    display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center;
-    padding: 12px 14px; background: var(--paper);
-    border: 2px solid var(--wood-mid); box-shadow: var(--sh-px-sm);
+    display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 16px; align-items: start;
+    padding: 14px 16px; background: var(--paper);
+    border: 2px solid var(--wood-mid); box-shadow: 0 3px 0 rgba(110, 42, 38, .18);
   }
-  .rv-who { font: 14px var(--font-px); color: var(--ink); }
-  .rv-who small { display: block; font-size: 12px; color: var(--ink-3); }
+  .rv-who { display: flex; align-items: center; gap: 8px; font: 15px var(--font-px); color: var(--ink); }
+  .rv-ava { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: none;
+    font-size: 18px; background: var(--bg-2); border: 2px solid var(--line-strong); }
+  .rv-who small { display: block; font-size: 11px; color: var(--ink-3); }
   .rv-title { font: 14px var(--font-px); color: var(--wood-deep); margin-top: 2px; }
-  .rv-ev { font: 12px/1.9 var(--font-px); color: var(--ink-2); max-width: 380px; }
-  .rv-act { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
-  .rv-state { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .rv-ev { font: 13px/1.9 var(--font-px); color: var(--ink-2); margin-top: 6px; }
+  .rv-act { display: flex; flex-direction: column; gap: 8px; align-items: stretch; padding-top: 2px; }
+  .rv-state { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
   .rv-state .chip:not(.chip-muted) { background: var(--btn); border-color: var(--btn-dark); }
   .sch-note { margin-top: 14px; font: 12px/1.9 var(--font-px); color: var(--ink-3); }
   .sch-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 640px; }
@@ -84,20 +132,33 @@
   .sch-dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
   #ev-mask img { max-width: 88vw; max-height: 82vh; border: 3px solid var(--wood-deep); box-shadow: 0 6px 0 rgba(0,0,0,.3); background: var(--card); }
   #ev-close { position: fixed; top: 14px; right: 16px; }
+  /* 收尾兜底：本页任何 grid/flex 子项默认可收缩，杜绝移动端被内容顶破版 */
+  .sch-grid > *, .sch-main > *, .rv-card > *, .rv-who > span { min-width: 0; }
   @media (max-width: 760px) {
+    .sch-wrap { padding: 12px 12px 32px; }
     .sch-top { flex-wrap: wrap; gap: 8px; }
     .sch-top h1 { font-size: 16px; }
     .sch-grid { grid-template-columns: 1fr; }
+    .sch-rail { position: static; padding: 10px; }
+    .sch-railhead { display: none; }
+    .sch-railfoot { display: none; }
     .sch-nav { flex-direction: row; overflow-x: auto; }
-    .sch-nav .chip-btn { width: auto; flex: none; }
+    .sch-nav .chip-btn { width: auto; flex: none; white-space: nowrap; }
+    .sch-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .sch-stat { padding: 8px 10px; }
+    .sch-stat b { font-size: 19px; }
+    .sch-stat span { font-size: 11px; }
+    .sch-filter #q-activity { flex: 1 1 100%; }
     .rv-card { grid-template-columns: 1fr; }
     .rv-act { flex-direction: row; }
+    .rv-act .wood-btn, .rv-act .chip-btn { flex: 1 1 0; width: 0; min-width: 0; white-space: normal; justify-content: center; }
     .sch-form { grid-template-columns: 1fr; }
     .sch-form input, .sch-form textarea, .sch-login input, .sch-login select, .sch-dialog input, #q-activity { font-size: 16px; }
   }
 </style>
 </head>
 <body>
+<div class="sch-bunting"></div>
 <div class="sch-mock hidden" id="mock-banner">模拟模式：未接后端，仅视觉与流程走查</div>
 
 <div class="sch-wrap">
@@ -131,8 +192,17 @@
       <button class="chip-btn" id="logout">退出</button>
     </header>
     <div class="sch-grid">
-      <nav class="sch-nav" id="nav"></nav>
+      <aside class="sch-rail">
+        <div class="sch-railhead"><b>荔程碑</b><p>学院工作台 · 审核与积分</p></div>
+        <nav class="sch-nav" id="nav"></nav>
+        <p class="sch-railfoot">通过才入账，冲销留负条目；<br>官方积分与个人积分永不互转。</p>
+      </aside>
       <main class="sch-main">
+        <div class="sch-stats" id="sch-stats">
+          <div class="sch-stat s-pending"><b id="st-pending">–</b><span>待审打卡</span></div>
+          <div class="sch-stat"><b id="st-acts">–</b><span>进行中活动</span></div>
+          <div class="sch-stat"><b id="st-approved">–</b><span>今日过审入账积分</span></div>
+        </div>
         <section id="view-queue">
           <div class="panel-head panel-head-tight"><h2>审核队列</h2><p>通过才入账 · 冲销留负条目</p></div>
           <div class="sch-filter">

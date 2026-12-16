@@ -23,7 +23,8 @@
         { id: 13, userId: 3, username: '阿禾', avatar: '🦊', evidenceText: '本周跑量 12km，轨迹截图。', evidenceIds: [34], resubmitOf: null, createdAt: '2026-12-14T12:00:00Z' }
       ]
     },
-    balances: {}
+    balances: {},
+    approvedToday: 0
   };
   function mockApi(method, path, body) {
     var m;
@@ -47,6 +48,7 @@
       if (!c) return { error: '打卡不存在' };
       list.splice(list.indexOf(c), 1);
       var act = mockDb.activities.find(function (x) { return x.id === Number(m[1]); });
+      mockDb.approvedToday += act ? act.pointsReward : 0;
       return { ok: true, reward: act ? act.pointsReward : 0 };
     }
     if ((m = path.match(/^\/api\/activities\/(\d+)\/checkins\/(\d+)\/reject$/))) {
@@ -97,6 +99,13 @@
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
+  // ---------- 摘要带（MVP：当前活动待审数；跨活动全量/今日入账待补契约 11 流水接口） ----------
+  function renderStats(pending) {
+    $('#st-pending').textContent = pending;
+    $('#st-acts').textContent = activities.length;
+    $('#st-approved').textContent = MOCK ? mockDb.approvedToday : '—';
+  }
+
   // ---------- 导航与角色闸 ----------
   var TABS = [
     { id: 'queue', label: '审核队列', roles: ['admin', 'school_reviewer'] },
@@ -138,16 +147,18 @@
     });
   }
   function loadQueue() {
-    if (!curActivity) { $('#q-list').innerHTML = ''; $('#q-empty').textContent = '暂无活动，先去「活动发布」创建。'; return; }
+    if (!curActivity) { $('#q-list').innerHTML = ''; $('#q-empty').textContent = '暂无活动，先去「活动发布」创建。'; renderStats(0); return; }
     api('GET', '/api/activities/' + curActivity + '/checkins').then(function (j) {
       var list = $('#q-list'); list.innerHTML = '';
       var cs = j.checkins || [];
+      renderStats(cs.length);
       $('#q-empty').textContent = cs.length ? '' : '该活动暂无待审打卡。';
       cs.forEach(function (c) {
         var card = document.createElement('article');
         card.className = 'rv-card';
         card.innerHTML =
-          '<div><div class="rv-who">' + esc(c.avatar || '') + ' ' + esc(c.username) + ' <small>user #' + c.userId + '</small></div>' +
+          '<div><div class="rv-who"><span class="rv-ava">' + esc(c.avatar || '🐻') + '</span>' +
+          '<span>' + esc(c.username) + '<small>user #' + c.userId + '</small></span></div>' +
           '<div class="rv-ev">' + esc(c.evidenceText || '（仅图片证据）') + '</div>' +
           '<div class="rv-evimgs"></div>' +
           '<div class="rv-state"><span class="chip chip-gold">待审 #' + c.id + '</span>' +
