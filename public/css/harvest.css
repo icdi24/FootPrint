@@ -7,6 +7,36 @@
   --hv-amber: #c47a18;
 }
 
+/* 顶栏两行网格：桌面单行，窄屏行一日期导航、行二原四操作 */
+.sch-top-grid { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+.sch-top-grid .sch-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.sch-top-grid .sch-row-main { flex: 1 1 auto; }
+.sch-top-grid .sch-row-actions { flex: none; }
+.hv-date-short { display: none; }
+.sch-topbar, #schBoard, .sch-grid-wrap, .sch-body { overflow-x: clip; }
+html, body { overflow-x: hidden; }
+
+@media (max-width: 959px) {
+  .sch-topbar { height: auto; min-height: 52px; padding: 4px 6px; }
+  .sch-top-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .sch-top-grid .sch-row-main {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+    gap: 4px; align-items: center; padding-right: 6px;
+  }
+  .sch-top-grid .sch-row-main .sch-date-nav { display: contents; }
+  .sch-top-grid .sch-row-actions {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
+  }
+  .sch-top-grid .sch-row-actions .sch-tbtn { width: 100%; }
+  .sch-topbar .sch-date-nav { min-width: 0; justify-content: flex-start; }
+  .sch-topbar .sch-date-label { font-size: 11px; text-align: center; overflow: visible; }
+  .hv-date-full { display: none; }
+  .hv-date-short { display: inline; white-space: nowrap; }
+  .sch-harvest-trigger { margin-right: 2px; }
+  .sch-harvest-trigger .hv-dot { right: -4px; top: -6px; }
+}
+
 /* 顶栏紧凑入口：默认折叠，不额外占垂直空间 */
 .sch-harvest-trigger {
   position: relative;
@@ -33,23 +63,24 @@
 
 /* 模态：桌面居中、手机底部抽屉 */
 dialog.fp-harvest-dialog {
-  padding: 0; border: 0; background: transparent; color: var(--hv-ink);
+  padding: 0; border: 0; background: #f5e7c3; color: var(--hv-ink);
   width: min(680px, 100vw - 48px); max-width: none;
-  max-height: 85dvh; overflow: visible;
+  max-height: 85dvh; overflow: hidden;
   inset: 0; margin: auto;
 }
 dialog.fp-harvest-dialog::backdrop { background: rgba(38, 24, 40, .40); }
 .harvest-shell {
   --ol: #553626;
   display: flex; flex-direction: column;
-  max-height: 85dvh; min-height: 0;
+  max-height: 85dvh; min-height: 0; opacity: 1;
   background: #f5e7c3 radial-gradient(#b88d541f 1px, transparent 1px) 0 0 / 6px 6px;
   border: 2px solid var(--hv-ink); border-bottom-width: 4px;
   box-shadow: 0 4px 0 rgba(73, 46, 41, .35), 0 18px 48px rgba(38, 24, 40, .3);
   font-family: var(--font-px, system-ui, sans-serif);
   animation: hv-in 180ms ease-out;
 }
-@keyframes hv-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* 只做位移，不做透明度：任何帧都不透出主界面 */
+@keyframes hv-in { from { transform: translateY(8px); } to { transform: none; } }
 .hv-head {
   display: flex; align-items: center; justify-content: space-between; flex: none;
   padding: 10px 16px; border-bottom: 2px solid var(--hv-ink);
@@ -97,9 +128,18 @@ dialog.fp-harvest-dialog::backdrop { background: rgba(38, 24, 40, .40); }
   background: var(--hv-paper); border: 1px solid var(--hv-line); border-left: 5px solid var(--tone);
   box-shadow: 0 2px #c5a779; padding: 11px 12px;
 }
-.hv-row.busy { opacity: .6; pointer-events: none; }
-.hv-row[data-state="d"] { background: #e6f2d4; border-color: #70936a; }
-.hv-row[data-state="r"] { background: #fff0d1; border-style: dashed; }
+.hv-row.busy { opacity: 1; pointer-events: none; filter: saturate(.7); }
+/* 独立命名空间：完成时正文深绿、底淡绿，不继承任何白字/白阴影 */
+.hv-row[data-state="d"] {
+  background: #e6f2d4; border-color: #70936a; color: #24503c;
+  box-shadow: none; text-shadow: none; opacity: 1;
+}
+.hv-row[data-state="r"] { background: #fff0d1; border-style: dashed; color: #6b4520; }
+.hv-row[data-state="d"] .hv-title,
+.hv-row[data-state="d"] .hv-sub,
+.hv-row[data-state="d"] .hv-meta { color: #24503c; opacity: 1; text-shadow: none; }
+.hv-row[data-state="d"] .hv-sub { color: #426047; }
+.hv-row[data-state="d"] .hv-meta b { color: #24503c; }
 .hv-text { min-width: 0; flex: 1 1 190px; }
 .hv-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 12px; color: #644630; }
 .hv-meta b { color: var(--tone); }
@@ -118,6 +158,13 @@ dialog.fp-harvest-dialog::backdrop { background: rgba(38, 24, 40, .40); }
 .hv-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #553626; }
 .hv-btn:disabled { cursor: default; opacity: .55; }
 .hv-done { background: var(--hv-leaf); border-color: #203d30; box-shadow: inset 0 2px #398469, 0 3px #203d30; color: #fffadd; }
+.hv-pxcheck {
+  display: inline-grid; place-items: center; width: 15px; height: 15px;
+  margin-right: 6px; font: 900 11px var(--fmono, monospace);
+  background: #fffadd; color: #1c5b49; border: 2px solid #203d30;
+  box-shadow: 0 1px 0 #203d30; vertical-align: -2px;
+}
+.fp-harvest-dialog [hidden] { display: none !important; }
 .hv-whole { background: #fff6d8; }
 .hv-stamp {
   display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px;

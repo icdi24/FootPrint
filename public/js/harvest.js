@@ -10,6 +10,7 @@
   let lastFocus = null;
   let timers = [];
   let drawing = false;
+  let syncSeq = 0;
 
   const reduced = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = (s, root) => (root || document).querySelector(s);
@@ -41,32 +42,41 @@
       '<path fill="#85b84d" d="M6 1h3v2H7zM8 0h2v2H8z"/></svg>';
   }
 
+  // 加载中保留上次有效值；首次无数据时用占位，绝不闪成 0/0。
   function updateBadge(data) {
     const btn = trigger();
-    if (!btn || !data || !data.stats) return;
-    const { done, total, pending, yesterdayPending } = data.stats;
-    const badge = $('.hv-count', btn);
-    if (badge) badge.textContent = `${done}/${total}`;
+    if (!btn) return;
+    const countEl = $('.hv-count', btn);
     const dot = $('.hv-dot', btn);
-    const n = pending + yesterdayPending;
-    if (dot) {
-      dot.textContent = String(n);
-      dot.hidden = !n;
+    if (!data || !data.stats) {
+      if (countEl) countEl.textContent = '…';
+      if (dot) dot.hidden = true;
+      btn.setAttribute('aria-label', '今日收成，正在读取');
+      return;
     }
-    btn.setAttribute('aria-label', `今日收成，已完成 ${done} 项，共 ${total} 项，${n} 项待处理`);
+    const { done, total, pending, yesterdayPending } = data.stats;
+    if (countEl) countEl.textContent = `${done}/${total}`;
+    if (dot) {
+      dot.textContent = String(pending + yesterdayPending);
+      dot.hidden = !(pending + yesterdayPending);
+    }
+    btn.setAttribute('aria-label', `今日收成，已完成 ${done} / ${total} 项，今日 ${pending} 项、昨日 ${yesterdayPending} 项待处理`);
     btn.dataset.summary = JSON.stringify(data.stats);
   }
 
   async function sync(date) {
     if (!connection || !connection.active()) return;
     const d = date || currentDate() || undefined;
+    if (!lastData) updateBadge(null);
+    const seq = ++syncSeq;
     try {
       const data = await request('get', '/schedule/harvest' + (d ? '?date=' + encodeURIComponent(d) : ''));
+      if (seq !== syncSeq || !connection.active()) return; // 旧日期/旧账号的迟到响应不得覆盖
       lastData = data;
       lastDate = data.date;
       updateBadge(data);
       if (dialog && dialog.isConnected) paintDialog();
-    } catch (_) { /* 同步失败静默，下一次前台恢复或轮询再试 */ }
+    } catch (_) { /* 保留上次有效值，下一次前台恢复或轮询再试 */ }
   }
 
   function startPolling() {
@@ -81,39 +91,52 @@
     timers = [];
   }
 
+  // 一行操作影响提示，与原型一致，不叠词、不误报「待处理」。
+  function impactHint(item) {
+    if (item.returnedAt) return '原时段已释放，可从手牌重新安排';
+    if (item.done) return item.sourceType === 'daily' ? '本次已完成，打卡仍走原流程' : '本次已完成';
+    if (item.sourceType === 'todo') {
+      return item.wholeAllowed
+        ? `本段 ${item.durationMin} 分钟 · 完成将同步源待办`
+        : `本段 ${item.durationMin} 分钟 · 完成本段不会结束整项`;
+    }
+    if (['daily', 'mini', 'big'].includes(item.sourceType)) return '仅完成本次 · 不代替打卡或验收';
+    return '仅完成本块';
+  }
+
   function card(item, section) {
     const tone = item.tone || '#526172';
     const state = item.done ? 'd' : (item.returnedAt ? 'r' : (item.pastEnd ? 'p' : ''));
-    const sub = item.done
-      ? (item.sourceType === 'daily' ? '本次已完成，仍可去打卡' : '本次已完成')
-      : (item.returnedAt ? '原时段已释放，可从手牌重新安排' :
-        (item.pastEnd ? '时段已过 · 待处理' : '尚未到时段'));
+    const status = item.sourceOverdue
+      ? '<span class="hv-overdue">源任务逾期</span>'
+      : (item.pastEnd && !item.done ? '<span class="hv-past">时段已过</span>' : '');
     const badges = [
       `<b>${esc(item.label || '')}</b>`,
       `<span>${esc(item.time || '')}</span>`,
-      item.pastEnd && !item.done ? '<span class="hv-past">时段已过</span>' : '',
-      item.sourceOverdue ? '<span class="hv-overdue">源任务逾期</span>' : '',
+      status,
     ].filter(Boolean).join(' ');
     let actions = '';
     if (!item.done && !item.returnedAt) {
+      const check = '<span class="hv-pxcheck" aria-hidden="true">✓</span>';
       actions = '<div class="hv-actions">' +
         (item.canReturn ? `<button type="button" class="hv-btn hv-return" data-act="return" data-id="${item.id}" data-rev="${item.revision}">回手牌</button>` : '') +
-        `<button type="button" class="hv-btn hv-done" data-act="complete" data-mode="${item.wholeAllowed ? 'whole' : 'segment'}" data-id="${item.id}" data-rev="${item.revision}">${esc(item.action || '完成本次')}</button>` +
+        `<button type="button" class="hv-btn hv-done" data-act="complete" data-mode="${item.wholeAllowed ? 'whole' : 'segment'}" data-id="${item.id}" data-rev="${item.revision}">${check}${esc(item.action || '完成本次')}</button>` +
         (item.sourceType === 'todo' && !item.wholeAllowed
-          ? `<button type="button" class="hv-btn hv-whole" data-act="complete" data-mode="whole" data-id="${item.id}" data-rev="${item.revision}">完成整项</button>` : '') +
+          ? `<button type="button" class="hv-btn hv-whole" data-act="complete" data-mode="whole" data-id="${item.id}" data-rev="${item.revision}">${check}完成整项</button>` : '') +
         '</div>';
     }
     const stamp = item.done ? '<span class="hv-stamp hv-stamp-done">✓ 已完成</span>'
       : (item.returnedAt ? '<span class="hv-stamp hv-stamp-return">↩ 已退回</span>' : '');
     return `<article class="hv-row hv-${section}" data-state="${state}" style="--tone:${tone}">` +
       `<div class="hv-text"><div class="hv-meta">${badges}</div>` +
-      `<div class="hv-title">${esc(item.title || '')}</div><div class="hv-sub">${esc(sub)}</div></div>` +
+      `<div class="hv-title">${esc(item.title || '')}</div><div class="hv-sub">${esc(impactHint(item))}</div></div>` +
       stamp + actions + '</article>';
   }
 
-  function section(title, items, key) {
+  function section(title, items, key, withCount = true) {
     if (!items || !items.length) return '';
-    return `<div class="hv-section"><b>${esc(title)}</b><span>${items.length} 项</span></div>` +
+    const count = withCount ? `<span>${items.length} 项</span>` : '';
+    return `<div class="hv-section"><b>${esc(title)}</b>${count}</div>` +
       `<div class="hv-list hv-list-${key}">${items.map((i) => card(i, key)).join('')}</div>`;
   }
 
@@ -223,39 +246,49 @@
     if (!dialog || !lastData) return;
     const d = lastData;
     const isToday = d.isToday;
+    const { done, total, pending, yesterdayPending } = d.stats;
+    const empty = total === 0 && !d.returned.length && !d.yesterdayPending.length;
+    const full = total > 0 && done === total;
     $('#fp-harvest-heading', dialog).textContent = isToday ? '今日收成' : `当日收成 · ${fmtDay(d.date)}`;
     const score = $('.hv-score', dialog);
-    if (score) score.textContent = `${d.stats.done} / ${d.stats.total}  时段完成`;
+    if (score) score.textContent = `${done} / ${total}  时段完成`;
     const count = $('.hv-count-text', dialog);
-    if (count) count.textContent = d.stats.pending
-      ? `已过时段 · ${d.stats.pending} 项待处理`
-      : (d.stats.done === d.stats.total && d.stats.total ? '今日满筐！' : '已安排好下一步');
+    if (count) {
+      if (empty) count.textContent = '';
+      else if (full) count.textContent = isToday ? '今日满筐！' : '当日满筐！';
+      else if (isToday && yesterdayPending) count.textContent = `今日 ${pending} · 昨日 ${yesterdayPending} 待处理`;
+      else count.textContent = isToday ? `今日 ${pending} 项待处理` : `当日 ${pending} 项待处理`;
+    }
+    const summary = $('.hv-summary', dialog);
+    if (summary) summary.hidden = empty;
     const canvas = $('.hv-canvas', dialog);
-    if (canvas) paintOrchard(canvas, d.stats.done);
+    if (canvas) paintOrchard(canvas, done);
     const tray = $('.hv-tray', dialog);
     if (tray) {
-      const returned = d.returned || [];
-      tray.innerHTML = '<b>待排入日程</b>' + (returned.length
-        ? returned.map((i) => `<span class="hv-chip"><em>${esc(i.label)}</em>　${esc(i.title)}</span>`).join('')
+      tray.hidden = empty;
+      tray.innerHTML = '<b>待排入日程</b>' + (d.returned.length
+        ? d.returned.map((i) => `<span class="hv-chip"><em>${esc(i.label)}</em>　${esc(i.title)}</span>`).join('')
         : '<span>退回的卡片会出现在这里</span>');
     }
+    const foot = $('.hv-foot', dialog);
+    if (foot) foot.hidden = empty;
     const list = $('.hv-scroll', dialog);
     const scrollTop = list ? list.scrollTop : 0;
     const body = $('.hv-body', dialog);
     if (body) {
       body.innerHTML =
-        section('待处理', d.pending, 'pending') +
+        section('待处理', d.pending, 'pending', false) +
         section('其余日程', d.others, 'others') +
         section('已完成', d.done, 'done') +
         (isToday && d.yesterdayPending.length ? section('昨日未完成', d.yesterdayPending, 'yesterday') : '') +
         section('已退回', d.returned, 'returned') +
-        (!d.stats.total && !d.returned.length ? '<div class="hv-empty">今天还没有安排，从手牌挑一张吧</div>' : '');
+        (empty ? '<div class="hv-empty">今天还没有安排，从手牌挑一张吧</div>' : '');
     }
     if (list) list.scrollTop = scrollTop;
     const undo = $('.hv-undo', dialog);
     if (undo) undo.hidden = !undoToken;
     const msg = $('.hv-msg', dialog);
-    if (msg && !msg.dataset.keep) msg.textContent = d.stats.pending ? `有 ${d.stats.pending} 项已过时段待处理` : '可直接处理下方日程';
+    if (msg && !msg.dataset.keep) msg.textContent = pending ? `有 ${pending} 项已过时段，可逐项处理` : '';
   }
 
   function close() {
@@ -335,7 +368,6 @@
       if (window.UI && UI.toast) UI.toast(error.message || '读取收成失败', 'err');
       return;
     }
-    undoToken = null;
     const modal = document.createElement('dialog');
     modal.className = 'fp-harvest-dialog';
     modal.id = 'fp-harvest-dialog';
@@ -382,7 +414,7 @@
     });
     window.addEventListener('focus', () => { if (connection.active()) sync(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden && connection.active()) sync(); });
-    window.addEventListener('footprint:auth-change', () => { if (dialog) close(); });
+    window.addEventListener('footprint:auth-change', () => { undoToken = null; if (dialog) close(); });
     startPolling();
     sync();
   }
@@ -391,6 +423,7 @@
     if (!connection || !connection.active()) return;
     try {
       const res = await request('post', '/schedule/harvest/complete', { blockId, revision, mode: 'segment' });
+      undoToken = res.undoToken || null; // 折叠态一键完成后仍可在面板内撤销
       updateBadge(res.data);
       burst(trigger(), 1);
       if (connection.refresh) connection.refresh();

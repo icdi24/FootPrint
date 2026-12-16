@@ -642,6 +642,8 @@
       el.style.left = `calc(var(--sch-axis-w) + ${col} * ((100% - var(--sch-axis-w) - ${(cols - 1) * 6}px) / ${cols} + 6px))`;
     }
     el.dataset.tip = `${minToHHMM(block.startMin)}–${minToHHMM(block.startMin + block.durationMin)} · ${esc(block.title)}`;
+    // 短块显示紧凑名，读屏与悬停保留完整名称与时段。
+    el.setAttribute('aria-label', `${block.title || '日程'}，${minToHHMM(block.startMin)} 至 ${minToHHMM(block.startMin + block.durationMin)}，${block.durationMin} 分钟`);
     const noteText = String(block.note || '').trim();
     if (noteText) el.classList.add('has-note');
     el.innerHTML = `

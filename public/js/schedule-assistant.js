@@ -380,6 +380,33 @@
   }
 
   function setBadge(count) {
+    const shown = (el) => el && el.getClientRects().length > 0;
+    const board = document.querySelector('#schBoard');
+    const topbar = document.querySelector('.sch-topbar');
+    const scheduleVisible = shown(board) || shown(topbar);
+    if (scheduleVisible) {
+      // 日程可见时移除浮动覆盖，把数量并入现有站内提醒/排程入口的原位小徽标。
+      if (badge) badge.hidden = true;
+      const hosts = [...document.querySelectorAll('[data-schedule-assistant]')]
+        .filter((h) => h.closest('#schBoard, .sch-topbar'));
+      const desktopInbox = hosts.find((h) => h.dataset.scheduleAssistant === 'inbox');
+      for (const host of hosts) {
+        const use = host === desktopInbox || (!desktopInbox && host.dataset.scheduleAssistant === 'plan');
+        const old = host.querySelector('.fp-rem-inline');
+        if (!use) { if (old) old.remove(); continue; }
+        let el = old;
+        if (!el) {
+          el = element('span', 'fp-rem-inline');
+          el.setAttribute('data-schedule-assistant', 'inbox');
+          host.appendChild(el);
+        }
+        el.textContent = count ? String(count) : '';
+        el.hidden = !count;
+        el.setAttribute('aria-label', `${count} 条排程提醒，打开站内提醒`);
+      }
+      return;
+    }
+    // 其余页面保留可用提醒入口
     if (!badge) {
       badge = element('div', 'fp-schedule-alert');
       badge.setAttribute('aria-live', 'polite');

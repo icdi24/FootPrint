@@ -56,4 +56,15 @@
   border-radius: 0.4rem;
 }
 .fp-schedule-alert button { background: #365636; color: white; border-color: #365636; }
+/* 日程可见时的原位小徽标：不再用固定浮层遮挡顶栏 */
+[data-schedule-assistant] { position: relative; }
+/* 日程可见时永不显示浮动入口（JS 竞态也拦住） */
+body:has([data-harvest-trigger]) .fp-schedule-alert { display: none !important; }
+.fp-rem-inline {
+  position: absolute; top: -6px; right: -2px; min-width: 15px; height: 15px; padding: 0 2px;
+  display: inline-grid; place-items: center; cursor: pointer;
+  font: 700 9px/1 var(--fmono, monospace); color: #fff5ce;
+  background: #365636; border: 1px solid #243a24; border-radius: 8px;
+  box-shadow: 0 1px 0 #1d2f1d;
+}
 body:not(.is-logged-in) #schBoard [data-schedule-assistant] { display: none; }

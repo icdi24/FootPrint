@@ -84,8 +84,13 @@ async function decorate(c, userId, row, now, date) {
     sourceOverdue = !!(goal && goal.end_date && goal.end_date < date);
     action = '完成本次';
   } else if (row.source_type === 'big') {
-    const bg = await c.get('SELECT planned_date FROM big_goals WHERE id = ? AND owner_id = ?', [row.source_id, userId]);
-    sourceOverdue = !!(bg && bg.planned_date && bg.planned_date < date);
+    // 大目标本身没有 planned_date；逾期取计划链里子目标已过的计划日。
+    const plan = await c.get(
+      `SELECT planned_date FROM goals
+        WHERE big_goal_id = ? AND owner_id = ? AND planned_date IS NOT NULL
+        ORDER BY planned_date LIMIT 1`, [row.source_id, userId]
+    );
+    sourceOverdue = !!(plan && plan.planned_date < date);
     action = '完成本次';
   }
   return {
@@ -150,38 +155,43 @@ async function complete(c, userId, payload) {
   const block = await owned(c, userId, b.blockId, b.revision);
   const mode = b.mode === 'whole' ? 'whole' : 'segment';
   const now = nowIso();
-  const before = { block: snap(block), todo: null, cancelled: [] };
-  let todoChanged = false;
+  const before = { block: snap(block), segments: [snap(block)], todo: null, cancelled: [] };
   let todoSnapshot = null;
+  let rows = [block];
   if (mode === 'whole' && block.source_type === 'todo' && block.source_id != null) {
     const todo = await c.get('SELECT * FROM todos WHERE id = ? AND user_id = ? AND deleted_at IS NULL', [block.source_id, userId]);
     if (!todo || Number(todo.done)) throw scheduleError(409, '源待办已变化，请刷新后重试');
-    const stats = await c.get(
-      `SELECT COALESCE(SUM(duration_min),0)::integer AS scheduled, COUNT(*)::integer AS cnt
-         FROM schedule_blocks WHERE user_id = ? AND source_type = 'todo' AND source_id = ? AND deleted_at IS NULL`,
+    // 明确完成整项：同步源待办与它自己的全部分段，不碰其他任务。
+    rows = await c.all(
+      `SELECT * FROM schedule_blocks WHERE user_id = ? AND source_type = 'todo' AND source_id = ? AND deleted_at IS NULL ORDER BY id`,
       [userId, block.source_id]
     );
-    const est = Number(todo.estimated_minutes) || 30;
-    if (Number(stats.cnt) !== 1 || Number(stats.scheduled) < est) {
-      throw scheduleError(409, '这不是覆盖全部时长的单段待办，不能完成整项');
-    }
+    if (!rows.length) throw scheduleError(409, '没有可完成的时段，请刷新后重试');
+    before.segments = rows.map(snap);
     todoSnapshot = { id: Number(todo.id), done: Number(todo.done) || 0, done_at: todo.done_at || null, revision: Number(todo.revision) || 0 };
     before.todo = todoSnapshot;
   }
-  const reminders = await activeReminders(c, userId, block.id);
+  const reminders = [];
+  for (const row of rows) reminders.push(...await activeReminders(c, userId, row.id));
   before.cancelled = reminders.map((r) => ({ id: Number(r.id), cancelledAt: null }));
-  const updated = await c.get(
-    'UPDATE schedule_blocks SET done = 1, updated_at = ?, revision = revision + 1 WHERE user_id = ? AND id = ? RETURNING *',
-    [now, userId, block.id]
-  );
+  const afterSegments = [];
+  let updated = null;
+  for (const row of rows) {
+    const u = await c.get(
+      'UPDATE schedule_blocks SET done = 1, updated_at = ?, revision = revision + 1 WHERE user_id = ? AND id = ? RETURNING *',
+      [now, userId, row.id]
+    );
+    afterSegments.push(snap(u));
+    if (Number(row.id) === Number(block.id)) updated = u;
+    await cancelReminders(c, userId, row.id, now);
+  }
   if (todoSnapshot) {
     await c.run('UPDATE todos SET done = 1, done_at = ?, updated_at = ? WHERE user_id = ? AND id = ?',
       [now, now, userId, todoSnapshot.id]);
-    todoChanged = true;
   }
-  await cancelReminders(c, userId, block.id, now);
   const after = {
-    block: snap(updated), todo: todoChanged ? { ...todoSnapshot, done: 1, done_at: now } : null,
+    block: snap(updated), segments: afterSegments,
+    todo: todoSnapshot ? { ...todoSnapshot, done: 1, done_at: now } : null,
     cancelled: reminders.map((r) => ({ id: Number(r.id), cancelledAt: now })),
   };
   const token = await recordAction(c, userId, block.id, 'complete:' + mode, before, after);
@@ -219,19 +229,38 @@ async function undo(c, userId, payload) {
   const before = action.before_state || {};
   const after = action.after_state || {};
   const blockId = Number(action.block_id);
+  const afterSegments = after.segments || [after.block];
+  const beforeSegments = before.segments || [before.block];
+  for (let i = 0; i < afterSegments.length; i++) {
+    const cur = await c.get('SELECT * FROM schedule_blocks WHERE user_id = ? AND id = ?', [userId, afterSegments[i].id]);
+    if (!cur || snap(cur).done !== afterSegments[i].done ||
+        snap(cur).deleted_at !== afterSegments[i].deleted_at ||
+        snap(cur).returned_at !== afterSegments[i].returned_at ||
+        snap(cur).revision !== afterSegments[i].revision) {
+      throw scheduleError(409, '日程已被修改，无法安全撤销');
+    }
+  }
   const current = await c.get('SELECT * FROM schedule_blocks WHERE user_id = ? AND id = ?', [userId, blockId]);
-  if (!current || snap(current).done !== snap(after.block).done ||
-      snap(current).deleted_at !== snap(after.block).deleted_at ||
-      snap(current).returned_at !== snap(after.block).returned_at ||
-      snap(current).revision !== snap(after.block).revision) {
-    throw scheduleError(409, '日程已被修改，无法安全撤销');
+  if (current && after.block.deleted_at) {
+    const dup = await c.get(
+      `SELECT id FROM schedule_blocks
+        WHERE user_id = ? AND source_type = ? AND source_id IS NOT DISTINCT FROM ?
+          AND deleted_at IS NULL AND id <> ? LIMIT 1`,
+      [userId, current.source_type, current.source_id, blockId]
+    );
+    if (dup) throw scheduleError(409, '该来源已有新安排，无法安全撤销');
   }
   const now = nowIso();
-  const restored = await c.get(
-    `UPDATE schedule_blocks SET done = ?, deleted_at = ?, returned_at = ?, updated_at = ?, revision = revision + 1
-      WHERE user_id = ? AND id = ? RETURNING *`,
-    [before.block.done || 0, before.block.deleted_at || null, before.block.returned_at || null, now, userId, blockId]
-  );
+  let restored = null;
+  for (let i = 0; i < afterSegments.length; i++) {
+    const seg = beforeSegments[i];
+    const u = await c.get(
+      `UPDATE schedule_blocks SET done = ?, deleted_at = ?, returned_at = ?, updated_at = ?, revision = revision + 1
+        WHERE user_id = ? AND id = ? RETURNING *`,
+      [seg.done || 0, seg.deleted_at || null, seg.returned_at || null, now, userId, seg.id]
+    );
+    if (Number(seg.id) === blockId) restored = u;
+  }
   if (before.todo && after.todo) {
     const todo = await c.get('SELECT done, done_at FROM todos WHERE id = ? AND user_id = ?', [before.todo.id, userId]);
     if (!todo || Number(todo.done) !== Number(after.todo.done || 0) || (todo.done_at || null) !== (after.todo.done_at || null)) {

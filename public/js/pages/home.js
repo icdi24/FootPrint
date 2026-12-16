@@ -103,34 +103,40 @@ const HomePage = {
     const dateStr = `${E.fmtDateCN(this.state.date)} 周${E.wdayCN(this.state.date)}`;
     const isToday = this.state.date === E.todayStr();
     const isWeek = this.state.view === 'week';
-    // 顶栏单行标签：日视图「12月11日 周五」；周视图「12/7–12/13」精简跨度
+    // 顶栏：桌面单行完整日期；窄屏两行网格，行一「日周 / ‹ / 12/16 周三 / › / 果篮+数字+▾」
     const navLabel = isWeek ? this.weekBarLabel() : dateStr;
+    const shortDate = isWeek ? this.weekBarLabel()
+      : `${Number(this.state.date.slice(5, 7))}/${Number(this.state.date.slice(8, 10))} 周${E.wdayCN(this.state.date)}`;
 
     root.innerHTML = `
       <div class="sch-topbar">
-        <div class="sch-view-seg" id="sch-view-seg" role="group" aria-label="视图切换">
-          <button type="button" data-view="day" class="${isWeek ? '' : 'on'}">日</button>
-          <button type="button" data-view="week" class="${isWeek ? 'on' : ''}">周</button>
-        </div>
-        <div class="sch-date-nav">
-          <button class="nav-btn" id="sch-prev" aria-label="前一天">${window.icon('left')}</button>
-          <span class="sch-date-label" id="sch-date-label">${navLabel}</span>
-          <button class="nav-btn" id="sch-next" aria-label="后一天">${window.icon('right')}</button>
-          <button type="button" class="sch-tbtn sch-harvest-trigger" data-harvest-trigger data-date="${this.state.date}" aria-expanded="false" aria-controls="fp-harvest-dialog" aria-label="今日收成，0 项待处理">
+       <div class="sch-top-grid">
+        <div class="sch-row sch-row-main">
+          <div class="sch-view-seg" id="sch-view-seg" role="group" aria-label="视图切换">
+            <button type="button" data-view="day" class="${isWeek ? '' : 'on'}">日</button>
+            <button type="button" data-view="week" class="${isWeek ? 'on' : ''}">周</button>
+          </div>
+          <div class="sch-date-nav">
+            <button class="nav-btn" id="sch-prev" aria-label="前一天">${window.icon('left')}</button>
+            <span class="sch-date-label" id="sch-date-label"><span class="hv-date-full">${navLabel}</span><span class="hv-date-short">${shortDate}</span></span>
+            <button class="nav-btn" id="sch-next" aria-label="后一天">${window.icon('right')}</button>
+          </div>
+          <button type="button" class="sch-tbtn sch-harvest-trigger" data-harvest-trigger data-date="${this.state.date}" aria-expanded="false" aria-controls="fp-harvest-dialog" aria-label="今日收成，正在读取">
             <span class="hv-lychee" aria-hidden="true">${HV_LYCHEE}</span>
             <span class="hv-basket" aria-hidden="true">${HV_BASKET}</span>
             <span class="hv-label">今日收成</span>
-            <span class="hv-count">0/0</span>
+            <span class="hv-count">…</span>
             <span class="hv-caret" aria-hidden="true">▾</span>
             <span class="hv-dot" hidden>0</span>
           </button>
         </div>
-        <div class="sch-actions">
+        <div class="sch-row sch-row-actions">
           <button class="sch-tbtn" id="sch-chat" aria-label="和荔子聊聊">荔子</button>
           <button class="sch-tbtn" id="sch-import" title="导入今天的日常目标" aria-label="导入今日">${window.icon('download')}<span>导入</span></button>
           <button class="sch-tbtn primary" id="sch-add" title="新建时间块" aria-label="新建时间块">${window.icon('plus')}<span>新建</span></button>
           <button type="button" class="sch-tbtn" aria-label="排程助手与站内提醒" data-schedule-assistant="plan">排程</button>
         </div>
+       </div>
       </div>
 
       <div class="sch-layout">
@@ -770,6 +776,7 @@ const HomePage = {
     this.renderFull(root);
     // 收成角标随当前查看日期刷新（登录态恢复、日期切换、操作后都走这里）
     if (window.FP_HARVEST) window.FP_HARVEST.sync(this.state.date);
+    if (window.FP_SCHEDULE_ASSISTANT) window.FP_SCHEDULE_ASSISTANT.resumeNotifications();
     // 松手放置后保持放大（老板规则 3）：renderFull 会重建时间轴实例，
     // 所以必须在本帧结束后再把放大视野还原到新实例上（立即 zoomAt 会被随后的 paint 覆盖）。
     if (keep && zoomCenter != null && this._timeline) {

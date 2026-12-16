@@ -316,10 +316,23 @@
 .sch-block.short .sb-title { font-size: 10px; line-height: 12px; }
 /* 32px/h 的紧凑档也保留卡面：30 分钟块 = 16px，单行标题 12px 行高塞得下，不溢出；
    只有 15 分钟（≈8px）超短块退化成纯色条，靠 hover 的时间胶囊补全信息 */
-.sch-block.tiny { padding: 0; border-left-width: 6px; }
-.sch-block.tiny .sb-title,
-.sch-block.tiny .sb-time,
-.sch-block.tiny .sb-check { display: none; }
+/* 短块/超短块：暖纸底 + 清晰色条 + 可识别标题，不再白成一片 */
+.sch-block.short, .sch-block.tiny {
+  background: #f2e0b8;
+  border-left-width: 6px;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 2px 0 rgba(59,46,34,.28);
+}
+.sch-block[data-st="daily"].short, .sch-block[data-st="daily"].tiny { background: #dcebd2; border-left-color: #26664c; }
+.sch-block[data-st="mini"].short, .sch-block[data-st="mini"].tiny { background: #f6dcb0; border-left-color: #8b451f; }
+.sch-block[data-st="todo"].short, .sch-block[data-st="todo"].tiny { background: #eeddb4; border-left-color: #864121; }
+.sch-block[data-st="custom"].short, .sch-block[data-st="custom"].tiny { background: #ded9c8; border-left-color: #526172; }
+.sch-block.short .sb-title, .sch-block.tiny .sb-title {
+  display: block; color: #3a2a20; opacity: 1; text-decoration: none; font-weight: 800;
+}
+.sch-block.tiny { padding: 0; }
+.sch-block.tiny .sb-title { font-size: 9px; line-height: 8px; }
+.sch-block.tiny .sb-time, .sch-block.tiny .sb-check { display: none; }
+.sch-block.done.short .sb-title, .sch-block.done.tiny .sb-title { color: #24503c; }
 .sch-block.tiny:hover { filter: brightness(1.05); }
 /* 悬停时间胶囊：短块/超短块在块右侧浮出，不遮挡本体 */
 .sch-block.short::after,

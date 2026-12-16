@@ -487,6 +487,7 @@
       if (!await load()) return false;
       render();
       if (window.FP_HARVEST) window.FP_HARVEST.sync(state.date);
+      if (window.FP_SCHEDULE_ASSISTANT) window.FP_SCHEDULE_ASSISTANT.resumeNotifications();
       return true;
     } catch (error) {
       if (error.payload?.code !== 'session_changed' && signedIn()) toast(error.message, true);
