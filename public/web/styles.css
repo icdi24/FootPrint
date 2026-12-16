@@ -510,6 +510,8 @@ body[data-view="today"]:not(.is-logged-in) .home-guest-actions {
   transition: opacity .24s var(--ease), transform .24s var(--ease);
 }
 .toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+/* 日程底部留给荔子及气泡，其他页面沿用通用 toast 位置。 */
+body:has(.tab.is-active[data-view="today"]) .toast { top: 80px; bottom: auto; }
 .toast-undo {
   margin-left: 16px; padding: 3px 10px;
   font: 13px var(--font-px); color: var(--wood-deep);
