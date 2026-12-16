@@ -269,12 +269,12 @@
   $('#pw-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var old = $('#pw-old').value, nw = $('#pw-new').value, nw2 = $('#pw-new2').value;
-    var msg = !old ? '请填原密码' : (pwValid(nw, me.login_name) || (nw !== nw2 ? '两次新密码不一致' : ''));
+    var msg = !old ? '请填原密码' : (pwValid(nw, me.login_name || me.username) || (nw !== nw2 ? '两次新密码不一致' : ''));
     if (msg) { $('#pw-err').textContent = msg; return; }
     api('POST', '/api/me/password', { oldPassword: old, newPassword: nw })
       .then(function () {
         try { localStorage.setItem('fp_pw_ok_' + me.id, '1'); } catch (e2) {}
-        var name = me.login_name;
+        var name = me.login_name || me.username;
         $('#pw-mask').classList.add('hidden');
         me = null;
         $('#lg-user').value = name; $('#lg-pass').value = '';
@@ -301,9 +301,11 @@
     api('GET', '/api/me').then(function (j) {
       me = j.user;
       if (!me) { show('login'); return; }
+      // 注意：后端 /api/me 的 publicUser 目前只回 {id,username,avatar,is_admin}，不含 role/nickname（补契约 19）。
+      // role 缺失时按 is_admin 回退；school_reviewer 在他补 role 字段前会被误判为学生，属已知后端缺口。
       me.role = me.role || (Number(me.is_admin) ? 'admin' : 'member');
       if (me.role !== 'admin' && me.role !== 'school_reviewer') { show('deny'); return; }
-      $('#me-badge').textContent = (me.role === 'admin' ? '学校管理员' : '学院审核员') + ' · ' + (me.nickname || me.login_name);
+      $('#me-badge').textContent = (me.role === 'admin' ? '学校管理员' : '学院审核员') + ' · ' + (me.nickname || me.login_name || me.username);
       show('app'); renderNav(); pwNudge();
       loadAll();
     }).catch(function () { show('login'); });
