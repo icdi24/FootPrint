@@ -70,7 +70,7 @@
     return { error: '模拟模式未覆盖：' + path };
   }
   function mockEvidence(id) {
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><rect width="240" height="240" fill="#FFF8E7"/><rect x="8" y="8" width="224" height="224" fill="none" stroke="#A2703F" stroke-width="4"/><text x="120" y="112" font-size="20" text-anchor="middle" fill="#4E3220" font-family="sans-serif">模拟证据图</text><text x="120" y="146" font-size="20" text-anchor="middle" fill="#4E3220" font-family="sans-serif">#' + id + '</text></svg>';
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><rect width="240" height="240" fill="#FFF6F1"/><rect x="8" y="8" width="224" height="224" fill="none" stroke="#A34A3F" stroke-width="4"/><text x="120" y="112" font-size="20" text-anchor="middle" fill="#4A171B" font-family="sans-serif">模拟证据图</text><text x="120" y="146" font-size="20" text-anchor="middle" fill="#4A171B" font-family="sans-serif">#' + id + '</text></svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
 

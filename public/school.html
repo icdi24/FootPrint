@@ -6,6 +6,21 @@
 <title>荔程碑 · 学院工作台</title>
 <link rel="stylesheet" href="web/styles.css">
 <style>
+  /* 荔红主题：锚定深大校旗标准色「荔枝红」（PANTONE 208C / C10 M97 Y37 K43）；
+     校方说明印刷色值偏紫、显示应接近荔枝红，故屏幕取荔皮红 #9E1F35 系、深色取 #8A1538 系。
+     仅本页覆盖色彩令牌；像素木皮结构与学生端不变。 */
+  :root {
+    --paper: #FFF6F1; --bg: #F9E9E2; --bg-2: #F3DBD2;
+    --line: #EBCFC4; --line-strong: #D2A79A;
+    --wood: #C08573; --wood-mid: #A34A3F; --wood-dark: #6E2A26; --wood-deep: #4A171B; --wood-light: #E8B49E;
+    --ink: #3B2422; --ink-2: #5A3A34; --ink-3: #6E4A42; --ink-on-wood: #F6DCD2;
+    --leaf-ink: #7C2430; --berry-ink: #8A1538;
+    --leaf: #C04352; --leaf-deep: #9E1F35; --leaf-hi: #D4676F; --leaf-lo: #8C2434;
+    --berry: #C9505C; --berry-deep: #8A1538; --berry-hi: #E08A93; --berry-lo: #A63A4C;
+    --btn: #9E1F35; --btn-dark: #7C1628;
+    --track: #F0D9CF;
+    --paper-grain: repeating-linear-gradient(0deg, transparent 0 3px, rgba(110, 42, 38, .022) 3px 4px);
+  }
   .hidden { display: none !important; }
   body { background: var(--bg); background-image: var(--paper-grain); }
   .sch-wrap { max-width: 1180px; margin: 0 auto; padding: 18px 16px 40px; }
