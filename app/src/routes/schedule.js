@@ -546,3 +546,5 @@ module.exports = function scheduleRoutes(db) {
 
   return r;
 };
+// 今日收成复用同一份手牌池口径（仍实际在池的来源才算待排）。
+module.exports.buildPool = buildPool;

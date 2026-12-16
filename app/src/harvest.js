@@ -3,6 +3,7 @@
 const { nowIso, todayStr, addDaysStr } = require('./tz');
 const { localMinute } = require('./schedule-planner');
 const { scheduleError } = require('./schedule-lock');
+const { buildPool } = require('./routes/schedule');
 
 const MINUTE = 60000;
 const TONE = {
@@ -125,6 +126,23 @@ async function list(c, userId, dateInput) {
   for (const row of active) items.push(await decorate(c, userId, row, now, date));
   const returnedItems = [];
   for (const row of returned) returnedItems.push(await decorate(c, userId, row, now, date));
+  // 退回历史是全集；面板「退回后仍待排」只列仍真实在本人手牌池里的来源，按来源去重。
+  const pool = await buildPool(c, userId, date);
+  const poolKeys = new Set(pool.map((p) => `${p.sourceType}:${p.id}`));
+  const seen = new Set();
+  const returnedInPool = [];
+  for (const item of returnedItems) {
+    if (item.sourceId == null) continue;
+    const key = `${item.sourceType}:${item.sourceId}`;
+    if (!poolKeys.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    const activeRow = await c.get(
+      `SELECT id FROM schedule_blocks
+        WHERE user_id = ? AND source_type = ? AND source_id = ? AND deleted_at IS NULL LIMIT 1`,
+      [userId, item.sourceType, item.sourceId]
+    );
+    returnedInPool.push({ ...item, rescheduled: !!activeRow });
+  }
   const onDate = items.filter((x) => x.date === date);
   const pending = onDate.filter((x) => !x.done && x.pastEnd);
   const doneItems = onDate.filter((x) => x.done);
@@ -133,7 +151,7 @@ async function list(c, userId, dateInput) {
   return {
     date, isToday: date === todayStr(), yesterday,
     stats: { done: doneItems.length, total: onDate.length, pending: pending.length, yesterdayPending: yesterdayPending.length },
-    pending, others, done: doneItems, yesterdayPending, returned: returnedItems,
+    pending, others, done: doneItems, yesterdayPending, returned: returnedItems, returnedInPool,
   };
 }
 

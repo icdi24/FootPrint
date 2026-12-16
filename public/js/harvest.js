@@ -94,7 +94,7 @@
 
   // 一行操作影响提示，与原型一致，不叠词、不误报「待处理」。
   function impactHint(item) {
-    if (item.returnedAt) return '原时段已释放，可从手牌重新安排';
+    if (item.returnedAt) return item.rescheduled ? '已重新安排，原时段仅留退回历史' : '原时段已释放，可从手牌重新安排';
     if (item.done) return item.sourceType === 'daily' ? '本次已完成，打卡仍走原流程' : '本次已完成';
     if (item.sourceType === 'todo') {
       return item.wholeAllowed
@@ -266,7 +266,9 @@
     const d = lastData;
     const isToday = d.isToday;
     const { done, total, pending, yesterdayPending } = d.stats;
-    const empty = total === 0 && !d.returned.length && !d.yesterdayPending.length;
+    const returnedPool = d.returnedInPool || [];
+    const msgText = pending ? `有 ${pending} 项已过时段，可逐项处理` : '';
+    const empty = total === 0 && !returnedPool.length && !d.yesterdayPending.length;
     const full = total > 0 && done === total;
     $('#fp-harvest-heading', dialog).textContent = isToday ? '今日收成' : `当日收成 · ${fmtDay(d.date)}`;
     const score = $('.hv-score', dialog);
@@ -284,13 +286,11 @@
     if (canvas) paintOrchard(canvas, done);
     const tray = $('.hv-tray', dialog);
     if (tray) {
-      tray.hidden = empty;
-      tray.innerHTML = '<b>待排入日程</b>' + (d.returned.length
-        ? d.returned.map((i) => `<span class="hv-chip"><em>${esc(i.label)}</em>　${esc(i.title)}</span>`).join('')
-        : '<span>退回的卡片会出现在这里</span>');
+      tray.hidden = !returnedPool.length;
+      tray.innerHTML = returnedPool.length
+        ? '<b>退回后仍待排</b>' + returnedPool.map((i) => `<span class="hv-chip"><em>${esc(i.label)}</em>　${esc(i.title)}</span>`).join('')
+        : '';
     }
-    const foot = $('.hv-foot', dialog);
-    if (foot) foot.hidden = empty;
     const list = $('.hv-scroll', dialog);
     const scrollTop = list ? list.scrollTop : 0;
     const body = $('.hv-body', dialog);
@@ -300,14 +300,16 @@
         section('其余日程', d.others, 'others') +
         section('已完成', d.done, 'done') +
         (isToday && d.yesterdayPending.length ? section('昨日未完成', d.yesterdayPending, 'yesterday') : '') +
-        section('已退回', d.returned, 'returned') +
+        section('退回后仍待排', returnedPool, 'returned') +
         (empty ? '<div class="hv-empty">今天还没有安排，从手牌挑一张吧</div>' : '');
     }
     if (list) list.scrollTop = scrollTop;
     const undo = $('.hv-undo', dialog);
     if (undo) undo.hidden = !undoToken;
     const msg = $('.hv-msg', dialog);
-    if (msg && !msg.dataset.keep) msg.textContent = pending ? `有 ${pending} 项已过时段，可逐项处理` : '';
+    if (msg && !msg.dataset.keep) msg.textContent = msgText;
+    const foot = $('.hv-foot', dialog);
+    if (foot) foot.hidden = empty || (!msgText && !undoToken && !(msg && msg.dataset.keep));
   }
 
   function close() {
