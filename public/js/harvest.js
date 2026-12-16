@@ -55,13 +55,17 @@
       return;
     }
     const { done, total, pending, yesterdayPending } = data.stats;
+    const isToday = data.isToday !== false;
+    const n = isToday ? pending + yesterdayPending : pending; // 非今日不把前一天算进角标
     if (countEl) countEl.textContent = `${done}/${total}`;
     if (dot) {
-      dot.textContent = String(pending + yesterdayPending);
-      dot.hidden = !(pending + yesterdayPending);
+      dot.textContent = String(n);
+      dot.hidden = !n;
     }
-    btn.setAttribute('aria-label', `今日收成，已完成 ${done} / ${total} 项，今日 ${pending} 项、昨日 ${yesterdayPending} 项待处理`);
-    btn.dataset.summary = JSON.stringify(data.stats);
+    btn.setAttribute('aria-label', isToday
+      ? `今日收成，已完成 ${done} / ${total} 项，今日 ${pending} 项、昨日 ${yesterdayPending} 项待处理`
+      : `当日收成，已完成 ${done} / ${total} 项，${pending} 项待处理`);
+    btn.dataset.summary = JSON.stringify({ ...data.stats, isToday });
   }
 
   async function sync(date) {
@@ -94,7 +98,15 @@
 
   // 一行操作影响提示，与原型一致，不叠词、不误报「待处理」。
   function impactHint(item) {
-    if (item.returnedAt) return item.rescheduled ? '已重新安排，原时段仅留退回历史' : '原时段已释放，可从手牌重新安排';
+    if (item.returnedAt) {
+      if (item.historyState === 'completed') return '已完成，不再待排';
+      if (item.historyState === 'abandoned') return '已放弃，不再待排';
+      if (item.historyState === 'archived') return '已归档，不再待排';
+      if (item.remainingMinutes > 0) return '仍有剩余时长，可从手牌继续安排';
+      if (item.historyState === 'rescheduled' || item.rescheduled) return '已重新安排，原时段仅留退回历史';
+      if (item.historyState) return '原时段已释放';
+      return '原时段已释放，可从手牌重新安排';
+    }
     if (item.done) return item.sourceType === 'daily' ? '本次已完成，打卡仍走原流程' : '本次已完成';
     if (item.sourceType === 'todo') {
       return item.wholeAllowed
@@ -126,8 +138,9 @@
           ? `<button type="button" class="hv-btn hv-whole" data-act="complete" data-mode="whole" data-id="${item.id}" data-rev="${item.revision}">${check}完成整项</button>` : '') +
         '</div>';
     }
-    const stamp = item.done ? '<span class="hv-stamp hv-stamp-done">✓ 已完成</span>'
-      : (item.returnedAt ? '<span class="hv-stamp hv-stamp-return">↩ 已退回</span>' : '');
+    const stampText = item.stampText || (item.done ? '✓ 已完成' : (item.returnedAt ? '↩ 已退回' : ''));
+    const stampClass = item.historyState ? 'hv-stamp-return' : ((item.done || item.historyState === 'completed') ? 'hv-stamp-done' : 'hv-stamp-return');
+    const stamp = stampText ? `<span class="hv-stamp ${stampClass}">${esc(stampText)}</span>` : '';
     return `<article class="hv-row hv-${section}" data-state="${state}" style="--tone:${tone}">` +
       `<div class="hv-text"><div class="hv-meta">${badges}</div>` +
       `<div class="hv-title">${esc(item.title || '')}</div><div class="hv-sub">${esc(impactHint(item))}</div></div>` +
@@ -267,12 +280,18 @@
     const isToday = d.isToday;
     const { done, total, pending, yesterdayPending } = d.stats;
     const returnedPool = d.returnedInPool || [];
+    const returnedHistory = d.returnedHistory || [];
     const msgText = pending ? `有 ${pending} 项已过时段，可逐项处理` : '';
-    const empty = total === 0 && !returnedPool.length && !d.yesterdayPending.length;
+    const empty = total === 0 && !returnedPool.length && !returnedHistory.length && !d.yesterdayPending.length;
     const full = total > 0 && done === total;
     $('#fp-harvest-heading', dialog).textContent = isToday ? '今日收成' : `当日收成 · ${fmtDay(d.date)}`;
     const score = $('.hv-score', dialog);
-    if (score) score.textContent = `${done} / ${total}  时段完成`;
+    if (score) {
+      score.setAttribute('data-prefix', isToday ? '今日收成' : '当日收成');
+      score.textContent = `${done} / ${total}  时段完成`;
+    }
+    const sectionTitle = $('.hv-section-title', dialog);
+    if (sectionTitle) sectionTitle.textContent = isToday ? '今日排程' : '当日排程';
     const count = $('.hv-count-text', dialog);
     if (count) {
       if (empty) count.textContent = '';
@@ -284,24 +303,28 @@
     if (summary) summary.hidden = empty;
     const canvas = $('.hv-canvas', dialog);
     if (canvas) paintOrchard(canvas, done);
-    const tray = $('.hv-tray', dialog);
-    if (tray) {
-      tray.hidden = !returnedPool.length;
-      tray.innerHTML = returnedPool.length
-        ? '<b>退回后仍待排</b>' + returnedPool.map((i) => `<span class="hv-chip"><em>${esc(i.label)}</em>　${esc(i.title)}</span>`).join('')
-        : '';
-    }
     const list = $('.hv-scroll', dialog);
     const scrollTop = list ? list.scrollTop : 0;
+    const historyOpen = $('.hv-history', dialog)?.open || false;
     const body = $('.hv-body', dialog);
     if (body) {
+      const historyCards = returnedHistory.map((i) => card({
+        ...i,
+        stampText: i.historyState === 'completed' ? '✓ 已完成'
+          : (i.historyState === 'abandoned' ? '已放弃'
+            : (i.historyState === 'archived' ? '已归档'
+              : (i.historyState === 'rescheduled' ? '↩ 已重新安排' : '↩ 已退回'))),
+      }, 'history')).join('');
       body.innerHTML =
         section('待处理', d.pending, 'pending', false) +
         section('其余日程', d.others, 'others') +
         section('已完成', d.done, 'done') +
         (isToday && d.yesterdayPending.length ? section('昨日未完成', d.yesterdayPending, 'yesterday') : '') +
         section('退回后仍待排', returnedPool, 'returned') +
-        (empty ? '<div class="hv-empty">今天还没有安排，从手牌挑一张吧</div>' : '');
+        (returnedHistory.length
+          ? `<details class="hv-history"${historyOpen ? ' open' : ''}><summary>退回记录 · ${returnedHistory.length}</summary><div class="hv-list hv-list-history">${historyCards}</div></details>`
+          : '') +
+        (empty ? `<div class="hv-empty">${isToday ? '今天还没有安排' : '当天还没有安排'}，从手牌挑一张吧</div>` : '');
     }
     if (list) list.scrollTop = scrollTop;
     const undo = $('.hv-undo', dialog);
@@ -409,7 +432,7 @@
       '<canvas class="hv-canvas" aria-hidden="true"></canvas>' +
       '<figcaption class="hv-score"></figcaption></figure>' +
       '<section class="hv-summary"><b class="hv-section-title">今日排程</b><span class="hv-count-text"></span></section>' +
-      '<div class="hv-body"></div><div class="hv-tray"></div></div>' +
+      '<div class="hv-body"></div></div>' +
       '<footer class="hv-foot" role="status"><span class="hv-msg"></span>' +
       '<button type="button" class="hv-btn hv-undo" hidden>撤销</button></footer>' +
       '</div>';

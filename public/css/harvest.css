@@ -115,7 +115,7 @@ dialog.fp-harvest-dialog::backdrop { background: rgba(38, 24, 40, .40); }
   border: 2px solid #fbd790; box-shadow: 0 0 0 2px #432339, 3px 4px #38102b40;
   font: 700 12px var(--fmono, monospace); letter-spacing: 1px;
 }
-.hv-score::before { content: '今日收成'; display: block; font: 800 17px var(--font-px, sans-serif); letter-spacing: 2px; }
+.hv-score::before { content: attr(data-prefix); display: block; font: 800 17px var(--font-px, sans-serif); letter-spacing: 2px; }
 .hv-section {
   display: flex; align-items: baseline; justify-content: space-between;
   padding: 10px 0 6px; font-size: 13px; color: #82401c;
@@ -183,13 +183,26 @@ dialog.fp-harvest-dialog::backdrop { background: rgba(38, 24, 40, .40); }
   55% { opacity: 1; transform: rotate(-3deg) scale(.91); }
   100% { transform: rotate(-5deg); }
 }
-.hv-tray {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 10px 0 4px; font-size: 12px; color: #715742;
+/* 退回历史折叠区：与仍待排卡片分开，旧记录可查且不重复同一条 */
+.hv-history { margin: 12px 0 4px; }
+.hv-history > summary {
+  position: relative; display: flex; align-items: center;
+  min-height: 40px; padding: 0 26px 0 10px;
+  font-size: 13px; font-weight: 700; color: #644630;
+  background: #fff6d8; border: 1px solid var(--hv-line);
+  border-left: 5px solid #a1612c; box-shadow: 0 2px #c5a779;
+  cursor: pointer; list-style: none;
 }
-.hv-tray b { color: var(--hv-ink); }
-.hv-chip { background: #fff6d8; border: 1px dashed var(--hv-line); padding: 4px 8px; }
-.hv-chip em { font-style: normal; color: var(--tone, #82401c); font-weight: 700; }
+.hv-history > summary::-webkit-details-marker { display: none; }
+.hv-history > summary::after {
+  content: ''; position: absolute; right: 10px; top: 50%;
+  width: 0; height: 0; transform: translateY(-25%);
+  border-left: 5px solid transparent; border-right: 5px solid transparent;
+  border-top: 6px solid #644630;
+}
+.hv-history[open] > summary::after { transform: translateY(-25%) rotate(180deg); }
+.hv-list-history { padding-top: 9px; }
+.hv-list-history .hv-stamp { color: #a1612c; border-style: dashed; }
 .hv-empty { text-align: center; font-size: 13px; color: #715742; padding: 22px 8px; }
 .hv-foot {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none;

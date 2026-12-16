@@ -68,6 +68,7 @@ async function decorate(c, userId, row, now, date) {
   let action = '完成本块';
   let wholeAllowed = false;
   let sourceDone = false;
+  let remainingMinutes = 0;
   if (row.source_type === 'todo' && row.source_id != null) {
     const todo = await c.get('SELECT id, done, due_date, estimated_minutes, deleted_at FROM todos WHERE id = ? AND user_id = ?', [row.source_id, userId]);
     const stats = await c.get(
@@ -77,12 +78,20 @@ async function decorate(c, userId, row, now, date) {
     );
     sourceDone = !!(todo && Number(todo.done));
     const est = Number(todo && todo.estimated_minutes) || 30;
+    remainingMinutes = Math.max(0, est - Number(stats.scheduled));
     wholeAllowed = !sourceDone && Number(stats.cnt) === 1 && Number(stats.scheduled) >= est;
     action = wholeAllowed ? '完成待办' : '完成本段';
     sourceOverdue = !!(todo && todo.due_date && todo.due_date < date);
   } else if (row.source_type === 'daily' || row.source_type === 'mini') {
-    const goal = await c.get('SELECT end_date FROM goals WHERE id = ? AND owner_id = ?', [row.source_id, userId]);
+    const goal = await c.get('SELECT end_date, duration_min, est_total_min FROM goals WHERE id = ? AND owner_id = ?', [row.source_id, userId]);
     sourceOverdue = !!(goal && goal.end_date && goal.end_date < date);
+    const est = Number(goal && (row.source_type === 'mini' ? goal.est_total_min : goal.duration_min)) || (row.source_type === 'mini' ? 60 : 30);
+    const sched = await c.get(
+      `SELECT COALESCE(SUM(duration_min),0)::integer AS scheduled FROM schedule_blocks
+        WHERE user_id = ? AND source_type = ? AND source_id = ? AND deleted_at IS NULL AND block_date = ?`,
+      [userId, row.source_type, row.source_id, date]
+    );
+    remainingMinutes = Math.max(0, est - Number(sched.scheduled));
     action = '完成本次';
   } else if (row.source_type === 'big') {
     // 大目标本身没有 planned_date；逾期取计划链里子目标已过的计划日。
@@ -92,6 +101,12 @@ async function decorate(c, userId, row, now, date) {
         ORDER BY planned_date LIMIT 1`, [row.source_id, userId]
     );
     sourceOverdue = !!(plan && plan.planned_date < date);
+    const sched = await c.get(
+      `SELECT COALESCE(SUM(duration_min),0)::integer AS scheduled FROM schedule_blocks
+        WHERE user_id = ? AND source_type = 'big' AND source_id = ? AND deleted_at IS NULL AND block_date = ?`,
+      [userId, row.source_id, date]
+    );
+    remainingMinutes = Math.max(0, 60 - Number(sched.scheduled));
     action = '完成本次';
   }
   return {
@@ -102,7 +117,7 @@ async function decorate(c, userId, row, now, date) {
     title: row.title, note: row.note || '', done: !!Number(row.done),
     revision: Number(row.revision) || 0, remind: !!Number(row.remind),
     tone: tone.color, label: tone.label,
-    pastEnd, sourceOverdue, sourceDone, action, wholeAllowed,
+    pastEnd, sourceOverdue, sourceDone, action, wholeAllowed, remainingMinutes,
     returnedAt: row.returned_at || null,
     canReturn: ['todo', 'daily', 'mini', 'big'].includes(row.source_type),
   };
@@ -143,6 +158,44 @@ async function list(c, userId, dateInput) {
     );
     returnedInPool.push({ ...item, rescheduled: !!activeRow });
   }
+  // 退回历史仍是全集；只剔除已作为「仍待排」卡片展示的那一条，旧的同源记录保留可查。
+  const shownIds = new Set(returnedInPool.map((x) => x.id));
+  const returnedHistory = [];
+  for (const item of returnedItems) {
+    if (shownIds.has(item.id)) continue;
+    let historyState = 'returned';
+    if (item.sourceId != null) {
+      let state = null;
+      if (item.sourceType === 'todo') {
+        const todo = await c.get('SELECT done FROM todos WHERE id = ? AND user_id = ?', [item.sourceId, userId]);
+        if (todo && Number(todo.done)) state = 'completed';
+      } else if (['daily', 'mini'].includes(item.sourceType)) {
+        const goal = await c.get('SELECT status FROM goals WHERE id = ? AND owner_id = ?', [item.sourceId, userId]);
+        if (goal) {
+          if (goal.status === 'achieved') state = 'completed';
+          else if (goal.status === 'abandoned') state = 'abandoned';
+          else if (goal.status === 'archived') state = 'archived';
+        }
+      } else if (item.sourceType === 'big') {
+        const big = await c.get('SELECT status FROM big_goals WHERE id = ? AND owner_id = ?', [item.sourceId, userId]);
+        if (big) {
+          if (big.status === 'done') state = 'completed';
+          else if (big.status === 'abandoned') state = 'abandoned';
+          else if (big.status === 'archived') state = 'archived';
+        }
+      }
+      if (state) historyState = state;
+      else {
+        const activeRow = await c.get(
+          `SELECT id FROM schedule_blocks
+            WHERE user_id = ? AND source_type = ? AND source_id = ? AND deleted_at IS NULL LIMIT 1`,
+          [userId, item.sourceType, item.sourceId]
+        );
+        if (activeRow) historyState = 'rescheduled';
+      }
+    }
+    returnedHistory.push({ ...item, historyState });
+  }
   const onDate = items.filter((x) => x.date === date);
   const pending = onDate.filter((x) => !x.done && x.pastEnd);
   const doneItems = onDate.filter((x) => x.done);
@@ -151,7 +204,8 @@ async function list(c, userId, dateInput) {
   return {
     date, isToday: date === todayStr(), yesterday,
     stats: { done: doneItems.length, total: onDate.length, pending: pending.length, yesterdayPending: yesterdayPending.length },
-    pending, others, done: doneItems, yesterdayPending, returned: returnedItems, returnedInPool,
+    pending, others, done: doneItems, yesterdayPending,
+    returned: returnedItems, returnedInPool, returnedHistory,
   };
 }
 
