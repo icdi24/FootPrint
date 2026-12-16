@@ -2366,7 +2366,16 @@
         const [bigId, idx] = step.dataset.bdStep.split(':');
         const bg = store.biggoals.find((x) => String(x.id) === String(bigId));
         const chainItem = bg && bg.chain && bg.chain[Number(idx)];
-        if (chainItem) openChainDetail(bigId, chainItem);
+        if (chainItem) openChainDetail(bigId, chainItem, () => {
+          if (!s.el.isConnected) return;
+          const updated = store.biggoals.find((x) => String(x.id) === String(bigId));
+          s.el.querySelectorAll('[data-bd-step]').forEach((row) => {
+            const item = updated?.chain?.[Number(row.dataset.bdStep.split(':')[1])];
+            if (!item) return;
+            row.querySelector('.bd-step-main b').textContent = `${item.emoji || '📌'} ${item.title}`;
+            row.querySelector('.bd-step-main small').textContent = `计划 ${item.plannedDate ? item.plannedDate.slice(5).replace('-', '/') : '未排期'} · ${chainStatus[item.planStatus] || chainStatus[item.status] || ''}`;
+          });
+        });
       });
     });
   }
@@ -2423,7 +2432,7 @@
   }
 
   /* 小目标详情（点击路线步骤打开） */
-  function openChainDetail(bid, c) {
+  function openChainDetail(bid, c, onSaved) {
     // 先用已有数据渲染骨架，再拉取完整详情补全字段
     const statusBadge = { draft: { label: '草稿', cls: 'gray' }, active: { label: '进行中', cls: 'active' }, reviewing: { label: '已送审待验收', cls: 'reviewing' }, achieved: { label: '已验收通过', cls: 'achieved' }, abandoned: { label: '已放弃', cls: 'abandoned' }, archived: { label: '已归档', cls: 'abandoned' } };
     const planBadge = { planned: '待解锁(计划中)', released: '进行中', done: '已达成' };
@@ -2462,7 +2471,7 @@
       if (canEdit && actionsEl) {
         actionsEl.innerHTML = `<button class="text-btn" type="button" data-cancel>关闭</button><button class="wood-btn" type="button" data-edit>编辑</button>`;
         $('[data-cancel]', s.el).addEventListener('click', () => s.close());
-        $('[data-edit]', s.el).addEventListener('click', () => { s.close(); openChainEdit(bid, item); });
+        $('[data-edit]', s.el).addEventListener('click', () => { s.close(); openChainEdit(bid, item, onSaved); });
       }
     }).catch(() => {
       s.el.querySelector('.cd-loading').textContent = '加载失败，请重试';
@@ -2470,7 +2479,7 @@
   }
 
   /* 编辑路线上的小目标 */
-  function openChainEdit(bid, c) {
+  function openChainEdit(bid, c, onSaved) {
     const s = openSheet({
       title: '编辑小目标',
       width: 440,
@@ -2504,6 +2513,7 @@
         toast('已保存');
         s.close();
         await loadAll();
+        if (onSaved) onSaved();
       } catch (e) { toast(e.message || '保存失败'); }
     });
   }
