@@ -225,6 +225,8 @@ async function owned(c, userId, blockId, revision) {
 async function complete(c, userId, payload) {
   const b = payload || {};
   const block = await owned(c, userId, b.blockId, b.revision);
+  // e937：已完成段不得再次完成（防重复提交与状态机反转；撤销走令牌链路）。
+  if (Number(block.done)) throw scheduleError(409, '该时段已完成');
   const mode = b.mode === 'whole' ? 'whole' : 'segment';
   const now = nowIso();
   const before = { block: snap(block), segments: [snap(block)], todo: null, cancelled: [] };

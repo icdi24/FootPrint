@@ -251,6 +251,8 @@
 }
 .sch-block:hover { box-shadow: 0 5px 0 rgba(59,46,34,.30); z-index: 12; }
 .sch-block:active { cursor: grabbing; }
+/* e937：块本体可聚焦（Tab 触达，Enter/Space 进详情），焦点环不改变布局 */
+.sch-block:focus-visible { outline: 3px solid var(--org, #d98a3d); outline-offset: 1px; }
 .sch-block.dragging {
   opacity: .9;
   box-shadow: 0 8px 0 rgba(59,46,34,.35), 0 12px 24px rgba(0,0,0,.15);

@@ -53,10 +53,13 @@
         scrollParent: wrap, pxPerHour: pxH, onChange: scheduleFeedback,
         onTap: (b) => openDetail(b),
         onDrop: (todoId, start, dur) => placeAt(todoId, start, dur),
-        onHarvest: (b) => window.FP_HARVEST?.quickComplete(b.id, b.revision),
+        // e937：融合页双击收荔（本段语义）；单击 280ms 进详情由引擎手势统一判别
+        onHarvestAt: (b, el) => window.FP_HARVEST?.quickComplete(b, el),
         dropZoneEl: ensureDropZone(),
         onDragStateChange: (s) => dropZoneState(s),
         onUnschedule: (block) => unscheduleBlock(block),
+        onPainted: () => window.FP_HARVEST?.sync(state.date),
+        onDetail: (b) => openDetail(b),
       });
       lockHeight(wrap, timeline, pxH);
       // 松手放置后保持放大（老板规则 3），重绘后还原放大视野
@@ -330,6 +333,10 @@
     const E = window.SCH_ENGINE; const A = window.FP_API;
     const layer = document.getElementById('sheetLayer'); if (!layer) return;
     const canReturn = E.canReturnToHand(block);
+    // e937 定稿：整项完成仅对 single-segment todo（wholeAllowed 由收成接口判定）开放；
+    // schedule blocks DTO 不带该字段，从收成数据按块 id 补齐，未同步时保守不给。
+    const wholeAllowed = block.sourceType === 'todo' && !block.done
+      && window.FP_HARVEST?._itemFor?.(block.id)?.wholeAllowed === true;
     const startMin = Number(block.startMin) || 0;
     const endMin = startMin + (Number(block.durationMin) || 0);
     const endIs24 = endMin >= 1440;
@@ -377,7 +384,8 @@
       </div>
       <div class="sheet-actions sd-sheet-actions">
         <div class="sd-aux-actions">
-          <button class="text-btn" type="button" data-toggle>${block.done ? '标记未完成' : '标记完成'}</button>
+          <button class="text-btn" type="button" data-toggle>${block.done ? '标记未完成' : '完成本段'}</button>
+          ${wholeAllowed ? '<button class="text-btn" type="button" data-whole>完成整项</button>' : ''}
           <button class="wood-btn wood-btn-danger" type="button" data-remove>${canReturn ? '移回手牌' : '删除日程'}</button>
         </div>
         <div class="sd-main-actions">
@@ -436,8 +444,19 @@
 
     back.querySelector('[data-cancel]').addEventListener('click', close);
     back.querySelector('[data-toggle]').addEventListener('click', async () => {
-      try { await A.updateBlock(block.id, { done: !block.done, revision: block.revision }); close(); await refresh(); }
-      catch (e) { toast(e.message || '失败', true); }
+      if (block.done) {
+        // e937 定稿：已完成不反转（撤销走手牌区「撤销上一步」令牌链路）
+        toast('已完成时段不支持反转为未完成', true);
+        return;
+      }
+      // 收成语义：完成本段；todo 整项走 data-whole；失败保持面板可重试
+      const ok = await window.FP_HARVEST?._complete({ id: block.id, revision: block.revision }, null, 'segment');
+      if (ok) { close(); await refresh(); }
+    });
+    const wholeBtn = back.querySelector('[data-whole]');
+    if (wholeBtn) wholeBtn.addEventListener('click', async () => {
+      const ok = await window.FP_HARVEST?._complete({ id: block.id, revision: block.revision }, null, 'whole');
+      if (ok) { close(); await refresh(); }
     });
     back.querySelector('[data-remove]').addEventListener('click', async () => {
       if (canReturn) {
@@ -511,7 +530,7 @@
     document.querySelectorAll('[data-schedule-sheet]').forEach((sheet) => sheet.remove());
   }
 
-  window.FP_SCH_PANEL = { refresh, state, resume() { sessionReady = true; } };
+  window.FP_SCH_PANEL = { refresh, state, openBlockDetail: (b) => openDetail(b), resume() { sessionReady = true; } };
   window.addEventListener('footprint:auth-change', clearSchedule);
   // 首次进入今日页时自动渲染
   document.addEventListener('DOMContentLoaded', () => {

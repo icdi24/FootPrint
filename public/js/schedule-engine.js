@@ -383,12 +383,14 @@
       container, scrollParent, blocks,
       api: opts.api, date: opts.date,
       onChange: opts.onChange, onTap: opts.onTap, onDrop: opts.onDrop,
-      onHarvest: opts.onHarvest,
+      // e937：融合页双击收荔手势回调（宿主挂了才启用单击 280ms/双击判别）。
+      onHarvestAt: opts.onHarvestAt,
       // 拖回手牌：宿主视图提供落区矩形查询钩子、拖拽态回调与取消排程回调。
       getDropZoneRect: opts.getDropZoneRect || (opts.dropZoneEl
         ? () => (opts.dropZoneEl.isConnected ? opts.dropZoneEl.getBoundingClientRect() : null) : null),
       onDragStateChange: opts.onDragStateChange,
       onUnschedule: opts.onUnschedule,
+      opts,
       pxCompact,
       segstate: {
         segs: E.compactSegments(win.from, win.to, pxCompact),
@@ -472,6 +474,8 @@
       E.staggerIn(els, { step: 0.03 });
     }
     publishDebug(inst);
+    // 事项36：宿主（收成模块）在重绘后补挂进度/高亮等装饰
+    inst.opts?.onPainted?.(inst);
   }
 
   function publishDebug(inst) {
@@ -644,16 +648,18 @@
     el.dataset.tip = `${minToHHMM(block.startMin)}–${minToHHMM(block.startMin + block.durationMin)} · ${esc(block.title)}`;
     // 短块显示紧凑名，读屏与悬停保留完整名称与时段。
     el.setAttribute('aria-label', `${block.title || '日程'}，${minToHHMM(block.startMin)} 至 ${minToHHMM(block.startMin + block.durationMin)}，${block.durationMin} 分钟`);
+    // e937：块内按钮移除后块本体要能被键盘触达（Tab 聚焦，Enter/Space 进已有详情）。
+    el.tabIndex = 0;
     const noteText = String(block.note || '').trim();
     if (noteText) el.classList.add('has-note');
+    // e937：块内不再放勾选框/对勾/回手牌按钮/详情覆盖热区。
+    // 单击进已有详情、双击收荔由 makeDrag 的 tap 手势统一判别；完成/回牌入口全在详情面板。
+    const past = block.startMin + block.durationMin <= E.nowMin();
     el.innerHTML = `
       <span class="sb-bar"></span>
       <div class="sb-title">${esc(block.title)}${noteText ? `<span class="sch-b-note-ico" aria-label="有描述">✎</span>` : ''}</div>
       ${noteText && Number(block.durationMin) >= 45 ? `<div class="sch-b-note">${esc(noteText)}</div>` : ''}
-      <div class="sb-time">${minToHHMM(block.startMin)}–${minToHHMM(block.startMin + block.durationMin)}</div>
-      ${block.done ? `<span class="sb-check is-done">${window.icon ? window.icon('check') : '✓'}</span>` : ''}
-      ${!block.done && Number(block.durationMin) >= 60 && height >= 26
-        ? '<button type="button" class="sch-hv-tick" data-hv-tick aria-label="一键完成本段" title="一键完成本段">✓</button>' : ''}
+      <div class="sb-time">${minToHHMM(block.startMin)}–${minToHHMM(block.startMin + block.durationMin)} · ${block.done ? '已完成' : past ? '时段已过' : ''}</div>
       <div class="sch-handle top" title="调整开始时间"></div>
       <div class="sch-handle bot" title="调整结束时间"></div>`;
     return el;
@@ -670,11 +676,36 @@
     let drag = null;
     let tipEl = null;
     let saving = false;
+    // 事项36 e937：融合页双击收荔手势（仅宿主挂了 onHarvestAt 时启用）。
+    // 单击延迟 280ms 进已有详情；二击按下时暂停首击计时，判双击成功后取消首击详情。
+    // 取消/拖动/拉伸/多指/跨块/切日/卸载都清掉待判手势，防误完成。
+    let tap = null; // { block, el, timer, twoDown }
+    const TAP_MS = 280;
+
+    function tapCancel() {
+      if (!tap) return;
+      if (tap.timer) { clearTimeout(tap.timer); tap.timer = null; }
+      tap = null;
+    }
+
+    function tapHarvest(t) {
+      tapCancel();
+      const block = inst.blocks.find((b) => b.id === Number(t.el.dataset.id));
+      // 已完成与否交给收成模块按最新数据裁决（撤销后 inst.blocks 可能短暂陈旧，
+      // 在这里用旧值拦截会让「撤销→立刻再收」被静默吞掉）。
+      if (!block || saving) return;
+      saving = true;
+      try { inst.onHarvestAt?.(block, t.el); } finally { saving = false; }
+    }
+
+    function tapOpenDetail(t) {
+      tapCancel();
+      const block = inst.blocks.find((b) => b.id === Number(t.el.dataset.id));
+      if (block) inst.onTap?.(block);
+    }
 
     function onPointerDown(e) {
       if (drag || saving || e.button !== 0 || !e.isPrimary) return;
-      // 一键完成勾选钮独立于拖拽/拉伸，按下即隔离手势。
-      if (e.target.closest('.sch-hv-tick')) return;
       const segments = inst.segstate.segs;
       let handle = e.target.closest('.sch-handle');
       if (handle) {
@@ -694,6 +725,10 @@
       const block = inst.blocks.find((b) => b.id === Number(el.dataset.id));
       if (!block) return;
       e.preventDefault();
+      // 多指：任何第二指针落下即作废待判手势与首击计时。
+      // 注意：capture 层 onTapDown 先建 tap，这里绝不能无条件 tapCancel()——
+      // 否则首击手势被同一事件的 bubble 相位清掉，单击进详情/双击收荔全部失效。
+      if (!e.isPrimary) tapCancel();
       const mode = handle ? (handle.classList.contains('top') ? 'resize-top' : 'resize-bot') : 'move';
       const start = block.startMin;
       const end = start + block.durationMin;
@@ -717,6 +752,64 @@
       document.addEventListener('pointerup', onPointerUp);
       document.addEventListener('pointercancel', cancelDrag);
       document.addEventListener('keydown', onKeyDown);
+    }
+
+    /* 单击/双击判别（仅融合页）：
+       首击抬起后 280ms 内无二击 → 进已有详情；二击按下暂停首击计时，抬起仍在同块 → 双击收荔。
+       拖动/拉伸（位移超阈值）、取消、多指、跨块、切日、卸载都清掉待判手势。
+       键盘 Enter/Space 保留详情入口，不进双击判别。 */
+    function onTapDown(e) {
+      if (!e.isPrimary) { tapCancel(); return; }   // 多指：第二指针作废待判手势
+      if (e.button !== 0 || !inst.onHarvestAt) return;
+      if (e.target.closest('.sch-handle, .sch-fold-bar')) return;
+      const el = e.target.closest('.sch-block');
+      if (!el || !container.contains(el)) { tapCancel(); return; }
+      if (tap) {
+        if (el === tap.el && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 12 && tap.timer) {
+          clearTimeout(tap.timer);
+          tap.timer = null;
+          tap.twoDown = true;   // 二击按下：暂停首击计时
+          return;
+        }
+        tapCancel();            // 跨块或远离：待判手势作废
+        return;
+      }
+      const block = inst.blocks.find((b) => b.id === Number(el.dataset.id));
+      if (!block) return;
+      tap = { block, el, x: e.clientX, y: e.clientY, twoDown: false, timer: null };
+    }
+
+    function onTapMove(e) {
+      // 拖动/拉伸取消：拖拽本体在位移超阈值时清手势（onPointerMove），
+      // 这里只拦 capture 层超出 12px 的滚动/甩动，避免未超阈值的小抖动把单击误判成位移。
+      if (tap && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 12) tapCancel();
+    }
+
+    function onTapUp(e) {
+      if (!tap) return;
+      if (tap.twoDown) {
+        if (e.target.closest('.sch-block') === tap.el && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 12) {
+          tapHarvest(tap);      // 双击收荔
+        } else tapCancel();     // 二击拖走/跨块：整个手势作废，不误完成
+        return;
+      }
+      // 首击抬起（未拖动）：此刻才启动 280ms 等二击计时，到点进已有详情。
+      // bubble 层 onPointerUp 已在 capture 之前跑完 finishDrag（未拖动时不清 tap）。
+      if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 12 && !tap.timer) {
+        tap.timer = setTimeout(() => {
+          if (tap && !tap.twoDown) tapOpenDetail(tap);
+        }, TAP_MS);
+      }
+    }
+
+    function onTapKey(e) {
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+      const el = e.target.closest('.sch-block');
+      if (!el || !container.contains(el)) return;
+      e.preventDefault();
+      tapCancel();
+      const block = inst.blocks.find((b) => b.id === Number(el.dataset.id));
+      if (block) inst.onTap?.(block);
     }
 
     function slot(d, edge) {
@@ -764,10 +857,12 @@
     function onPointerMove(e) {
       const d = drag;
       if (!d || d.pointerId !== e.pointerId) return;
+      // 拖动/拉伸一旦确认（超阈值）：待判手势作废，不触发完成。
       const delta = e.clientY - d.pressY;
       if (!d.moved) {
         if (Math.abs(delta) < d.threshold) return;
         d.moved = true;
+        tapCancel();
         d.el.classList.add('dragging');
         container.classList.add('is-dragging');
       }
@@ -830,7 +925,7 @@
           newStart: startMin, origDur: d.end - d.start, newDur: durationMin, droppedToHand: dropHit };
       }
       if (!d.moved) {
-        if (d.mode === 'move') inst.onTap?.(d.block);
+        // e937：未拖动的快速抬起交给 tap 手势（capture 层）做 280ms/双击判别，这里不再取消。
         return;
       }
       // 命中明确落区 → 移回手牌 / 取消排程（松手在普通外部区域走下方复原分支）
@@ -890,22 +985,26 @@
     }
     function hideTip() { if (tipEl) { tipEl.remove(); tipEl = null; } }
 
-    function onTickClick(e) {
-      const btn = e.target.closest('.sch-hv-tick');
-      if (!btn || !container.contains(btn)) return;
-      e.stopPropagation();
-      const el = btn.closest('.sch-block');
-      const block = inst.blocks.find((b) => b.id === Number(el && el.dataset.id));
-      if (block && inst.onHarvest) inst.onHarvest(block);
-    }
+    // 事项36 融合页手势监听：capture 下 pointerdown（先于拖拽），down/move/up 判单击双击。
+    // 卸载时一并移除并清掉待判手势。
+    container.addEventListener('pointerdown', onTapDown, true);
+    container.addEventListener('pointermove', onTapMove, true);
+    container.addEventListener('pointerup', onTapUp, true);
+    container.addEventListener('pointercancel', tapCancel, true);
+    container.addEventListener('keydown', onTapKey, true);
+
     container.addEventListener('pointerdown', onPointerDown);
-    container.addEventListener('click', onTickClick);
     return {
       activeElement: () => drag?.el,
       destroy() {
+        tapCancel();
         cancelDrag();
+        container.removeEventListener('pointerdown', onTapDown, true);
+        container.removeEventListener('pointermove', onTapMove, true);
+        container.removeEventListener('pointerup', onTapUp, true);
+        container.removeEventListener('pointercancel', tapCancel, true);
+        container.removeEventListener('keydown', onTapKey, true);
         container.removeEventListener('pointerdown', onPointerDown);
-        container.removeEventListener('click', onTickClick);
       },
     };
   }

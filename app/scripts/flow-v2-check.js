@@ -66,19 +66,23 @@ const maxId = {};
   })) maxId[k] = Number((await db.get(sql)).m);
   await wipe();
   try {
-    // ===== 场景 1：用户明确请求的单条直写 =====
+    // ===== 场景 1：用户明确请求的建目标 → 提议 → 确认直写 =====
+    // 聊天链路的写操作只能通过 offer 工具提议、确认后由服务端事务执行（白名单 chat 只读）。
     const bgCountBefore = Number((await db.get("SELECT COUNT(*) n FROM big_goals WHERE owner_id=1")).n);
     scripted.chat_reply = [
-      { toolCalls: [call('create_big_goal', { title: TAG + '六级备考', description: '流测试用' })] },
-      { content: '已帮你建好大目标。' },
+      { toolCalls: [call('offer_create_big_goal', { title: TAG + '六级备考', description: '流测试用' })] },
+      { content: '建大目标的提议准备好了，请确认。' },
     ];
     const r1 = await run('帮我建个大目标');
-    check('1 单条直写：返回正常回复', r1.reply && r1.reply.includes('建好') && !r1.failed, r1.reply);
-    check('2 单条直写：大目标已落库', Number((await db.get("SELECT COUNT(*) n FROM big_goals WHERE owner_id=1")).n) === bgCountBefore + 1);
-    check('3 单条直写：不需要确认卡片', (r1.cards || []).length === 0, JSON.stringify(r1.cards));
+    const go1 = (r1.cards || []).find((c) => c.type === 'goal_offer');
+    check('1 提议：出 goal_offer 卡片', Boolean(go1), JSON.stringify(r1.cards));
+    check('2 提议：未确认时不落库', Number((await db.get("SELECT COUNT(*) n FROM big_goals WHERE owner_id=1")).n) === bgCountBefore, 'bg=' + bgCountBefore);
+    const acc1 = await chat.acceptOffer(db, 1, go1.id, rid(), go1.revision);
+    check('3 确认：goal 落库返回 goal_applied', acc1.type === 'goal_applied', JSON.stringify(acc1).slice(0, 140));
+    check('4 确认：大目标已落库', Number((await db.get("SELECT COUNT(*) n FROM big_goals WHERE owner_id=1")).n) === bgCountBefore + 1);
     const bg = await db.get('SELECT id FROM big_goals WHERE title = ? AND owner_id = 1', [TAG + '六级备考']);
     const bgId = bg.id;
-    check('4 单条直写：对话成对落库', Number((await db.get('SELECT COUNT(*) n FROM zoowy_messages WHERE user_id=1 AND id > ?', [maxId.msg])).n) >= 2);
+    check('5 提议：对话成对落库', Number((await db.get('SELECT COUNT(*) n FROM zoowy_messages WHERE user_id=1 AND id > ?', [maxId.msg])).n) >= 2);
 
     // ===== 场景 2：模型主动提议 → 用户确认 → 画像写入 =====
     const profileBefore = await db.get("SELECT content FROM user_profiles WHERE user_id=1 AND block='flowtest'");
@@ -93,12 +97,12 @@ const maxId = {};
     check('5 提议：出 profile_offer 卡片', Boolean(po), JSON.stringify(r2.cards));
     const offerId = po.id;
     check('6 提议：未确认时画像没被写', !(await db.get("SELECT content FROM user_profiles WHERE user_id=1 AND block='flowtest'")));
-    const acc = await chat.acceptOffer(db, 1, offerId, rid());
+    const acc = await chat.acceptOffer(db, 1, offerId, rid(), po.revision);
     check('7 确认：返回 profile_applied', acc.type === 'profile_applied', JSON.stringify(acc).slice(0, 120));
     check('8 确认：画像已写入', Boolean(await db.get("SELECT content FROM user_profiles WHERE user_id=1 AND block='flowtest'")));
     const pcCount = Number((await db.get("SELECT COUNT(*) n FROM profile_changes WHERE user_id=1 AND summary LIKE '%flowtest%'")).n);
     check('9 确认：画像变更留痕', pcCount >= 1, 'count=' + pcCount);
-    const acc2 = await chat.acceptOffer(db, 1, offerId, rid());
+    const acc2 = await chat.acceptOffer(db, 1, offerId, rid(), po.revision);
     check('10 幂等：重复确认返回已存结果', acc2.type === 'profile_applied' && acc2.changeId === acc.changeId);
     check('11 幂等：重复确认不重复留痕', Number((await db.get("SELECT COUNT(*) n FROM profile_changes WHERE user_id=1 AND summary LIKE '%flowtest%'")).n) === pcCount);
 
@@ -111,7 +115,7 @@ const maxId = {};
     const r3 = await run('帮我规划一下', bgId);
     const pl = (r3.cards || []).find((c) => c.type === 'plan_offer');
     check('12 草案：出 plan_offer 卡片', Boolean(pl), JSON.stringify(r3.cards));
-    const card3 = await chat.acceptOffer(db, 1, pl.id, rid());
+    const card3 = await chat.acceptOffer(db, 1, pl.id, rid(), pl.revision);
     check('13 草案：同意后生成 plan_draft', card3.type === 'plan_draft', JSON.stringify(card3).slice(0, 140));
     const draft = card3.draft;
     check('14 草案：带入已有 bigGoalId', draft && draft.bigGoalId === bgId, JSON.stringify(draft).slice(0, 160));

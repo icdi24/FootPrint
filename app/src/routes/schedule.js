@@ -470,9 +470,11 @@ module.exports = function scheduleRoutes(db) {
       throw scheduleError(400, '该来源不可移回手牌，请使用删除日程');
     }
     const now = nowIso();
+    // e937：移回手牌等同收成语义的退回——写 returned_at，让收成列表把它列为
+    // 「退回来源」并提供「排到 HH:mm」快捷重排；撤销令牌链路比对 deleted_at/returned_at/revision。
     const row = await c.get(
-      `UPDATE schedule_blocks SET deleted_at = ?, updated_at = ?, revision = revision + 1
-        WHERE user_id = ? AND id = ? RETURNING *`, [now, now, req.user.id, block.id]
+      `UPDATE schedule_blocks SET deleted_at = ?, returned_at = ?, updated_at = ?, revision = revision + 1
+        WHERE user_id = ? AND id = ? RETURNING *`, [now, now, now, req.user.id, block.id]
     );
     // 同一事务内取消该 block 关联的未取消提醒
     await c.run(

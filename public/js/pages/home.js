@@ -7,8 +7,6 @@
 //   ② 日历窗口在手机上按首屏剩余高度自适应算 px/h（夹在 30–32），07:00–24:00 一屏零截断；
 //   ③ 周视图去掉底部横排刻度，改最左侧竖排 07/10/13/16/19/22/24 时间轴 + 每小时水平虚线。
 // 默认一整块 07:00–24:00，细节由停留放大查看。
-const HV_LYCHEE = '<svg viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path fill="#ed4947" d="M3 3h6v6H3z"/><path fill="#ff8b6e" d="M3 3h6v2H3z"/><path fill="#70203b" d="M3 8h6v1H3z"/><path fill="#ffd080" d="M5 4h1v1H5z"/><path fill="#85b84d" d="M6 1h3v2H7zM8 0h2v2H8z"/></svg>';
-const HV_BASKET = '<svg viewBox="0 0 14 12" aria-hidden="true" focusable="false"><path fill="#c37337" d="M1 4h12l-1 7H2z"/><path fill="#ffbd58" d="M2 4h10v1H2z"/><path fill="#853d2b" d="M3 6h1v4H3zm3 0h1v4H6zm3 0h1v4H9z"/><path fill="#ed4947" d="M4 1h3v3H4z"/><path fill="#85b84d" d="M5 0h2v1H5z"/></svg>';
 const HomePage = {
   state: {
     date: null,
@@ -103,40 +101,31 @@ const HomePage = {
     const dateStr = `${E.fmtDateCN(this.state.date)} 周${E.wdayCN(this.state.date)}`;
     const isToday = this.state.date === E.todayStr();
     const isWeek = this.state.view === 'week';
-    // 顶栏：桌面单行完整日期；窄屏两行网格，行一「日周 / ‹ / 12/16 周三 / › / 果篮+数字+▾」
-    const navLabel = isWeek ? this.weekBarLabel() : dateStr;
-    const shortDate = isWeek ? this.weekBarLabel()
+    // 果园只包日期 + 进度 + 翻日；工具另占实底紧凑行，避免压在像素角色上。
+    const navLabel = isWeek ? this.weekBarLabel()
       : `${Number(this.state.date.slice(5, 7))}/${Number(this.state.date.slice(8, 10))} 周${E.wdayCN(this.state.date)}`;
 
     root.innerHTML = `
       <div class="sch-topbar">
-       <div class="sch-top-grid">
-        <div class="sch-row sch-row-main">
+        <div class="sch-orchard-bar" data-harvest-inline>
+          <div class="sch-date-nav">
+            <button class="nav-btn" id="sch-prev" aria-label="前一天">${window.icon('left')}</button>
+            <span class="sch-date-label" id="sch-date-label">${navLabel}</span>
+            <button class="nav-btn" id="sch-next" aria-label="后一天">${window.icon('right')}</button>
+          </div>
+        </div>
+        <div class="sch-tools-row">
           <div class="sch-view-seg" id="sch-view-seg" role="group" aria-label="视图切换">
             <button type="button" data-view="day" class="${isWeek ? '' : 'on'}">日</button>
             <button type="button" data-view="week" class="${isWeek ? 'on' : ''}">周</button>
           </div>
-          <div class="sch-date-nav">
-            <button class="nav-btn" id="sch-prev" aria-label="前一天">${window.icon('left')}</button>
-            <span class="sch-date-label" id="sch-date-label"><span class="hv-date-full">${navLabel}</span><span class="hv-date-short">${shortDate}</span></span>
-            <button class="nav-btn" id="sch-next" aria-label="后一天">${window.icon('right')}</button>
+          <div class="sch-actions">
+            <button class="sch-tbtn" id="sch-chat" aria-label="和荔子聊聊">荔子</button>
+            <button class="sch-tbtn" id="sch-import" title="导入今天的日常目标" aria-label="导入今日">${window.icon('download')}<span>导入</span></button>
+            <button class="sch-tbtn primary" id="sch-add" title="新建时间块" aria-label="新建时间块">${window.icon('plus')}<span>新建</span></button>
+            <button type="button" class="sch-tbtn" aria-label="排程助手与站内提醒" data-schedule-assistant="plan">排程</button>
           </div>
-          <button type="button" class="sch-tbtn sch-harvest-trigger" data-harvest-trigger data-date="${this.state.date}" aria-expanded="false" aria-controls="fp-harvest-dialog" aria-label="今日收成，正在读取">
-            <span class="hv-lychee" aria-hidden="true">${HV_LYCHEE}</span>
-            <span class="hv-basket" aria-hidden="true">${HV_BASKET}</span>
-            <span class="hv-label">今日收成</span>
-            <span class="hv-count">…</span>
-            <span class="hv-caret" aria-hidden="true">▾</span>
-            <span class="hv-dot" hidden>0</span>
-          </button>
         </div>
-        <div class="sch-row sch-row-actions">
-          <button class="sch-tbtn" id="sch-chat" aria-label="和荔子聊聊">荔子</button>
-          <button class="sch-tbtn" id="sch-import" title="导入今天的日常目标" aria-label="导入今日">${window.icon('download')}<span>导入</span></button>
-          <button class="sch-tbtn primary" id="sch-add" title="新建时间块" aria-label="新建时间块">${window.icon('plus')}<span>新建</span></button>
-          <button type="button" class="sch-tbtn" aria-label="排程助手与站内提醒" data-schedule-assistant="plan">排程</button>
-        </div>
-       </div>
       </div>
 
       <div class="sch-layout">
@@ -147,7 +136,7 @@ const HomePage = {
           </div>
         </div>
 
-        <div class="sch-pool sch-pool-drawer${this.state.drawerOpen ? ' is-open' : ''}" id="sch-pool">
+        <div class="sch-pool sch-pool-drawer${this.state.drawerOpen ? ' is-open' : ''}" id="sch-pool" data-harvest-hand>
           <div class="sch-pool-head" id="pool-toggle">
             <span class="sch-pool-title"><span class="dp-caret">${window.icon('star')}</span> 拖上来安排</span>
             <span class="sch-pool-count" id="pool-count">${this.state.pool.length} 张手牌</span>
@@ -224,10 +213,13 @@ const HomePage = {
       onChange: (kind, message) => this.scheduleFeedback(kind, message),
       onTap: (b) => this.openDetail(b),
       onDrop: (todoId, startMin, dur) => this.placeAt(todoId, startMin, dur),
-      onHarvest: (b) => window.FP_HARVEST?.quickComplete(b.id, b.revision),
+      // e937：融合页双击收荔（本段语义）；单击 280ms 进详情由引擎手势统一判别
+      onHarvestAt: (b, el) => window.FP_HARVEST?.quickComplete(b, el),
       dropZoneEl: dropZone || undefined,
       onDragStateChange: (state) => this.dropZoneState(state),
       onUnschedule: (block) => this.unscheduleBlock(block),
+      onPainted: () => window.FP_HARVEST?.sync(this.state.date),
+      onDetail: (b) => this.openDetail(b),
     });
     this._timeline = tl;
     // 首屏可用高度 = 视口 - 顶栏 - 手牌抽屉 - Tab 导航：直接锁在 .sch-body 上，
@@ -628,7 +620,8 @@ const HomePage = {
       <div class="sd-error" id="sd-error" hidden></div>
       <div class="sd-actions">
         ${isDaily && !block.done && block.sourceId ? `<button type="button" class="sd-btn" data-act="checkin">去打卡</button>` : ''}
-        <button type="button" class="sd-btn" data-act="toggle">${block.done ? '标记未完成' : '标记完成'}</button>
+        <button type="button" class="sd-btn" data-act="toggle">${block.done ? '标记未完成' : '完成本段'}</button>
+        ${block.sourceType === 'todo' && !block.done && window.FP_HARVEST?._itemFor?.(block.id)?.wholeAllowed === true ? `<button type="button" class="sd-btn" data-act="whole">完成整项</button>` : ''}
         <button type="button" class="sd-btn sd-btn--danger" data-act="remove">${canReturn ? '移回手牌' : '删除日程'}</button>
       </div>`;
 
@@ -700,9 +693,23 @@ const HomePage = {
             else UI.toast('目标已失效，刷新看看', 'warn');
           }).catch((e) => UI.toast(e.message, 'err'));
         } else if (act === 'toggle') {
-          api.updateBlock(block.id, { done: !block.done, revision: block.revision })
-            .then(() => { closeSheet(); return HomePage.refresh(); })
-            .catch((e) => UI.toast(e.message, 'err'));
+          if (block.done) {
+            // e937 定稿：已完成不反转（撤销走手牌区「撤销上一步」令牌链路）
+            UI.toast('已完成时段不支持反转为未完成', 'warn');
+            return;
+          }
+          // 收成语义：完成本段（todo 显式整项走 data-act="whole"）；失败保持面板可重试
+          window.FP_HARVEST?._complete({ id: block.id, revision: block.revision }, null, 'segment').then((ok) => {
+            if (!ok) return;
+            closeSheet();
+            return HomePage.refresh();
+          });
+        } else if (act === 'whole') {
+          window.FP_HARVEST?._complete({ id: block.id, revision: block.revision }, null, 'whole').then((ok) => {
+            if (!ok) return;
+            closeSheet();
+            return HomePage.refresh();
+          });
         } else if (act === 'remove') {
           if (canReturn) {
             api.unscheduleBlock(block.id, block.revision).then((res) => {

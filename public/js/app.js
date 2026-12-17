@@ -135,6 +135,17 @@ const App = (() => {
     showTab(state.tab);
     if (state.me && typeof Chat !== 'undefined') Chat.connect();
     if (state.me) window.FP_SCHEDULE_ASSISTANT?.resumeNotifications();
+    // 事项36：今日收成内联在首页日程，随首页日期/刷新同步
+    if (state.me && window.FP_HARVEST && !window.FP_HARVEST._connected) {
+      window.FP_HARVEST._connected = true;
+      window.FP_HARVEST.connect({
+        api, prefix: '/api', active: () => !App.isGuest(),
+        getDate: () => HomePage.state.date,
+        refresh: () => App.state.tab === 'home' && HomePage.refresh(),
+        onDetail: (b) => HomePage.openDetail(b),
+        getBlocks: () => HomePage.state.blocks,
+      });
+    }
   }
 
   // mode: 'login' | 'register'

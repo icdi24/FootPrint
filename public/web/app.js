@@ -761,6 +761,8 @@
     api: API, prefix: '', active: () => !isGuest(),
     getDate: () => window.FP_SCH_PANEL?.state?.date,
     refresh: () => window.FP_SCH_PANEL?.refresh(),
+    onDetail: (b) => window.FP_SCH_PANEL?.openBlockDetail?.(b),
+    getBlocks: () => window.FP_SCH_PANEL?.state?.blocks || [],
   });
   const AD = window.FP_ADAPT;
 
