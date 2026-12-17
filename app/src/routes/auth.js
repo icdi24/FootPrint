@@ -64,9 +64,9 @@ module.exports = function authRoutes(db) {
     return true;
   }
 
-  // 对外只暴露 username，不再带 loginName / nickname（一次性切干净）
+  // 对外只暴露 username，不再带 loginName / nickname（一次性切干净）；role 供管理端角色闸判断，must_change_password 供首登强制改密
   function publicUser(u) {
-    return { id: u.id, username: u.login_name, avatar: u.avatar, is_admin: Number(u.is_admin) || 0 };
+    return { id: u.id, username: u.login_name, avatar: u.avatar, is_admin: Number(u.is_admin) || 0, role: u.role || 'member', must_change_password: Number(u.must_change_password) || 0 };
   }
 
   // 注册限流：复用 login_attempts，按小时桶 / 日桶各计一次，键与登录限流隔离
@@ -251,7 +251,7 @@ module.exports = function authRoutes(db) {
       if (!validPassword(newPassword, req.user.login_name)) {
         return res.status(400).json({ error: `新密码至少 ${PW_MIN} 位，且不能是常见弱密码或用户名` });
       }
-      await db.run('UPDATE users SET password_hash = ? WHERE id = ?', [hashPassword(newPassword), req.user.id]);
+      await db.run('UPDATE users SET password_hash = ?, must_change_password = 0 WHERE id = ?', [hashPassword(newPassword), req.user.id]);
       await destroyAllSessions(db, req.user.id);
       require('../ws').kickUser(req.user.id);
       log.log('password_change', req.user.login_name);

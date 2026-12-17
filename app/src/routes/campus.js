@@ -69,6 +69,10 @@ module.exports = function campusRoutes(db) {
   // 兑换礼品：扣校园积分 + 库存 -1，写兑换记录（简化流程，不做锁分/撤回）
   r.post('/campus/gifts/:id/redeem', mw.requireUser, async (req, res, next) => {
     try {
+      // MVP 兑换冻结：默认关闭，后端拦一道防绕过（不只靠 UI 藏入口）；设 CAMPUS_REDEEM_OPEN=1 开放
+      if (String(process.env.CAMPUS_REDEEM_OPEN || '').toLowerCase() !== '1') {
+        return res.status(400).json({ error: '校园礼品兑换暂未开放' });
+      }
       const gift = await db.get('SELECT * FROM campus_gifts WHERE id = ?', [Number(req.params.id) || 0]);
       if (!gift) return res.status(404).json({ error: '礼品不存在' });
       if (gift.status !== 'active') return res.status(400).json({ error: '礼品已下架' });
@@ -142,14 +146,42 @@ module.exports = function campusRoutes(db) {
       if (!reason) return res.status(400).json({ error: '冲销理由（reason）必填' });
       const target = await db.get('SELECT id FROM users WHERE id = ?', [userId]);
       if (!target) return res.status(404).json({ error: '用户不存在' });
-      // school_reviewer 只能冲自己过审的流水
-      if (req.user.role === 'school_reviewer' && refId > 0) {
+      // school_reviewer 只能冲自己过审的流水：refId 必填且必须是自己的 approve 审计（堵 refId=0 绕过洞）
+      if (req.user.role === 'school_reviewer') {
+        if (!refId) return res.status(400).json({ error: '审核员冲销需提供原过审流水的 refId' });
         const orig = await db.get('SELECT id FROM campus_audit WHERE id = ? AND action = ? AND actor_id = ?', [refId, 'approve', req.user.id]);
         if (!orig) return res.status(403).json({ error: '只能冲销自己过审的流水' });
       }
       const result = await voidCampusPoints(db, { userId, amount, reason, actorId: req.user.id, refId });
       log.log('campus_void', `${req.user.login_name} 冲销 ${userId} 的 ${amount} 校园积分`);
       res.json({ ok: true, balance: result.balanceAfter });
+    } catch (e) { next(e); }
+  });
+
+  // 管理端全量流水（admin 视角）：含负条目，支持按学生 / 类型 / 时间筛选（供「官方积分账 / 冲销记录」页签）
+  r.get('/campus/admin/ledger', mw.requireUser, mw.requireCampusAdmin, async (req, res, next) => {
+    try {
+      const q = req.query || {};
+      const where = [];
+      const params = [];
+      if (q.userId) { where.push('l.user_id = ?'); params.push(Number(q.userId)); }
+      if (q.type) { where.push('l.type = ?'); params.push(String(q.type)); }
+      if (q.from) { where.push('l.created_at >= ?'); params.push(String(q.from)); }
+      if (q.to) { where.push('l.created_at <= ?'); params.push(String(q.to)); }
+      const cond = where.length ? 'WHERE ' + where.join(' AND ') : '';
+      const rows = await db.all(
+        `SELECT l.*, u.login_name AS username, u.nickname, u.avatar
+           FROM campus_point_ledger l LEFT JOIN users u ON u.id = l.user_id
+           ${cond} ORDER BY l.id DESC LIMIT 500`,
+        params
+      );
+      res.json({
+        ledger: rows.map((x) => ({
+          id: Number(x.id), userId: x.user_id, username: x.username, nickname: x.nickname, avatar: x.avatar,
+          delta: Number(x.delta), balanceAfter: Number(x.balance_after), type: x.type,
+          refType: x.ref_type, refId: Number(x.ref_id), note: x.note, createdAt: x.created_at,
+        })),
+      });
     } catch (e) { next(e); }
   });
 

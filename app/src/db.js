@@ -675,6 +675,11 @@ async function openDb(connString) {
   await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin INTEGER NOT NULL DEFAULT 0');
   // 迁移：校园角色细分 —— member / admin / school_reviewer（管理端鉴权用 role）
   await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member'");
+  // 迁移：老管理员回填 role —— 历史账号只有 is_admin=1、role 仍默认 member，新接口 requireSchoolAdmin 会 403；
+  // 幂等回填：is_admin=1 即学校管理员，补 role='admin'（改后不再是 member，不会重复触发）。
+  await pool.query("UPDATE users SET role = 'admin' WHERE is_admin = 1 AND role = 'member'");
+  // 迁移：首登强制改密标记 —— 发号脚本新建的账号置 1，登录后前端弹窗强制改密（改完置 0）
+  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password INTEGER NOT NULL DEFAULT 0');
   // 迁移：微信式「状态」——单列 JSON（emoji/label/text/group/at），NULL = 没设；不改 SCHEMA 真源
   await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT');
   // 迁移：注册与配对改造 —— 邀请码绑人不绑组，pair_id 可空；两列记录待确认请求
