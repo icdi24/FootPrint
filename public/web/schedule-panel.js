@@ -384,7 +384,7 @@
       </div>
       <div class="sheet-actions sd-sheet-actions">
         <div class="sd-aux-actions">
-          <button class="text-btn" type="button" data-toggle>${block.done ? '标记未完成' : '完成本段'}</button>
+          ${block.done ? '' : '<button class="text-btn" type="button" data-toggle>完成本段</button>'}
           ${wholeAllowed ? '<button class="text-btn" type="button" data-whole>完成整项</button>' : ''}
           <button class="wood-btn wood-btn-danger" type="button" data-remove>${canReturn ? '移回手牌' : '删除日程'}</button>
         </div>
@@ -443,13 +443,9 @@
     refreshDur();
 
     back.querySelector('[data-cancel]').addEventListener('click', close);
-    back.querySelector('[data-toggle]').addEventListener('click', async () => {
-      if (block.done) {
-        // e937 定稿：已完成不反转（撤销走手牌区「撤销上一步」令牌链路）
-        toast('已完成时段不支持反转为未完成', true);
-        return;
-      }
-      // 收成语义：完成本段；todo 整项走 data-whole；失败保持面板可重试
+    const toggleBtn = back.querySelector('[data-toggle]');
+    if (toggleBtn) toggleBtn.addEventListener('click', async () => {
+      // e937：按钮只在未完成块渲染；已完成不反转（撤销走手牌区「撤销上一步」令牌链路）
       const ok = await window.FP_HARVEST?._complete({ id: block.id, revision: block.revision }, null, 'segment');
       if (ok) { close(); await refresh(); }
     });

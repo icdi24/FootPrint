@@ -121,6 +121,8 @@
 }
 .sch-header::before { left: 5px; }
 .sch-header::after { right: 5px; }
+/* 退修：融合页日期栏里「今日排程」与果园画布左端低对比重叠，直接移除标题字 */
+.sch-header[data-harvest-inline] .sch-title { display: none; }
 .sch-title {
   font-family: var(--fmono); font-size: 14px; color: var(--ol);
   letter-spacing: 1px; padding-left: 8px;
@@ -476,6 +478,7 @@ i.fp-burst {
 }
 .sch-pool-list {
   display: flex; flex-direction: column; gap: 6px;
+  width: 100%; min-width: 0; box-sizing: border-box;
   /* 只允许纵向滚动；hover 上浮/放大与硬投影留白，避免首尾卡被裁切 */
   overflow-x: hidden; overflow-y: auto; min-height: 0;
   padding: 10px 8px 16px;
@@ -485,6 +488,7 @@ i.fp-burst {
 /* ── 5a. 「打牌式」手牌：Hover 上浮弹出（像准备打出） ─────────── */
 .sch-pool-card {
   position: relative;
+  width: 100%; min-width: 0; box-sizing: border-box;
   background: var(--crd);
   border: 2px solid var(--ol);
   border-left: 4px solid var(--gld);
@@ -604,26 +608,42 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
     display: none;                 /* 收起态只露把手：首屏把高度全留给 07:00–24:00 */
   }
   .sch-pool-drawer.is-open .sch-pool-list {
-    display: flex;
-    flex-direction: row; gap: 8px;
-    overflow-x: auto; overflow-y: hidden;
-    padding: 8px 10px;
-    scroll-snap-type: x mandatory;
-    max-height: 64px;
-  }
-  .sch-pool-drawer.is-open .sch-pool-list {
+    display: flex; flex-direction: column;
     flex-wrap: wrap; overflow-x: hidden; overflow-y: auto;
     max-height: 236px;
   }
-  /* 手机横滑卡槽：卡宽 92px、高 56px、scroll-snap */
-  .sch-pool-drawer .sch-pool-card {
-    flex: none; width: 104px; height: 56px;
-    padding: 4px 6px 4px 8px;
-    scroll-snap-align: start;
-    display: flex; flex-direction: column; justify-content: center;
+  /* 展开态：卡片铺满可用宽（退修 acc-m4/m5：不再 50% 窄条挤成 58px 按钮列）。
+     卡内两列 grid——左列标题/时长可换行截断，右列「排到 HH:mm」不折行；触控高 ≥44px。 */
+  .sch-pool-drawer.is-open .sch-pool-list .sch-pool-card {
+    width: 100%; min-width: 0;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center; column-gap: 6px;
+    min-height: 44px; height: auto;
+    padding: 8px;
+    box-sizing: border-box;
   }
-  .sch-pool-drawer.is-open .sch-pool-card { width: calc(50% - 4px); }
+  .sch-pool-drawer.is-open .sch-pool-list .sch-pool-card .pc-title {
+    grid-column: 1; grid-row: 1;
+    max-width: 100%;
+    white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden; text-overflow: ellipsis; word-break: break-all;
+  }
+  .sch-pool-drawer.is-open .sch-pool-list .sch-pool-card .pc-meta {
+    grid-column: 1; max-width: 100%;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .sch-pool-drawer.is-open .sch-pool-list .sch-pool-card .pc-note { display: none; } /* 展开条卡内不展示描述，保留标题可读 */
+  .sch-pool-drawer.is-open .sch-pool-list .sch-pool-card .hv-place {
+    grid-column: 2; grid-row: 1 / span 2;
+    justify-self: end; align-self: center;
+    white-space: nowrap; flex: none;
+    min-height: 44px; padding: 6px 10px;
+  }
   .sch-pool-drawer .sch-pool-card::after { display: none; }
+  /* 360 窄屏：荔子浮标与手牌计数（抽屉把手行）重叠 → 展开态让位 */
+  @media (max-width: 420px) {
+    body:has(.sch-pool-drawer.is-open) .zf-dock:not(.is-hidden) { display: none; }
+  }
 }
 
 /* ── 5c. 手机端「日 / 周」像素分段开关 ─────────────────────────── */

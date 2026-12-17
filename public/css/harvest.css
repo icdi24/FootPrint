@@ -22,8 +22,19 @@
   }
   .sch-tools-row .sch-view-seg button { background: #302039; color: #fff6d6; border: 1px solid #efbb79; font-weight: 800; }
   .sch-tools-row .sch-actions .sch-tbtn { background: #fff9e9; color: #492f28; }
+  /* 退修 acc-m4/m5：手机顶部左侧紧凑自适应日期+统计，右侧至少 100px 露出树冠/果篮 */
+  .sch-orchard-bar[data-harvest-inline] .sch-date-nav {
+    flex: 0 1 auto; min-width: 0; max-width: calc(100% - 112px);
+    flex-wrap: nowrap; gap: 4px;
+  }
+  .sch-orchard-bar[data-harvest-inline] .sch-date-label { font-size: 13px; padding: 2px 6px; }
+  .sch-orchard-bar[data-harvest-inline] .hv-progress { font-size: 11px; line-height: 15px; margin-left: 4px; gap: 4px; }
 }
-@media (max-width: 365px) { .sch-orchard-bar[data-harvest-inline] { min-height: 60px; height: 60px; } }
+@media (max-width: 365px) {
+  .sch-orchard-bar[data-harvest-inline] { min-height: 60px; height: 60px; }
+  .sch-orchard-bar[data-harvest-inline] .sch-date-label { font-size: 12px; padding: 2px 4px; }
+  .sch-orchard-bar[data-harvest-inline] .hv-progress { font-size: 10px; }
+}
 
 /* 深紫日期牌：日期/切换不遮挡角色（角色集中在画布右下 76% 宽附近） */
 [data-harvest-inline] .sch-date-label,
@@ -42,7 +53,7 @@
   background: #302039e6; color: #fff6d6; border: 1px solid #efbb79; z-index: 1;
 }
 .hv-progress {
-  display: inline-flex; align-items: center; gap: 6px; margin-left: 7px;
+  display: inline-flex; align-items: center; gap: 8px; margin-left: 7px;
   color: #ffdc87; font: bold 12px/17px var(--font-px-mono, monospace); white-space: nowrap;
   z-index: 1;
 }
@@ -91,14 +102,23 @@
    完成/回牌/整项入口全在详情面板。块配色与 12px 小荔枝见上节。 */
 
 /* ── 手牌区扩展：排到建议 / 退回记录 / 昨日待处理 / 撤销 ── */
-.hv-hand-extra { padding: 8px 9px; border-top: 2px dashed #d6b685; display: grid; gap: 8px; }
-.hv-hand-card { background: #ffebc2; border: 1px solid #ae784b; box-shadow: 0 2px #cb9565; padding: 7px 8px; display: grid; gap: 4px; }
-.hv-hand-card b { font-size: 13px; }
+.hv-hand-extra { padding: 8px; border-top: 2px dashed #d6b685; display: grid; gap: 6px; }
+.hv-hand-card { background: #ffebc2; border: 2px solid #ae784b; box-shadow: 0 2px #cb9565; padding: 8px; display: grid; gap: 4px; }
+.hv-hand-card b { font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .hv-hc-meta { font-size: 11px; color: #815336; }
-.hv-place { justify-self: start; font: 700 11px var(--font-px, sans-serif); color: #166452; background: #fff9e9; border: 1px solid #166452; padding: 4px 7px; cursor: pointer; }
-.hv-place:disabled { opacity: .55; cursor: default; }
-.hv-undo { justify-self: start; font: 700 11px var(--font-px, sans-serif); color: #fff6d6; background: #166452; border: 1px solid #134335; padding: 5px 10px; cursor: pointer; }
-.hv-hand-details { font-size: 12px; }
+/* 「排到 HH:mm」/「回手牌」：米色底棕色 2px 像素边、触控高 ≥44px、绝不折行（退修 acc-m4/m5） */
+.hv-place {
+  justify-self: start; align-self: center;
+  font: 700 11px/1.2 var(--font-px, sans-serif); color: #166452;
+  background: #fff9e9; border: 2px solid #6b4a2f; box-shadow: 0 2px 0 #6b4a2f;
+  padding: 8px; min-height: 44px;
+  white-space: nowrap; flex: none; cursor: pointer;
+  touch-action: manipulation;
+}
+.hv-place:active { transform: translateY(2px); box-shadow: none; }
+.hv-place:disabled { opacity: .55; cursor: default; box-shadow: none; }
+.hv-undo { justify-self: start; font: 700 11px var(--font-px, sans-serif); color: #fff6d6; background: #166452; border: 2px solid #134335; padding: 5px 10px; min-height: 44px; cursor: pointer; white-space: nowrap; }
+.hv-hand-details { font-size: 12px; min-width: 0; }
 .hv-hand-details summary { cursor: pointer; padding: 5px 0; color: #644630; font-weight: 700; }
 .hv-hand-card.hv-hist { background: #fff0d1; border-style: dashed; }
 .hv-hand-card.hv-yest { background: #ffe5af; }

@@ -620,7 +620,7 @@ const HomePage = {
       <div class="sd-error" id="sd-error" hidden></div>
       <div class="sd-actions">
         ${isDaily && !block.done && block.sourceId ? `<button type="button" class="sd-btn" data-act="checkin">去打卡</button>` : ''}
-        <button type="button" class="sd-btn" data-act="toggle">${block.done ? '标记未完成' : '完成本段'}</button>
+        ${block.done ? '' : '<button type="button" class="sd-btn" data-act="toggle">完成本段</button>'}
         ${block.sourceType === 'todo' && !block.done && window.FP_HARVEST?._itemFor?.(block.id)?.wholeAllowed === true ? `<button type="button" class="sd-btn" data-act="whole">完成整项</button>` : ''}
         <button type="button" class="sd-btn sd-btn--danger" data-act="remove">${canReturn ? '移回手牌' : '删除日程'}</button>
       </div>`;
@@ -693,12 +693,7 @@ const HomePage = {
             else UI.toast('目标已失效，刷新看看', 'warn');
           }).catch((e) => UI.toast(e.message, 'err'));
         } else if (act === 'toggle') {
-          if (block.done) {
-            // e937 定稿：已完成不反转（撤销走手牌区「撤销上一步」令牌链路）
-            UI.toast('已完成时段不支持反转为未完成', 'warn');
-            return;
-          }
-          // 收成语义：完成本段（todo 显式整项走 data-act="whole"）；失败保持面板可重试
+          // e937：按钮只在未完成块渲染；已完成不反转（撤销走手牌区「撤销上一步」令牌链路）
           window.FP_HARVEST?._complete({ id: block.id, revision: block.revision }, null, 'segment').then((ok) => {
             if (!ok) return;
             closeSheet();
