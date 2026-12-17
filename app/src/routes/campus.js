@@ -57,6 +57,7 @@ module.exports = function campusRoutes(db) {
         "SELECT * FROM campus_gifts WHERE status = 'active' ORDER BY id DESC"
       );
       res.json({
+        redeemEnabled: String(process.env.CAMPUS_REDEEM_OPEN || '').toLowerCase() === '1',
         gifts: gifts.map((g) => ({
           id: g.id, title: g.title, description: g.description, emoji: g.emoji,
           imageId: g.image_id, pointsCost: Number(g.points_cost),

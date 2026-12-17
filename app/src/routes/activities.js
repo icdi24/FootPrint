@@ -13,11 +13,11 @@ module.exports = function activitiesRoutes(db) {
   const r = express.Router();
   const mw = makeMiddleware(db);
 
-  function activityBrief(a, memberCount, joined) {
+  function activityBrief(a, memberCount, joined, myCheckin) {
     return {
       id: a.id, title: a.title, description: a.description, emoji: a.emoji,
       pointsReward: Number(a.points_reward), startDate: a.start_date || null, endDate: a.end_date || null,
-      status: a.status, memberCount, joined, createdAt: a.created_at,
+      status: a.status, memberCount, joined, myCheckin, createdAt: a.created_at,
     };
   }
 
@@ -29,6 +29,15 @@ module.exports = function activitiesRoutes(db) {
   async function memberCount(activityId) {
     const m = await db.get('SELECT COUNT(*)::int AS c FROM activity_members WHERE activity_id = ?', [activityId]);
     return Number(m.c);
+  }
+
+  // 学生在某活动的最新打卡状态（学生端看审核进度）
+  async function myLatestCheckin(activityId, userId) {
+    const c = await db.get(
+      'SELECT id, status, reason, created_at FROM activity_checkins WHERE activity_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1',
+      [activityId, userId]
+    );
+    return c ? { id: Number(c.id), status: c.status, reason: c.reason, createdAt: c.created_at } : null;
   }
 
   // 创建官方活动（管理端）
@@ -51,7 +60,7 @@ module.exports = function activitiesRoutes(db) {
       );
       const a = await db.get('SELECT * FROM activities WHERE id = ?', [Number(info.id)]);
       log.log('activity_create', `${req.user.login_name} 创建活动「${title}」`);
-      res.status(201).json({ activity: activityBrief(a, 0, false) });
+      res.status(201).json({ activity: activityBrief(a, 0, false, null) });
     } catch (e) { next(e); }
   });
 
@@ -63,7 +72,7 @@ module.exports = function activitiesRoutes(db) {
       const rows = await db.all(`SELECT * FROM activities WHERE ${where} ORDER BY id DESC`);
       const list = [];
       for (const a of rows) {
-        list.push(activityBrief(a, await memberCount(a.id), await isJoined(a.id, req.user.id)));
+        list.push(activityBrief(a, await memberCount(a.id), await isJoined(a.id, req.user.id), await myLatestCheckin(a.id, req.user.id)));
       }
       res.json({ activities: list });
     } catch (e) { next(e); }

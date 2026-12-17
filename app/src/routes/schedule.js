@@ -81,6 +81,7 @@ module.exports = function scheduleRoutes(db) {
         pool: poolTodos.map((t) => ({
           id: Number(t.id),
           title: t.title,
+          note: t.note || '',
           estimatedMinutes: Number(t.estimated_minutes),
           bigGoalId: t.big_goal_id != null ? Number(t.big_goal_id) : null,
           dateTag: t.date_tag,
@@ -106,6 +107,7 @@ module.exports = function scheduleRoutes(db) {
         pool: poolTodos.map((t) => ({
           id: Number(t.id),
           title: t.title,
+          note: t.note || '',
           estimatedMinutes: Number(t.estimated_minutes),
           bigGoalId: t.big_goal_id != null ? Number(t.big_goal_id) : null,
           dateTag: t.date_tag,

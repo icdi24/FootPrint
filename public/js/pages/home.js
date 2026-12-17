@@ -337,12 +337,15 @@ const HomePage = {
       list.innerHTML = '<div class="sch-pool-empty">手牌都打出去了，去「目标」页建新的吧</div>';
       return;
     }
-    list.innerHTML = this.state.pool.map((t) => `
-      <div class="sch-pool-card" data-id="${t.id}" role="button" tabindex="0"
+    list.innerHTML = this.state.pool.map((t) => {
+      const isOfficial = (t.note || '').startsWith('学院活动');
+      return `
+      <div class="sch-pool-card${isOfficial ? ' is-official' : ''}" data-id="${t.id}" role="button" tabindex="0"
            aria-label="待办 ${UI.esc(t.title)}，点按排入日程，或拖到时间轴落位">
-        <div class="pc-title">${UI.esc(t.title)}</div>
-        <div class="pc-meta">${t.estimatedMinutes ? `${t.estimatedMinutes}′` : '待办'}${t.dueDate ? ` · 截 ${UI.fmtDateShort(t.dueDate)}` : ''}</div>
-      </div>`).join('');
+        <div class="pc-title">${isOfficial ? '📚 ' : ''}${UI.esc(t.title)}</div>
+        <div class="pc-meta">${isOfficial ? '学院活动 · ' : ''}${t.estimatedMinutes ? `${t.estimatedMinutes}′` : '待办'}${t.dueDate ? ` · 截 ${UI.fmtDateShort(t.dueDate)}` : ''}</div>
+      </div>`;
+    }).join('');
     // 点击（含键盘 Enter）→ 快速排入（无障碍兜底，真拖拽由 makeHandDrag 接管）
     list.querySelectorAll('.sch-pool-card').forEach((card) => {
       card.addEventListener('click', () => this.quickPlace(Number(card.dataset.id)));

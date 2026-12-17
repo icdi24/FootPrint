@@ -75,9 +75,10 @@ const MePage = {
       </section>
 
       <section class="sec">
-        <div class="sec-head"><h2>校园积分</h2><span class="sec-count">学校发放 · 兑礼品</span></div>
+        <div class="sec-head"><h2>校园</h2><span class="sec-count">学校发放 · 积分与活动</span></div>
         <div class="menu-list">
           <button class="menu-row" id="m-campus">🎓<span>校园积分与礼品</span><span class="menu-note">余额 · 兑换</span>${window.icon('right')}</button>
+          <button class="menu-row" id="m-activities">📚<span>学院活动</span><span class="menu-note">浏览 · 参加 · 打卡</span>${window.icon('right')}</button>
         </div>
       </section>
 
@@ -125,6 +126,7 @@ const MePage = {
     root.querySelector('#m-zoowy').addEventListener('click', () => ZoowyChat.open({ title: 'zoowy' }));
     root.querySelector('#m-profile').addEventListener('click', () => this.profileSheet());
     root.querySelector('#m-campus').addEventListener('click', () => CampusPage.open());
+    root.querySelector('#m-activities').addEventListener('click', () => ActivitiesPage.open());
     this.loadDiary(root);
     this.loadProfileChanges(root);
     root.querySelector('#logout').addEventListener('click', async () => {

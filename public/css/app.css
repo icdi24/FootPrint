@@ -2736,3 +2736,12 @@ button.zf-fab:not(:disabled):hover:not(:active):not(.longpressing) { z-index: 60
 /* 校园积分 */
 .campus-balance { font-size: 15px; padding: 6px 2px; color: #6b5b3e; }
 .campus-balance b { font-size: 24px; color: #3f7c37; margin: 0 2px; }
+
+/* 学院活动（学生侧）状态标签 */
+.act-badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 6px; font-family: var(--font-px-mono); margin-left: auto; white-space: nowrap; }
+.act-open { color: #6b5b3e; background: #efe8d8; }
+.act-pending { color: #b7791f; background: #fdf0d3; }
+.act-done { color: #3f7c37; background: #e4f2de; }
+.act-reject { color: #c0392b; background: #fbe3e0; }
+.act-reject-note { color: #c0392b; margin-top: 4px; }
+.sch-pool-card.is-official { border-color: #3f7c37; }

@@ -26,6 +26,7 @@ const CampusPage = {
 
   draw(body, me, gifts) {
     const balance = me.balance;
+    const redeemEnabled = !!gifts.redeemEnabled;
     const giftList = gifts.gifts || [];
     body.innerHTML = `
       <div class="hall-sec">
@@ -34,7 +35,7 @@ const CampusPage = {
 
       <div class="hall-sec">
         <div class="hall-sec-title">校内礼品</div>
-        ${giftList.length ? giftList.map((g) => this.giftCard(g, balance)).join('')
+        ${giftList.length ? giftList.map((g) => this.giftCard(g, balance, redeemEnabled)).join('')
           : '<div class="empty small"><div class="empty-sub">暂时没有可兑换的礼品</div></div>'}
       </div>
 
@@ -49,9 +50,12 @@ const CampusPage = {
     });
   },
 
-  giftCard(g, balance) {
+  giftCard(g, balance, redeemEnabled) {
     const enough = balance >= g.pointsCost;
     const stockText = g.stock === null ? '不限量' : `剩 ${g.stock} 件`;
+    const actionBtn = redeemEnabled
+      ? `<button class="btn ${enough ? 'primary' : 'ghost'}" data-redeem="${g.id}" ${enough ? '' : 'disabled'}>${enough ? '兑换' : '积分不足'}</button>`
+      : '<button class="btn ghost" disabled>兑换暂未开放</button>';
     return `
       <div class="hall-card">
         <div class="hall-card-head">
@@ -62,9 +66,7 @@ const CampusPage = {
           </div>
         </div>
         ${g.description ? `<div class="hall-note">${UI.esc(g.description)}</div>` : ''}
-        <div class="hall-btn-row">
-          <button class="btn ${enough ? 'primary' : 'ghost'}" data-redeem="${g.id}" ${enough ? '' : 'disabled'}>${enough ? '兑换' : '积分不足'}</button>
-        </div>
+        <div class="hall-btn-row">${actionBtn}</div>
       </div>`;
   },
 
