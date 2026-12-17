@@ -581,19 +581,21 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
 }
 
 /* ── 5b. 手机端手牌底部抽屉（sticky，不脱离文档流，避免与 tabbar 打架） ──
-   收起态 88px（首屏可见把手 + 横向卡槽）；展开态 280px。
+   收起态只露把手，展开态列表独立滚动。
    z-index 40 < tabbar 的 50。 */
 @media (max-width: 959px) {
   .sch-pool.sch-pool-drawer {
-    position: sticky; bottom: 0; z-index: 40;
+    position: sticky; bottom: calc(var(--tab-h, 64px) + env(safe-area-inset-bottom, 0px)); z-index: 40;
     max-height: none;
     padding: 0;
     background: var(--bg-2, #F3E9D2);
     box-shadow: 0 -3px 0 var(--ol), 0 -8px 14px rgba(0,0,0,.1);
     /* 收起态是「细条」：只留把手一行；卡槽隐藏，绝不让卡牌在自己后面漏出一条毛边 */
-    overflow: hidden;
+    overflow: visible;
     flex: none;
   }
+  /* 以抽屉边框为锚点，含 2px 边框，荔子始终在操作区上方 8px。 */
+  .sch-pool-drawer > .sch-lizi { bottom: calc(100% + 10px); }
   .sch-pool-drawer .sch-pool-head {
     padding: 6px 10px; margin-bottom: 0;
     cursor: pointer;
@@ -609,7 +611,7 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
   }
   .sch-pool-drawer.is-open .sch-pool-list {
     display: flex; flex-direction: column;
-    flex-wrap: wrap; overflow-x: hidden; overflow-y: auto;
+    flex-wrap: nowrap; overflow-x: hidden; overflow-y: auto;
     max-height: 236px;
   }
   /* 展开态：卡片铺满可用宽（退修 acc-m4/m5：不再 50% 窄条挤成 58px 按钮列）。
@@ -622,6 +624,9 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
     padding: 8px;
     box-sizing: border-box;
   }
+  /* 左列保留拖放，按钮列允许上下滚动，不把滑动当作排入。 */
+  .sch-pool-drawer.is-open .sch-pool-card:has(.hv-place) { touch-action: pan-y; }
+  .sch-pool-drawer.is-open .sch-pool-card :is(.pc-title, .pc-meta) { touch-action: none; }
   .sch-pool-drawer.is-open .sch-pool-list .sch-pool-card .pc-title {
     grid-column: 1; grid-row: 1;
     max-width: 100%;
@@ -640,10 +645,6 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
     min-height: 44px; padding: 6px 10px;
   }
   .sch-pool-drawer .sch-pool-card::after { display: none; }
-  /* 360 窄屏：荔子浮标与手牌计数（抽屉把手行）重叠 → 展开态让位 */
-  @media (max-width: 420px) {
-    body:has(.sch-pool-drawer.is-open) .zf-dock:not(.is-hidden) { display: none; }
-  }
 }
 
 /* ── 5c. 手机端「日 / 周」像素分段开关 ─────────────────────────── */

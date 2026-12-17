@@ -10,7 +10,7 @@
   position: absolute; inset: 0; z-index: -1;
   width: 100%; height: 100%; image-rendering: pixelated;
 }
-/* 桌面 78px / 390 手机 66px；≤365 可再压缩（56 逻辑像素高下限） */
+/* 桌面 78px，手机保留 66px 容纳日期和统计两行。 */
 .sch-header[data-harvest-inline], .sch-orchard-bar[data-harvest-inline] { min-height: 78px; height: 78px; }
 @media (max-width: 959px) {
   .sch-orchard-bar[data-harvest-inline] { min-height: 66px; height: 66px; padding: 4px 6px; }
@@ -28,12 +28,13 @@
     flex-wrap: nowrap; gap: 4px;
   }
   .sch-orchard-bar[data-harvest-inline] .sch-date-label { font-size: 13px; padding: 2px 6px; }
-  .sch-orchard-bar[data-harvest-inline] .hv-progress { font-size: 11px; line-height: 15px; margin-left: 4px; gap: 4px; }
+  .sch-orchard-bar[data-harvest-inline] .hv-progress {
+    display: flex; width: fit-content; margin: 2px 0 0;
+    padding: 0 5px; background: #302039; font-size: 12px; line-height: 16px;
+  }
 }
 @media (max-width: 365px) {
-  .sch-orchard-bar[data-harvest-inline] { min-height: 60px; height: 60px; }
   .sch-orchard-bar[data-harvest-inline] .sch-date-label { font-size: 12px; padding: 2px 4px; }
-  .sch-orchard-bar[data-harvest-inline] .hv-progress { font-size: 10px; }
 }
 
 /* 深紫日期牌：日期/切换不遮挡角色（角色集中在画布右下 76% 宽附近） */
@@ -57,6 +58,7 @@
   color: #ffdc87; font: bold 12px/17px var(--font-px-mono, monospace); white-space: nowrap;
   z-index: 1;
 }
+.hv-progress > * { display: inline-flex; }
 .hv-progress em { font-style: normal; color: #fff2cf; }
 @media (max-width: 959px) { [data-harvest-inline] .sch-date-label { font-size: 14px; } }
 

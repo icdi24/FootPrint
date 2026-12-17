@@ -178,19 +178,16 @@ const HomePage = {
     return `${short(this.state.weekStart)}–${short(E.addDaysStr(this.state.weekStart, 6))}`;
   },
 
-  /* 手机首屏剩余高度 → 日视图每小时像素。
-     基准：首屏 844 - 顶栏(≈64 含外边距) - 手牌细条(≈50) - 6-Tab 导航(64 + 底部留白 12) - 页内留白(≈14) ≈ 640px，
-     再减容器上下 padding 24px，17 小时窗口 → 约 36px/h；夹在 30–32，保证 07:00–24:00 一屏零截断且留余量，
-     32px/h 下整表 544px，仍有余量不顶满。桌面端由 schedule-panel.js 按 900 高视口算（同样 30–34）。 */
+  /* 从时间轴实际起点到导航栏，给收起把手、间距和网格上下留白预留空间。 */
   timelinePxPerHour() {
     const isMobile = !window.matchMedia || window.matchMedia('(max-width: 959px)').matches;
     const E = window.SCH_ENGINE;
     if (!isMobile) return E.timelinePxPerHourFor();
     const vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 844;
-    // 移动浏览器按 390×844 设计；地址栏收缩后的更矮视口按 844 基准算，避免表格被压得过扁
-    const base = Math.max(vh, 780);
-    const avail = base - 56 - 50 - 76 - 14;
-    return Math.max(30, Math.min(32, Math.floor(E.compactPxPerHour(avail))));
+    const top = this._root.querySelector('#sch-scroll-wrap').getBoundingClientRect().top + window.scrollY;
+    const tabH = document.getElementById('tabbar')?.offsetHeight || 64;
+    const handleH = this._root.querySelector('#pool-toggle').offsetHeight + 4;
+    return Math.max(24, Math.min(32, Math.floor((vh - top - tabH - handleH - 16 - 24) / 17)));
   },
 
   renderTimeline() {
@@ -209,6 +206,7 @@ const HomePage = {
       blocks: this.state.blocks,
       api: api,
       scrollParent: wrap,
+      liziHost: window.matchMedia?.('(max-width: 959px)').matches ? this._root.querySelector('#sch-pool') : null,
       pxPerHour: pxH,
       onChange: (kind, message) => this.scheduleFeedback(kind, message),
       onTap: (b) => this.openDetail(b),

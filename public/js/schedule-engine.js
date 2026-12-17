@@ -1236,6 +1236,7 @@
 
     function onDown(e) {
       if (g || (e.button != null && e.button !== 0)) return;
+      if (e.target.closest('[data-hv-act]')) return;
       const card = e.target.closest('.sch-pool-card');
       if (!card) return;
       if (inst.segstate.zoomed) {
@@ -1456,7 +1457,8 @@
   function setupScene(inst) {
     const box = inst.container;
     box.dataset.phase = phaseOf();
-    let lizi = box.querySelector('.sch-lizi');
+    const host = inst.opts.liziHost || box;
+    let lizi = host.querySelector('.sch-lizi');
     if (!lizi) {
       lizi = document.createElement('div');
       lizi.className = 'sch-lizi';
@@ -1471,7 +1473,7 @@
         <g class="lz-eyes"><rect x="6" y="7" width="1" height="2" fill="#4E3220"/>
         <rect x="9" y="7" width="1" height="2" fill="#4E3220"/></g></svg>
         <span class="lz-bubble"></span>`;
-      box.appendChild(lizi);
+      host.appendChild(lizi);
     }
     inst._lizi = lizi;
     if (!inst._phaseTimer) {

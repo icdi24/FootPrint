@@ -133,7 +133,7 @@
     const { done, total, pending } = data.stats;
     $$('.hv-progress').forEach((el) => {
       // 0 项不报满筐；已完成数 12px 金色像素字
-      el.innerHTML = `已完成 ${done}/${total}` + (pending ? `<em>${pending} 项待处理</em>` : '');
+      el.innerHTML = `<span>已完成 ${done}/${total}</span><em>${pending} 项待处理</em>`;
     });
     $$('.hv-canvas').forEach((c) => paintOrchard(c, done));
   }
