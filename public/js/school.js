@@ -257,10 +257,12 @@
     $('#pw-old').focus();
   }
   function pwNudge() {
+    var known = me.must_change_password !== undefined && me.must_change_password !== null;
     var forced = Number(me.must_change_password) === 1;
     var done = false;
     try { done = localStorage.getItem('fp_pw_ok_' + me.id) === '1'; } catch (e) {}
-    $('#pw-nudge').classList.toggle('hidden', done && !forced);
+    // 后端已实现 must_change_password 时以后端为准（0 不提醒、1 强制弹窗）；未实现时用本地记录兜底提醒
+    $('#pw-nudge').classList.toggle('hidden', known ? !forced : done);
     if (forced) openPw(true);
   }
   $('#pw-open').addEventListener('click', function () { openPw(false); });
