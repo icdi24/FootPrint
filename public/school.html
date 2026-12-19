@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>荔程碑 · 学院工作台</title>
+<link rel="stylesheet" href="web/styles.css">
+<style>
+  /* 荔红主题：锚定深大校旗标准色「荔枝红」（PANTONE 208C / C10 M97 Y37 K43）；
+     校方说明印刷色值偏紫、显示应接近荔枝红，故屏幕取荔皮红 #9E1F35 系、深色取 #8A1538 系。
+     仅本页覆盖色彩令牌；像素木皮结构与学生端不变。 */
+  :root {
+    --paper: #FFF6F1; --bg: #F9E9E2; --bg-2: #F3DBD2;
+    --line: #EBCFC4; --line-strong: #D2A79A;
+    --wood: #C08573; --wood-mid: #A34A3F; --wood-dark: #6E2A26; --wood-deep: #4A171B; --wood-light: #E8B49E;
+    --ink: #3B2422; --ink-2: #5A3A34; --ink-3: #6E4A42; --ink-on-wood: #F6DCD2;
+    --leaf-ink: #7C2430; --berry-ink: #8A1538;
+    --leaf: #C04352; --leaf-deep: #9E1F35; --leaf-hi: #D4676F; --leaf-lo: #8C2434;
+    --berry: #C9505C; --berry-deep: #8A1538; --berry-hi: #E08A93; --berry-lo: #A63A4C;
+    --btn: #9E1F35; --btn-dark: #7C1628;
+    --track: #F0D9CF;
+    --paper-grain: repeating-linear-gradient(0deg, transparent 0 3px, rgba(110, 42, 38, .022) 3px 4px);
+  }
+  .hidden { display: none !important; }
+  body {
+    background-color: var(--bg);
+    /* 三层底纹同学生端，换荔红色相：红棕小点＋荔红大点＋横线，大面积暖白靠它打碎 */
+    background-image:
+      radial-gradient(rgba(110, 42, 38, .07) 1.2px, transparent 1.3px),
+      radial-gradient(rgba(158, 31, 53, .08) 2px, transparent 2.2px),
+      repeating-linear-gradient(0deg, transparent 0 38px, rgba(110, 42, 38, .035) 38px 39px);
+    background-size: 9px 9px, 68px 68px, auto;
+    background-position: 0 0, 20px 28px, 0 0;
+  }
+  .sch-bunting { height: 9px; border-bottom: 3px solid var(--wood-deep); image-rendering: pixelated;
+    background: repeating-linear-gradient(90deg,
+      #8A1538 0 10px, #C9505C 10px 20px,
+      #F5C451 20px 30px, #E8B49E 30px 40px,
+      #FFF6F1 40px 50px); }
+  .sch-wrap { max-width: 1240px; margin: 0 auto; padding: 18px 20px 40px; }
+  .sch-top { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+  .sch-top h1 { font: 20px var(--font-px); letter-spacing: .05em; color: var(--wood-deep); }
+  .sch-top .sp { flex: 1; }
+  .sch-top .chip, .sch-top .chip-btn { white-space: nowrap; flex: none; }
+  .sch-grid { display: grid; grid-template-columns: 216px minmax(0, 1fr); gap: 18px; align-items: stretch; min-height: calc(100vh - 172px); }
+  /* 左深：整块深绛木牌侧栏（页头＋导航＋页脚说明），与学生端卡片同语言 */
+  .sch-rail {
+    position: relative;
+    display: flex; flex-direction: column;
+    background: var(--wood-deep); color: var(--paper);
+    border: 2px solid var(--wood-dark); box-shadow: 0 4px 0 rgba(74, 23, 27, .25);
+    padding: 14px 12px 12px;
+  }
+  .sch-railhead { padding: 2px 6px 12px; border-bottom: 2px dashed rgba(246, 220, 210, .28); margin-bottom: 10px; }
+  .sch-railhead b { font: 16px var(--font-px); letter-spacing: .12em; color: var(--paper); }
+  .sch-railhead p { font: 11px/1.8 var(--font-px); color: var(--ink-on-wood); opacity: .85; margin-top: 4px; }
+  .sch-nav { display: flex; flex-direction: column; gap: 6px; }
+  .sch-nav .chip-btn {
+    justify-content: flex-start; width: 100%;
+    background: transparent; color: var(--ink-on-wood);
+    border: 2px solid transparent; box-shadow: none;
+    padding: 8px 10px; font: 14px var(--font-px); letter-spacing: .04em;
+  }
+  .sch-nav .chip-btn:hover { border-color: rgba(246, 220, 210, .35); color: var(--paper); }
+  .sch-nav .chip-btn.is-on { background: var(--paper); color: var(--wood-deep); border-color: var(--wood-light); box-shadow: 0 3px 0 var(--wood-dark); }
+  .sch-railfoot { margin-top: auto; padding: 12px 6px 0; border-top: 2px dashed rgba(246, 220, 210, .28);
+    font: 11px/1.9 var(--font-px); color: var(--ink-on-wood); opacity: .8; }
+  .sch-railfoot::before { content: ''; display: block; height: 12px; }
+  /* 右浅：摘要带＋纸面内容区 */
+  .sch-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .sch-stat {
+    position: relative; padding: 10px 14px 9px;
+    background: var(--paper); border: 2px solid var(--line-strong);
+    box-shadow: 0 3px 0 rgba(110, 42, 38, .12);
+  }
+  .sch-stat b { display: block; font: 22px var(--font-num); color: var(--btn); line-height: 1.15; }
+  .sch-stat span { font: 12px var(--font-px); color: var(--ink-3); }
+  .sch-stat.s-pending b { color: var(--berry-deep); }
+  .sch-main { min-width: 0; background: var(--card); border: 2px solid var(--wood-mid);
+    box-shadow: 0 4px 0 rgba(110, 42, 38, .18); padding: 16px 18px 20px; }
+  #q-activity { max-width: 100%; }
+  .sch-filter #q-activity { flex: 1; min-width: 0; }
+  .sch-main .panel-head h2 { font-size: 18px; }
+  .q-layout { display: grid; grid-template-columns: minmax(0, 1fr) 252px; gap: 16px; align-items: start; }
+  .q-aside { border-left: 2px dashed var(--line-strong); padding-left: 14px; }
+  .q-aside h3 { font: 14px var(--font-px); color: var(--wood-deep); margin-bottom: 10px; }
+  .a-card { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-bottom: 10px;
+    background: var(--paper); border: 2px solid var(--line-strong); cursor: pointer;
+    font: 12px/1.8 var(--font-px); color: var(--ink-2); }
+  .a-card:hover { border-color: var(--wood-mid); }
+  .a-card.is-cur { border-color: var(--btn); background: var(--bg-2); box-shadow: 0 3px 0 rgba(110,42,38,.15); }
+  .a-card b { display: block; font: 13px var(--font-px); color: var(--ink); }
+  .a-card .a-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .a-card .chip { cursor: pointer; }
+  .q-empty-art { text-align: center; padding: 34px 12px; }
+  .q-empty-art .big { font-size: 40px; display: block; margin-bottom: 10px; }
+  .q-empty-art p { font: 14px/1.9 var(--font-px); color: var(--ink-3); }
+  .sch-filter { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; align-items: center; }
+  .rv-list { display: flex; flex-direction: column; gap: 12px; }
+  .rv-card {
+    display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 16px; align-items: start;
+    padding: 14px 16px; background: var(--paper);
+    border: 2px solid var(--wood-mid); box-shadow: 0 3px 0 rgba(110, 42, 38, .18);
+  }
+  .rv-who { display: flex; align-items: center; gap: 8px; font: 15px var(--font-px); color: var(--ink); }
+  .rv-ava { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex: none;
+    font-size: 18px; background: var(--bg-2); border: 2px solid var(--line-strong); }
+  .rv-who small { display: block; font-size: 11px; color: var(--ink-3); }
+  .rv-title { font: 14px var(--font-px); color: var(--wood-deep); margin-top: 2px; }
+  .rv-ev { font: 13px/1.9 var(--font-px); color: var(--ink-2); margin-top: 6px; }
+  .rv-act { display: flex; flex-direction: column; gap: 8px; align-items: stretch; padding-top: 2px; }
+  .rv-state { margin-top: 10px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .rv-state .chip:not(.chip-muted) { background: var(--btn); border-color: var(--btn-dark); }
+  .sch-note { margin-top: 14px; font: 12px/1.9 var(--font-px); color: var(--ink-3); }
+  .sch-form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 640px; }
+  .sch-form label { display: flex; flex-direction: column; gap: 4px; font: 13px var(--font-px); color: var(--ink-2); }
+  .sch-form input, .sch-form textarea {
+    padding: 8px 10px; font: 13px var(--font-px); color: var(--ink);
+    background: var(--paper); border: 2px solid var(--line-strong);
+  }
+  .sch-form .full { grid-column: 1 / -1; }
+  .sch-login { max-width: 420px; margin: 8vh auto 0; padding: 26px 24px; display: flex; flex-direction: column; gap: 12px; }
+  .sch-login h1 { font: 20px var(--font-px); color: var(--wood-deep); text-align: center; }
+  .sch-login label { display: flex; flex-direction: column; gap: 4px; font: 13px var(--font-px); color: var(--ink-2); }
+  .sch-login input, .sch-login select {
+    padding: 9px 10px; font: 13px var(--font-px); color: var(--ink);
+    background: var(--paper); border: 2px solid var(--line-strong);
+  }
+  .sch-err { font: 12px/1.9 var(--font-px); color: var(--berry-ink); min-height: 1em; }
+  .sch-toast {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+    padding: 8px 16px; font: 13px var(--font-px); color: var(--paper);
+    background: var(--wood-deep); border: 2px solid var(--wood-dark); box-shadow: 0 4px 0 rgba(0,0,0,.25);
+    opacity: 0; pointer-events: none; transition: opacity .16s var(--ease); max-width: 80vw;
+  }
+  .sch-toast.on { opacity: 1; }
+  .sch-mock { position: fixed; top: 0; left: 0; right: 0; text-align: center; font: 12px var(--font-px);
+    color: var(--paper); background: var(--berry-deep); padding: 3px 0; z-index: 9; }
+  button.chip { cursor: pointer; }
+  .rv-evimgs { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .rv-evimgs img { width: 72px; height: 72px; object-fit: cover; border: 2px solid var(--wood-mid); background: var(--card); cursor: zoom-in; }
+  .rv-evimgs .ev-bad { width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; text-align: center;
+    font: 10px/1.5 var(--font-px); color: var(--ink-3); border: 2px dashed var(--line-strong); background: var(--card); padding: 4px; }
+  .sch-mask { position: fixed; inset: 0; background: rgba(78,50,32,.45); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 16px; }
+  .sch-dialog { width: min(420px, 92vw); padding: 22px 20px; display: flex; flex-direction: column; gap: 10px; }
+  .sch-dialog h2 { font: 16px var(--font-px); color: var(--wood-deep); }
+  .sch-dialog label { display: flex; flex-direction: column; gap: 4px; font: 13px var(--font-px); color: var(--ink-2); }
+  .sch-dialog input { padding: 9px 10px; font: 13px var(--font-px); color: var(--ink); background: var(--paper); border: 2px solid var(--line-strong); }
+  .sch-dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
+  #ev-mask img { max-width: 88vw; max-height: 82vh; border: 3px solid var(--wood-deep); box-shadow: 0 6px 0 rgba(0,0,0,.3); background: var(--card); }
+  #ev-close { position: fixed; top: 14px; right: 16px; }
+  /* 收尾兜底：本页任何 grid/flex 子项默认可收缩，杜绝移动端被内容顶破版 */
+  .sch-grid > *, .sch-main > *, .rv-card > *, .rv-who > span { min-width: 0; }
+  @media (max-width: 760px) {
+    .sch-wrap { padding: 12px 12px 32px; }
+    .sch-top { flex-wrap: wrap; gap: 8px; }
+    .sch-top h1 { font-size: 16px; }
+    .sch-grid { grid-template-columns: 1fr; }
+    .sch-rail { position: static; padding: 10px; display: block; }
+    .sch-main { padding: 12px; }
+    .q-layout { grid-template-columns: 1fr; }
+    .q-aside { border-left: none; border-top: 2px dashed var(--line-strong); padding-left: 0; padding-top: 12px; }
+    .sch-railhead { display: none; }
+    .sch-railfoot { display: none; }
+    .sch-nav { flex-direction: row; overflow-x: auto; }
+    .sch-nav .chip-btn { width: auto; flex: none; white-space: nowrap; }
+    .sch-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .sch-stat { padding: 8px 10px; }
+    .sch-stat b { font-size: 19px; }
+    .sch-stat span { font-size: 11px; }
+    .sch-filter #q-activity { flex: 1 1 100%; }
+    .rv-card { grid-template-columns: 1fr; }
+    .rv-act { flex-direction: row; }
+    .rv-act .wood-btn, .rv-act .chip-btn { flex: 1 1 0; width: 0; min-width: 0; white-space: normal; justify-content: center; }
+    .sch-form { grid-template-columns: 1fr; }
+    .sch-form input, .sch-form textarea, .sch-login input, .sch-login select, .sch-dialog input, #q-activity { font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="sch-bunting"></div>
+<div class="sch-mock hidden" id="mock-banner">模拟模式：未接后端，仅视觉与流程走查</div>
+
+<div class="sch-wrap">
+  <section id="login-view" class="wood-panel sch-login hidden">
+    <h1>荔程碑 · 学院工作台</h1>
+    <label>用户名<input id="lg-user" autocomplete="username"></label>
+    <label>密码<input id="lg-pass" type="password" autocomplete="current-password"></label>
+    <label id="lg-role-wrap" class="hidden">模拟角色<select id="lg-role">
+      <option value="admin">admin（学校管理员）</option>
+      <option value="school_reviewer">school_reviewer（学院审核员）</option>
+      <option value="member">member（学生）</option>
+    </select></label>
+    <button class="wood-btn btn-approve" id="lg-btn">登录</button>
+    <p class="sch-err" id="lg-err"></p>
+    <p class="sch-note">审核员账号由管理员离线发号；学生账号无权限进入工作台。</p>
+  </section>
+
+  <section id="deny-view" class="wood-panel sch-login hidden">
+    <h1>无权限</h1>
+    <p class="sch-note">学生账号不能进入学院工作台（403）。如需审核权限，请联系学校管理员离线发号。</p>
+    <button class="chip-btn" id="deny-back">返回登录</button>
+  </section>
+
+  <div id="app-view" class="hidden">
+    <header class="sch-top">
+      <h1>荔程碑 · 学院工作台</h1>
+      <span class="chip chip-gold" id="me-badge"></span>
+      <button class="chip chip-gold hidden" id="pw-nudge" type="button">初始密码未改 · 去改</button>
+      <span class="sp"></span>
+      <button class="chip-btn" id="pw-open" type="button">改密码</button>
+      <button class="chip-btn" id="logout">退出</button>
+    </header>
+    <div class="sch-grid">
+      <aside class="sch-rail">
+        <div class="sch-railhead"><b>荔程碑</b><p>学院工作台 · 审核与积分</p></div>
+        <nav class="sch-nav" id="nav"></nav>
+        <p class="sch-railfoot">通过才入账，冲销留负条目；<br>官方积分与个人积分永不互转。</p>
+      </aside>
+      <main class="sch-main">
+        <div class="sch-stats" id="sch-stats">
+          <div class="sch-stat s-pending"><b id="st-pending">–</b><span>待审打卡</span></div>
+          <div class="sch-stat"><b id="st-acts">–</b><span>进行中活动</span></div>
+          <div class="sch-stat"><b id="st-approved">–</b><span>今日入账积分</span></div>
+        </div>
+        <section id="view-queue">
+          <div class="panel-head panel-head-tight"><h2>审核队列</h2><p>通过才入账 · 冲销留负条目</p></div>
+          <div class="sch-filter">
+            <label class="sch-note" style="margin:0">活动</label>
+            <select id="q-activity" class="chip-btn" style="padding:6px 10px"></select>
+            <button class="chip-btn" id="q-refresh">刷新</button>
+          </div>
+          <div class="q-layout">
+            <div>
+              <div class="rv-list" id="q-list"></div>
+              <div id="q-empty"></div>
+            </div>
+            <aside class="q-aside">
+              <h3>活动速览</h3>
+              <div id="a-list"></div>
+            </aside>
+          </div>
+        </section>
+        <section id="view-publish" hidden>
+          <div class="panel-head panel-head-tight"><h2>活动发布</h2><p>固定分服务端存储 · 过审自动入账</p></div>
+          <form class="sch-form" id="pub-form">
+            <label>活动名称<input name="title" maxlength="40" required></label>
+            <label>奖励积分<input name="pointsReward" type="number" min="0" step="1" value="20" required></label>
+            <label>开始日期<input name="startDate" type="date"></label>
+            <label>结束日期<input name="endDate" type="date"></label>
+            <label class="full">说明<textarea name="description" rows="3" maxlength="500"></textarea></label>
+            <label>emoji<input name="emoji" maxlength="8" value="📚"></label>
+            <div class="full"><button class="wood-btn btn-approve" type="submit">发布活动</button></div>
+          </form>
+        </section>
+        <section id="view-grant" hidden>
+          <div class="panel-head panel-head-tight"><h2>发放积分</h2><p>仅 admin · note 必填 · 入审计 · 可冲销</p></div>
+          <form class="sch-form" id="grant-form">
+            <label>学生 user id<input name="userId" type="number" min="1" required></label>
+            <label>数量<input name="amount" type="number" min="1" step="1" required></label>
+            <label class="full">备注（必填）<input name="note" maxlength="200" required></label>
+            <div class="full"><button class="wood-btn btn-approve" type="submit">发放</button></div>
+          </form>
+        </section>
+        <section id="view-void" hidden>
+          <div class="panel-head panel-head-tight"><h2>冲销</h2><p>负条目不删原流水 · reason 必填</p></div>
+          <form class="sch-form" id="void-form">
+            <label>学生 user id<input name="userId" type="number" min="1" required></label>
+            <label>数量<input name="amount" type="number" min="1" step="1" required></label>
+            <label>原审计 refId<input name="refId" type="number" min="0" value="0"></label>
+            <label>理由（必填）<input name="reason" maxlength="200" required></label>
+            <div class="full"><button class="wood-btn" type="submit">冲销</button></div>
+          </form>
+          <p class="sch-note">MVP 仅 admin 开放冲销入口；审核员冲自己过审流水待审计查询接口就绪后开放（见补契约 11 条）。</p>
+        </section>
+        <section id="view-ledger" hidden>
+          <div class="panel-head panel-head-tight"><h2>官方积分账 / 冲销记录</h2></div>
+          <p class="sch-note">占位：等管理端全量流水查询接口（GET /campus/admin/ledger，补契约第 11 条）就绪后实现。</p>
+        </section>
+        <section id="view-assign" hidden>
+          <div class="panel-head panel-head-tight"><h2>任务分派</h2></div>
+          <p class="sch-note">P2：派小组 / 个人。MVP 为学生自主 join（活动页确认参加→进手牌池）。</p>
+        </section>
+      </main>
+    </div>
+  </div>
+</div>
+<div class="sch-mask hidden" id="pw-mask">
+  <form class="wood-panel sch-dialog" id="pw-form">
+    <h2>修改密码</h2>
+    <label>原密码<input id="pw-old" type="password" autocomplete="current-password" required></label>
+    <label>新密码（至少 8 位，非弱密码/用户名）<input id="pw-new" type="password" autocomplete="new-password" required></label>
+    <label>确认新密码<input id="pw-new2" type="password" autocomplete="new-password" required></label>
+    <p class="sch-err" id="pw-err"></p>
+    <p class="sch-note">改密成功后所有登录态失效，需用新密码重新登录。</p>
+    <div class="row"><button class="chip-btn" type="button" id="pw-cancel">取消</button><button class="wood-btn btn-approve" type="submit">确认修改</button></div>
+  </form>
+</div>
+<div class="sch-mask hidden" id="ev-mask">
+  <button class="chip-btn" id="ev-close" type="button">关闭</button>
+</div>
+<div class="sch-toast" id="toast"></div>
+<script src="js/school.js"></script>
+</body>
+</html>
