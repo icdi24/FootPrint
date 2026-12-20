@@ -2745,3 +2745,39 @@ button.zf-fab:not(:disabled):hover:not(:active):not(.longpressing) { z-index: 60
 .act-reject { color: #c0392b; background: #fbe3e0; }
 .act-reject-note { color: #c0392b; margin-top: 4px; }
 .sch-pool-card.is-official { border-color: #3f7c37; }
+
+/* 网站底部 ICP 备案页脚 */
+#app-shell {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(var(--tab-h) + 26px + env(safe-area-inset-bottom, 0px));
+}
+#app-shell > #view {
+  flex: 1 0 auto;
+}
+.site-footer {
+  margin: 20px 14px 4px;
+  padding: 12px 8px 4px;
+  border-top: 2px dashed var(--line-strong);
+  text-align: center;
+  color: var(--ink-3);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.site-footer-auth {
+  margin: 24px 0 0;
+  padding: 14px 8px 0;
+}
+.site-footer-link {
+  display: inline-block;
+  padding: 4px 8px;
+  color: inherit;
+  text-decoration: none;
+  letter-spacing: .3px;
+}
+.site-footer-link:hover,
+.site-footer-link:active {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

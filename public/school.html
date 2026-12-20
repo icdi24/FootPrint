@@ -151,6 +151,7 @@
   #ev-close { position: fixed; top: 14px; right: 16px; }
   /* 收尾兜底：本页任何 grid/flex 子项默认可收缩，杜绝移动端被内容顶破版 */
   .sch-grid > *, .sch-main > *, .rv-card > *, .rv-who > span { min-width: 0; }
+  .sch-wrap > .site-footer { margin-top: 24px; max-width: none; padding: 14px 0 6px; }
   @media (max-width: 760px) {
     .sch-wrap { padding: 12px 12px 32px; }
     .sch-top { flex-wrap: wrap; gap: 8px; }
@@ -284,6 +285,9 @@
       </main>
     </div>
   </div>
+  <footer class="site-footer" aria-label="网站备案信息">
+    <a class="site-footer-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">粤ICP备2026202660号</a>
+  </footer>
 </div>
 <div class="sch-mask hidden" id="pw-mask">
   <form class="wood-panel sch-dialog" id="pw-form">

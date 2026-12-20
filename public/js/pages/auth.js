@@ -26,6 +26,9 @@ const AuthPage = (() => {
           <p class="auth-sub">两个人互相看得见的打卡与目标</p>
         </div>
         <div class="auth-card" id="auth-card"></div>
+        <footer class="site-footer site-footer-auth" aria-label="网站备案信息">
+          <a class="site-footer-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">粤ICP备2026202660号</a>
+        </footer>
       </div>`;
     const card = root.querySelector('#auth-card');
     if (opts.register) renderRegister(card);
