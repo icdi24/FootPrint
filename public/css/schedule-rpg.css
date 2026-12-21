@@ -1328,3 +1328,8 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
   .sch-pool-card.is-selected { transform: none; }
   .sch-ghost { transform: none; }
 }
+
+/* ── 游客只读日程表：只保留真实时间轴，不露编辑把手/假数据 ── */
+.sch-topbar-guest .sch-date-label { text-align: left; flex: 1 1 auto; }
+.sch-grid-wrap.is-readonly .sch-handle { display: none; }
+.sch-grid-wrap.is-readonly .sch-block { cursor: default; }

@@ -27,7 +27,7 @@
       <span class="tab-ink" id="tabInk" aria-hidden="true"></span>
       <button class="tab is-active" data-view="today" type="button" aria-current="page">
         <span class="tab-ico" data-icon="home" data-icon-kind="mono" aria-hidden="true"></span>
-        <span>首页</span><span class="tab-badge" id="navBadge">3</span>
+        <span>首页</span>
       </button>
       <button class="tab" data-view="goals" type="button">
         <span class="tab-ico" data-icon="target" data-icon-kind="mono" aria-hidden="true"></span><span>目标</span>
@@ -53,59 +53,7 @@
     <!-- ── 主工作区 ─────────────────────────────────────── -->
     <main class="main">
       <div class="today-wrap" id="todayWrap">
-        <div class="page-head">
-          <div class="ph-copy">
-            <h1 id="greeting">下午好，栗子</h1>
-            <p id="todoLine">你还有 <b>3</b> 件事没划掉。</p>
-            <p class="duo-summary" id="duoSummary">栗子 3 件 · 阿白 1 件</p>
-          </div>
-          <div class="duo-meta">
-            <span class="duo-pair" aria-hidden="true">
-              <span class="pair-avatar me" data-icon="avatar" data-icon-kind="badge"></span>
-              <span class="pair-avatar partner" data-icon="avatar" data-icon-kind="badge"></span>
-            </span>
-            <span class="duo-text"><b id="duoTitle">栗子 &amp; 阿白</b><small id="duoSub">一起坚持的第 128 天</small></span>
-          </div>
-        </div>
-
-        <!-- 首屏唯一主角：两个人的今日清单 -->
-        <section class="board wood-panel" aria-label="今日双人打卡">
-          <div class="panel-head board-head">
-            <h2><span class="wood-tag">今日待办</span></h2>
-            <div class="panel-actions">
-              <button class="text-btn" type="button" data-goto="goals">全部目标 →</button>
-            </div>
-          </div>
-
-          <div class="duo-grid">
-            <section class="person-col" aria-label="栗子的今日待办">
-              <div class="person-head">
-                <span class="person-avatar me" data-icon="avatar" data-icon-kind="badge" aria-hidden="true"></span>
-                <div class="person-name"><b id="meName">栗子</b><small id="meDetail">29 / 41 次 · 连续 6 天</small></div>
-                <span class="person-rate"><small>完成率</small><b id="meRate">71</b><em>%</em></span>
-                <div class="rate-bar"><span class="rate-fill me" id="meBar" style="width:71%"></span></div>
-              </div>
-              <ul class="task-list" id="myTasks"></ul>
-            </section>
-
-            <section class="person-col" aria-label="阿白的今日待办">
-              <div class="person-head">
-                <span class="person-avatar partner" data-icon="avatar" data-icon-kind="badge" aria-hidden="true"></span>
-                <div class="person-name"><b id="partnerName">阿白</b><small id="partnerDetail">15 / 22 次 · 连续 4 天</small></div>
-                <span class="person-rate partner"><small>完成率</small><b id="partnerRate">68</b><em>%</em></span>
-                <div class="rate-bar"><span class="rate-fill partner" id="partnerBar" style="width:68%"></span></div>
-              </div>
-              <p class="person-hint" id="partnerHint">阿白今天还差 1 件事。</p>
-              <ul class="task-list" id="partnerTasks"></ul>
-            </section>
-          </div>
-
-          <div class="board-foot">
-            <span class="foot-count">我今天已完成 <b id="doneCount">1</b> / <span id="totalCount">4</span> 件</span>
-            <div class="ruler" id="doneRuler" role="img" aria-label="今日完成进度"><span id="doneBar" style="width:25%"></span></div>
-            <span class="goals-hint" id="goalsHint"></span>
-          </div>
-        </section>
+        <!-- 首页主体只有真实日程表；游客为只读表 + 登录/注册入口 -->
 
         <!-- 像素拖拽日程表（Tab1 落地·桌面端）
              紧凑总览：默认窗口 07:00–24:00 × 32px/h = 544px，一屏零滚动；
@@ -113,9 +61,13 @@
         <section class="board wood-panel sch-compact-board" id="schBoard" aria-label="像素日程表">
           <div class="panel-head board-head">
             <h2><span class="wood-tag">像素排程</span></h2>
-            <div class="panel-actions">
+            <div class="panel-actions sch-edit-actions">
               <button class="text-btn" type="button" id="schImport">导入今日</button>
               <button class="text-btn" type="button" id="schAdd">＋ 新建</button>
+            </div>
+            <div class="panel-actions sch-guest-actions">
+              <button class="text-btn" type="button" data-open-login>登录</button>
+              <button class="text-btn" type="button" data-open-register>注册</button>
             </div>
           </div>
           <div class="sch-layout">
@@ -147,31 +99,6 @@
       <div id="viewMount" class="view-mount" aria-live="polite"></div>
     </main>
 
-    <!-- ── 右侧窄状态栏：今日结果 + 待办提醒 ────────────── -->
-    <aside class="rail" aria-label="今日结果">
-      <section class="wallet">
-        <div class="wallet-top">
-          <span class="wallet-label">可用积分</span>
-          <span class="wallet-chip" id="walletStreak">🔥 0 天连续</span>
-        </div>
-        <div class="wallet-num" id="walletNum">0</div>
-        <div class="wallet-bottom">
-          <span class="wallet-sub" id="walletSub">≈ ¥0.0</span>
-          <span class="wallet-chip wallet-chip-light" id="walletMonth">本月 +0</span>
-        </div>
-      </section>
-
-      <section class="rail-card" id="verifyCard" hidden>
-        <div class="rail-card-head"><span class="wood-tag wood-tag-berry">待我验收</span><b id="verifyCount">0</b></div>
-        <p id="verifyLine"></p>
-        <button class="text-btn" type="button" id="verifyGo">去验收 →</button>
-      </section>
-
-      <section class="rail-card" id="noticeCard">
-        <div class="rail-card-head"><span class="wood-tag">提醒</span></div>
-        <ul class="notice-list" id="noticeList"></ul>
-      </section>
-    </aside>
   </div>
 
   <footer class="site-footer" aria-label="网站备案信息">

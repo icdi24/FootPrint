@@ -578,7 +578,7 @@
     motionBootAt = performance.now();
     document.body.classList.toggle('fp-motion-off', !MOTION_ON);
     buildSky();
-    loadWeekStrip();
+    // 周统计条已随首页瘦身移除：首页主体只保留真实日程表
     startObservers();
     refresh();
     watchToast();
