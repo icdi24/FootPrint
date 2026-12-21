@@ -1,4 +1,4 @@
-// 首页（Tab1）：像素拖拽日程表 + 问候横幅 + 打牌式手牌抽屉。
+// 首页（Tab1）：主体只有真实日程表 + 必要操作；游客为只读日程表 + 登录/注册入口。
 // 红线：时间块只改排程/完成态，不写积分；日常打卡走 goals 既有链路。
 // Phase A：默认紧凑窗口 07:00–24:00（17h × 32px/h 一屏零滚动）+ Dwell-Zoom
 // 拖拽悬停 380ms 局部放大 ±2h 到 112px/h + 手牌真跨区拖拽 + 手机「日↔周」切换。
@@ -37,33 +37,37 @@ const HomePage = {
     }
   },
 
+  /* 游客首页：只有只读日程表 + 简洁登录/注册入口。
+     不渲染问候、积分、今日待办、搭档对比、提醒等任何板块，也不注入假数据。 */
   renderGuest(root) {
-    const d = new Date();
-    const dateStr = `${d.getMonth() + 1}月${d.getDate()}日 周${'日一二三四五六'[d.getDay()]}`;
+    const E = window.SCH_ENGINE;
+    const dateStr = `${E.fmtDateCN(E.todayStr())} 周${E.wdayCN(E.todayStr())}`;
     root.innerHTML = `
-      <header class="page-head home-head"><div>
-        <div class="hello">${UI.greeting()}，游客 <span class="hello-avatar">🐾</span></div>
-        <div class="date-line">${dateStr}</div>
-      </div></header>
-      <section class="balance-banner"><div class="bb-left">
-        <div class="bb-label">${window.icon('coin')} 可用积分</div>
-        <div class="bb-balance">0</div><div class="bb-yuan">≈ ¥0</div>
-      </div><div class="bb-right">
-        <div class="bb-chip">${window.icon('flame')}<b>0</b> 天连续</div>
-        <div class="bb-chip">本月 +0</div>
-      </div></section>
-      <section class="sec"><div class="empty">
-        <div class="empty-emoji">🌱</div>
-        <div class="empty-title">登录后开启像素日程表</div>
-        <div class="empty-sub">拖拽安排今天的时间块，日常目标打卡攒积分</div>
-        <button class="btn primary" id="go-goals">去建目标</button>
-      </div></section>
-      <section class="sec"><div class="auth-entry-actions">
-        <button class="btn primary" data-auth="login">登录</button>
-        <button class="btn" data-auth="register">注册</button>
-      </div></section>`;
+      <div class="sch-topbar sch-topbar-guest">
+        <span class="sch-date-label" id="sch-date-label">${dateStr}</span>
+        <div class="sch-actions">
+          <button class="btn primary" data-auth="login">登录</button>
+          <button class="btn" data-auth="register">注册</button>
+        </div>
+      </div>
+      <div class="sch-layout">
+        <div>
+          <div class="sch-body" id="sch-scroll-wrap"><div id="sch-grid"></div></div>
+        </div>
+      </div>`;
     UI.bindAuthEntry(root);
-    const g = root.querySelector('#go-goals'); if (g) g.addEventListener('click', () => UI.requireAuth());
+    const grid = root.querySelector('#sch-grid');
+    if (grid && window.SCH_TIMELINE) {
+      const pxH = this.timelinePxPerHour();
+      const tl = window.SCH_TIMELINE.mount(grid, {
+        date: E.todayStr(), blocks: [], api: {}, readOnly: true, pxPerHour: pxH,
+      });
+      const wrap = root.querySelector('#sch-scroll-wrap');
+      if (wrap) {
+        const win = (tl.segstate && tl.segstate.win) || E.windowFor([]);
+        wrap.style.maxHeight = Math.round(((win.to - win.from) / 60) * pxH + 24) + 'px';
+      }
+    }
   },
 
   async loadSchedule() {
@@ -89,7 +93,6 @@ const HomePage = {
   },
 
   renderFull(root) {
-    const { me, partner, balance, monthPoints, currentStreak } = this._home;
     const E = window.SCH_ENGINE;
     const dateStr = `${E.fmtDateCN(this.state.date)} 周${E.wdayCN(this.state.date)}`;
     const isToday = this.state.date === E.todayStr();
@@ -129,19 +132,7 @@ const HomePage = {
           </div>
           <div class="sch-pool-list" id="pool-list"></div>
         </div>
-      </div>
-
-      ${partner ? `
-      <section class="sec partner-strip" id="partner-strip">
-        <span class="ps-avatar">${UI.esc(partner.avatar)}</span>
-        <div class="ps-text"><b>${UI.esc(partner.username)}</b>${this.partnerTodayText()}</div>
-        <button class="ghost-btn" id="to-partner">去看看</button>
-      </section>` : ''}
-    `;
-
-    // 顶栏副标题里的问候只做 aria-label（视觉上单行，绝不再占一屏高度）
-    const bar = root.querySelector('.sch-topbar');
-    if (bar) bar.setAttribute('aria-label', `${UI.greeting()}，${me.username}`);
+      </div>`;
 
     if (isWeek) this.renderWeek();
     else this.renderTimeline();
@@ -424,8 +415,6 @@ const HomePage = {
     if (imp) imp.addEventListener('click', () => this.importDaily());
     const add = root.querySelector('#sch-add');
     if (add) add.addEventListener('click', () => this.quickCreate());
-    const tp = root.querySelector('#to-partner');
-    if (tp) tp.addEventListener('click', () => App.showTab('partner'));
     const pt = root.querySelector('#pool-toggle');
     if (pt) pt.addEventListener('click', () => {
       this.state.drawerOpen = !this.state.drawerOpen;
@@ -512,13 +501,6 @@ const HomePage = {
       catch (e) { UI.toast(e.message, 'err'); }
     } });
     UI.sheet({ title: '时间块详情', body, actions });
-  },
-
-  partnerTodayText() {
-    const pt = this._home && this._home.partnerToday;
-    if (!pt) return '';
-    if (!pt.checked) return pt.expected ? `今天还有 ${pt.expected} 张卡没打` : '今天还没打卡';
-    return pt.expected > pt.checked ? `今天打了 ${pt.checked}/${pt.expected} 张卡` : `今天 ${pt.expected} 张卡全打完啦 🎉`;
   },
 
   /* 重绘后是否保持放大（老板规则 3）：

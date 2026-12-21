@@ -355,12 +355,14 @@
     const E = window.SCH_ENGINE;
     opts = opts || {};
     const blocks = opts.blocks || [];
+    const readOnly = !!opts.readOnly;   // 游客只读：不挂拖拽/编辑，只画时间轴与真实（空）日程
     const scrollParent = opts.scrollParent || container.parentElement;
     const win = opts.window || E.windowFor(blocks);
     // 紧凑档密度可由调用方指定（两端按首屏剩余高度自适应 30–34px/h）；缺省 32
     const pxCompact = (Number(opts.pxPerHour) > 0 ? Number(opts.pxPerHour) : DENSITY.compact);
     const instance = {
       container, scrollParent, blocks,
+      readOnly,
       api: opts.api, date: opts.date,
       onChange: opts.onChange, onTap: opts.onTap, onDrop: opts.onDrop,
       pxCompact,
@@ -384,6 +386,11 @@
     };
 
     paint(instance);
+    if (readOnly) {
+      // 游客只读：时间表可见、可看刻度，但没有拖拽/编辑入口，也不挂任何手势
+      container.classList.add('is-readonly');
+      return instance;
+    }
     instance._drag = makeDrag(instance);
     // 点击空白（时间轴内非块区）→ 收起放大，回到紧凑总览
     container.addEventListener('pointerdown', (ev) => {
@@ -422,7 +429,7 @@
       inst.els.set(b.id, el);
       els.push(el);
     }
-    if (!inst.blocks.length && !inst.segstate.zoomed) buildEmptyHint(inst);
+    if (!inst.blocks.length && !inst.segstate.zoomed && !inst.readOnly) buildEmptyHint(inst);
 
     // 入场只播一次，之后重绘直接落定（避免 Jitter）
     if (!inst._paintedOnce) {

@@ -38,6 +38,8 @@
 
   function render() {
     const E = window.SCH_ENGINE; if (!E) return;
+    // 游客：时间表只读，不挂拖拽/编辑/手牌，也不渲染任何假数据
+    const isGuest = document.body.classList.contains('is-guest');
     const label = $('#schDateLabel');
     if (label) label.textContent = `${E.fmtDateCN(state.date)} 周${E.wdayCN(state.date)}`;
     const grid = $('#schGrid'); const wrap = $('#schScrollWrap');
@@ -51,14 +53,14 @@
         scrollParent: wrap, pxPerHour: pxH, onChange: () => refresh(),
         onTap: (b) => openDetail(b),
         onDrop: (todoId, start, dur) => placeAt(todoId, start, dur),
+        readOnly: isGuest,
       });
       lockHeight(wrap, timeline, pxH);
       // 松手放置后保持放大（老板规则 3），重绘后还原放大视野
-      if (keepZoom && zoomCenter != null) timeline.zoomAt(zoomCenter);
+      if (!isGuest && keepZoom && zoomCenter != null) timeline.zoomAt(zoomCenter);
     }
-    centerBoard(wrap);
-    renderPool();
-    bindButtons();
+    // 游客页只有这一块，别把全局导航滚出视口
+    if (!isGuest) { centerBoard(wrap); renderPool(); bindButtons(); }
   }
 
   /* 桌面端每小时像素：按「视口 - 面板顶端 - 面板头 - 底部留白」的余高平分 17 小时，夹在 30–34。 */

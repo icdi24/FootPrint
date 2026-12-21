@@ -1387,203 +1387,14 @@
     </div>`;
   }
 
+  /* 首页主体只有真实日程表：今日页只负责刷新日程表面板。
+     问候 / 今日待办 / 搭档对比 / 积分 / 周统计 / 提醒板块已从首页移除。 */
   function renderToday() {
-    if (isGuest()) return renderGuestToday();
-
-    // 已登录：隐藏访客引导卡
-    const guide = $('#guestGuide');
-    if (guide) guide.hidden = true;
-
-    const uid = store.currentUser;
-    const pid = partnerId();
-    const today = todayKey();
-    const mineList = tasksFor(uid);
-    const theirList = pid ? tasksFor(pid) : [];
-
-    const myUl = $('#myTasks'), theirUl = $('#partnerTasks');
-    myUl.innerHTML = mineList.length ? mineList.map((g) => taskRow(g, uid, true)).join('')
-      : '<li class="task-empty-wrap">' + emptyBlock('今天还没有目标，点右上角「新目标」加一个。', 'sprout') + '</li>';
-    theirUl.innerHTML = pid
-      ? (theirList.length ? theirList.map((g) => taskRow(g, pid, false)).join('') : `<li class="task-empty-wrap">${emptyBlock('ta 今天没有要打卡的目标。', 'cup')}</li>`)
-      : '<li class="task-empty-wrap">' + emptyBlock('还没有搭档。去「我的」生成邀请码，让对方输进来。', 'moon') + '</li>';
-    paintIcons(myUl); paintIcons(theirUl);
-
-    const myDone = mineList.filter((g) => checkOf(g.id, uid, today)).length;
-    const theirDone = theirList.filter((g) => checkOf(g.id, pid, today)).length;
-    // 三者互斥：还没打 / 打了等审核 / 已通过
-    const myPending = mineList.filter((g) => !checkOf(g.id, uid, today) && pendingCheckOf(g.id, uid, today)).length;
-    const theirPending = pid ? theirList.filter((g) => !checkOf(g.id, pid, today) && pendingCheckOf(g.id, pid, today)).length : 0;
-    const todo = mineList.length - myDone - myPending;   // 真正还没打的
-    const theirTodo = theirList.length - theirDone - theirPending;
-
-    $('#doneCount').textContent = myDone;
-    $('#totalCount').textContent = mineList.length;
-    const footEl = document.querySelector('.foot-count');
-    if (footEl) {
-      footEl.innerHTML = myPending > 0
-        ? `已通过 <b id="doneCount">${myDone}</b> / <span id="totalCount">${mineList.length}</span> 件 · 待审核 ${myPending} 条`
-        : `我今天已完成 <b id="doneCount">${myDone}</b> / <span id="totalCount">${mineList.length}</span> 件`;
-    }
-    $('#doneBar').style.width = `${mineList.length ? Math.round((myDone / mineList.length) * 100) : 0}%`;
-    const badge = $('#navBadge');
-    badge.textContent = todo;
-    badge.style.display = todo === 0 ? 'none' : '';
-
-    const myRate = completionRate(uid);
-    const theirRate = pid ? completionRate(pid) : 0;
-    $('#meRate').textContent = myRate;
-    $('#meBar').style.width = `${myRate}%`;
-    $('#partnerRate').textContent = theirRate;
-    $('#partnerBar').style.width = `${theirRate}%`;
-
-    const meU = userById(uid), pU = pid ? userById(pid) : null;
-    $('#meName').textContent = meU.name;
-    $('#partnerName').textContent = pU ? pU.name : '—';
-    const monthChecks = (id) => store.checks.filter((c) => c.userId === id && c.status === 'credited' && c.date.slice(0, 7) === today.slice(0, 7)).length;
-    const bestStreak = (id) => Math.max(0, ...store.goals.filter((g) => g.ownerId === id).map((g) => streakOf(g.id, id)));
-    $('#meDetail').textContent = `${monthChecks(uid)} 次 · 连续 ${bestStreak(uid)} 天`;
-    $('#partnerDetail').textContent = pid ? `${monthChecks(pid)} 次 · 连续 ${bestStreak(pid)} 天` : '未配对';
-
-    // 区分三种情况：还没建目标 / 还有事没做 / 全做完了
-    const hintEl = $('#partnerHint');
-    if (hintEl) {
-      // 对方没有目标时，空状态插画已经说明了，不再重复一句话
-      if (!pid) {
-        hintEl.textContent = '还没有搭档，去「我的」里配对。';
-        hintEl.hidden = false;
-      } else if (theirList.length === 0) {
-        hintEl.hidden = true;
-      } else {
-        hintEl.hidden = false;
-        hintEl.textContent = theirTodo === 0
-          ? `${pU ? pU.name : '对方'}今天的事全划掉了。`
-          : `${pU ? pU.name : '对方'}今天还差 ${theirTodo} 件事。`;
-      }
-    }
-
-    const noGoals = mineList.length === 0;
-    // 页头只保留一句引导，不再重复统计（统计已在提醒列表与底部进度里）
-    $('#todoLine').textContent = noGoals ? '还没有目标。先去「目标」加一个每天想坚持的事。' : '';
-    $('#goalsHint').textContent = noGoals
-      ? '从一件小事开始，比如「背 20 个单词」。'
-      : (todo > 0 ? '' : (theirTodo > 0 ? '去看看对方还差哪件。' : ''));
-
-
-    $('#duoSummary').innerHTML = `<b>${meU.name}</b> ${todo} 件 · <b>${pU ? pU.name : '—'}</b> ${theirTodo} 件`;
-
-    const days = pairOf(uid) ? Math.max(1, Math.round((Date.now() - new Date(pairOf(uid).since.replace(/-/g, '/')).getTime()) / 86400000) + 1) : 0;
-    $('#duoTitle').textContent = pU ? `${meU.name} & ${pU.name}` : '还没有搭档';
-    $('#duoSub').textContent = pU ? `一起坚持的第 ${days} 天` : '配对后才能互相看见';
-
-    const hour = new Date().getHours();
-    const greet = hour < 6 ? '凌晨好' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好';
-    $('#greeting').textContent = `${greet}，${meU.name}`;
-
-    // 像素日程表面板：渲染今日后刷新（依赖 schedule-panel.js）
     if (window.FP_SCH_PANEL) { try { window.FP_SCH_PANEL.refresh(); } catch (_) {} }
-  }
-
-  /* 右栏：积分 + 待审核 + 提醒 */
-
-  /* 访客版今日页：干净空壳 + 一张说明下一步的引导卡 */
-  function renderGuestToday() {
-    const myUl = $('#myTasks'), theirUl = $('#partnerTasks');
-    myUl.innerHTML = '<li class="task-empty guest-empty">登录后这里会出现你今天要做的事。</li>';
-    theirUl.innerHTML = '<li class="task-empty guest-empty">搭档的待办也会出现在这里。</li>';
-
-    $('#doneCount').textContent = '0';
-    $('#totalCount').textContent = '0';
-    $('#doneBar').style.width = '0%';
-    $('#navBadge').style.display = 'none';
-    $('#meRate').textContent = '0';
-    $('#meBar').style.width = '0%';
-    $('#partnerRate').textContent = '0';
-    $('#partnerBar').style.width = '0%';
-    $('#meName').textContent = '你';
-    $('#partnerName').textContent = '搭档';
-    $('#meDetail').textContent = '还没登录';
-    $('#partnerDetail').textContent = '还没配对';
-
-    const hour = new Date().getHours();
-    const greet = hour < 6 ? '凌晨好' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好';
-    $('#greeting').textContent = `${greet}，先随便看看`;
-    $('#todoLine').innerHTML = `登录后这里会出现今天要做的事。
-      <button class="text-btn guest-inline-btn" type="button" data-open-login>登录</button>
-      <button class="text-btn guest-inline-btn" type="button" data-open-register>注册</button>`;
-    $('#duoSummary').textContent = '';
-    $('#goalsHint').textContent = '';
-    $('#duoTitle').textContent = '还没有搭档';
-    $('#duoSub').textContent = '注册后互相配对就能一起用';
-
-
-    // 引导入口统一放在「我的」页
-  }
-
-  function renderRail() {
-    if (isGuest()) return renderGuestRail();
-
-    const uid = store.currentUser;
-    const pid = partnerId();
-    const bal = balanceOf(uid);
-    const firstWish = store.wishes.find((w) => w.ownerId === uid && w.kind === 'goods' && w.status === 'active');
-    const cost = firstWish ? firstWish.pointsCost : 3200;
-    const gap = Math.max(0, cost - bal);
-    const pct = Math.min(100, Math.round((bal / cost) * 100));
-
-    const numEl = $('#walletNum');
-    if (numEl) {
-      const prev = Number(numEl.textContent.replace(/,/g, '')) || 0;
-      if (prev !== bal) rollNumber(numEl, prev, bal);
-      else { stopWalletAnimation(); numEl.textContent = fmt(bal); }
-    }
-    const subEl = $('#walletSub');
-    if (subEl) subEl.textContent = `≈ ¥${(bal / 10).toFixed(1)}`;
-    const streakEl = $('#walletStreak');
-    if (streakEl) streakEl.textContent = `🔥 ${bestStreak(uid)} 天连续`;
-    const monthEl = $('#walletMonth');
-    if (monthEl) monthEl.textContent = `本月 +${fmt(monthPoints(uid))}`;
-
-    const pend = pid ? store.verifications.filter((v) => v.userId === pid && v.status === 'pending') : [];
-    const card = $('#verifyCard');
-    if (card) {
-      card.hidden = !pend.length;
-      if (pend.length) {
-        const cnt = $('#verifyCount');
-        if (cnt) cnt.textContent = pend.length;
-        const v = pend[0];
-        const g = goalOf(v.goalId);
-        const line = $('#verifyLine');
-        if (line) line.textContent = g ? `${userById(v.userId).name}提交了「${g.title}」验收` : '';
-      }
-    }
-
-    const list = $('#noticeList');
-    if (list) {
-      list.innerHTML = notices().map((n) =>
-        `<li class="notice-${n.tone}"><i></i>${esc(n.text)}</li>`).join('');
-    }
-  }
-
-
-  /* 访客右栏：不显示任何演示数据 */
-  function renderGuestRail() {
-    stopWalletAnimation();
-    const set = (sel, fn) => { const el = $(sel); if (el) fn(el); };
-    set('#walletNum', (el) => { el.textContent = '0'; });
-    set('#walletSub', (el) => { el.textContent = '≈ ¥0.0'; });
-    set('#walletStreak', (el) => { el.textContent = '🔥 0 天连续'; });
-    set('#walletMonth', (el) => { el.textContent = '本月 +0'; });
-    set('#verifyCard', (el) => { el.hidden = true; });
-    set('#noticeList', (el) => {
-      el.innerHTML =
-        '<li class="notice-ok"><i></i>还没有账号，先随便逛逛</li>' +
-        '<li><i></i>注册后这里会提醒你今天还差几件事</li>';
-    });
   }
 
   function renderAll() {
     renderToday();
-    renderRail();
     if (document.body.dataset.view !== 'today') renderView(document.body.dataset.view);
     mountZoowyDock();
   }
@@ -5286,59 +5097,6 @@
     growBars(document.querySelector('.main'));
   }
 
-  /* 今日清单：点打卡 */
-  $('#myTasks').addEventListener('click', (e) => {
-    const stamp = e.target.closest('.done-stamp');
-    const row = e.target.closest('.task-row');
-    if (stamp && row) {
-      const c = checkOf(row.dataset.goal, store.currentUser, todayKey());
-      if (c) openSheet({
-        title: '这次打卡',
-        width: 420,
-        body: `<div class="ck-goal"><span class="ck-emoji">${goalOf(c.goalId).emoji || '🌱'}</span>
-          <div><b>${esc(goalOf(c.goalId).title)}</b><small>${c.minutes} 分钟 · +${c.points} 分 · ${new Date(c.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</small></div></div>
-          <p class="sheet-text">24 小时内可以自己撤销；超过就只能请对方驳回。</p>`,
-        actions: `<button class="text-btn" type="button" data-cancel>关闭</button><button class="wood-btn wood-btn-danger" type="button" data-revoke>撤销这次打卡</button>`,
-      });
-      const s = sheetStack[sheetStack.length - 1];
-      $('[data-cancel]', s.el).addEventListener('click', () => s.close());
-      $('[data-revoke]', s.el).addEventListener('click', () => { s.close(); revokeCheck(c.id); });
-      return;
-    }
-    if (e.target.closest('.wait-tag')) { toast('这件事要对方自己打卡'); return; }
-    const reviewBtn = e.target.closest('[data-review]');
-    if (reviewBtn) { openCheckReview(reviewBtn.dataset.review); return; }
-    if (e.target.closest('.pending-tag')) { toast('已提交，等对方审核；想改可以点这里撤回'); return; }
-    const btn = e.target.closest('.check-btn');
-    if (btn) openCheckin(btn.dataset.check);
-  });
-
-  $('#partnerTasks').addEventListener('click', (e) => {
-    const reviewBtn = e.target.closest('[data-review]');
-    if (reviewBtn) { openCheckReview(reviewBtn.dataset.review); return; }
-    const btn = e.target.closest('.check-btn');
-    if (btn) { toast('不能替对方打卡'); return; }
-    if (e.target.closest('.done-stamp')) toast('这次已经通过了');
-    if (e.target.closest('.pending-tag')) toast('等对方自己撤回或改');
-  });
-
-  /* 长按秒打卡 */
-  let pressTimer = null;
-  $('#myTasks').addEventListener('pointerdown', (e) => {
-    const btn = e.target.closest('.check-btn');
-    if (!btn) return;
-    pressTimer = setTimeout(() => {
-      pressTimer = null;
-      btn.classList.add('is-holding');
-      openCheckin(btn.dataset.check, true);
-    }, 550);
-  });
-  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) =>
-    $('#myTasks').addEventListener(ev, () => {
-      if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
-      $$('.check-btn.is-holding').forEach((b) => b.classList.remove('is-holding'));
-    }));
-
   /* 视图内事件委托 */
   /* 愿望卡片支持键盘：聚焦后按回车/空格也打开编辑 */
   mount.addEventListener('keydown', (e) => {
@@ -5807,8 +5565,6 @@
     CFG[cfg.dataset.cfg] = v;
   });
 
-  $('#verifyGo').addEventListener('click', () => switchView('us'));
-
   /* 访客引导卡 */
   document.addEventListener('click', (e) => {
     if (e.target.closest('[data-open-register]')) { openAuth('register'); return; }
@@ -6143,6 +5899,7 @@
     store.loggedIn = true;
     store.guest = false;
     closeAuth();
+    document.body.classList.remove('is-guest');
     document.body.classList.add('is-logged-in');
     paintIcons();
     renderAll();          // 先渲染骨架
@@ -6202,6 +5959,7 @@
       store.currentUser = me.id;
       store.loggedIn = true;
       store.guest = false;
+      document.body.classList.remove('is-guest');
       document.body.classList.add('is-logged-in');
       renderAll();
       measureTabs(); positionInk(activeTab(), false);

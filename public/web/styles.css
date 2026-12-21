@@ -186,9 +186,10 @@ b, strong { font-weight: 700; }
 .bell i { position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; background: var(--berry-deep); border: 1px solid var(--wood-deep); }
 
 /* ── 两栏骨架 ─────────────────────────────────────────── */
+/* 首页主体只剩日程表，右栏（积分/提醒/待我验收）已整体移除，单栏铺满。 */
 .shell {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 292px;
+  grid-template-columns: minmax(0, 1fr);
   max-width: 1720px;
   min-height: calc(100vh - 88px);
   margin: 0 auto;
@@ -2969,3 +2970,11 @@ body[data-view] .shell {
     padding: 12px 16px 24px;
   }
 }
+
+/* ── 首页游客只读日程表：编辑/手牌隐藏，只留登录注册入口 ── */
+.sch-guest-actions { display: none; }
+body.is-guest .sch-edit-actions,
+body.is-guest .sch-pool { display: none; }
+body.is-guest .sch-layout { grid-template-columns: minmax(0, 1fr); }
+body.is-guest .sch-guest-actions { display: flex; }
+
