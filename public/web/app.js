@@ -4528,6 +4528,8 @@
           </div>
           <div class="me-row"><span class="me-label">校园积分</span><b>学校发放 · 兑礼品</b>
             <button class="text-btn" type="button" data-campus>查看 →</button></div>
+          <div class="me-row"><span class="me-label">学院活动</span><b>参加 · 打卡赢积分</b>
+            <button class="text-btn" type="button" data-activities>查看 →</button></div>
         </section>
 <section class="wood-panel sub-panel">
         <div class="panel-head"><h2><span class="wood-tag">我的画像</span></h2>
@@ -5120,6 +5122,76 @@
       .catch((e) => toast(e.message || '兑换失败'));
   }
 
+  /* ── 学院活动（学生侧）：浏览 / 参加 / 打卡 / 审核状态 ── */
+  function actDateText(a) {
+    if (a.startDate && a.endDate) return `${a.startDate} ~ ${a.endDate}`;
+    if (a.startDate) return `${a.startDate} 起`;
+    return '长期进行';
+  }
+  function actStatusBadge(a) {
+    if (!a.joined) return '';
+    let txt = '', color = '';
+    if (!a.myCheckin) txt = '已参加 · 待打卡';
+    else if (a.myCheckin.status === 'pending') txt = '审核中';
+    else if (a.myCheckin.status === 'approved') { txt = `已通过 +${fmt(a.pointsReward)} 积分`; color = 'background:#e4f2de;color:#3f7c37'; }
+    else if (a.myCheckin.status === 'rejected') { txt = '已驳回 · 可重交'; color = 'background:#fbe3e0;color:#c0392b'; }
+    return `<span class="wb-chip wb-chip-light" style="${color}">${txt}</span>`;
+  }
+  function actCard(a) {
+    const needCheckin = a.joined && !a.myCheckin;
+    const rejected = a.myCheckin && a.myCheckin.status === 'rejected';
+    const btn = !a.joined
+      ? `<button class="chip-btn" type="button" data-act-join="${a.id}">参加活动</button>`
+      : (needCheckin || rejected)
+        ? `<button class="chip-btn" type="button" data-act-checkin="${a.id}">${rejected ? '重新打卡' : '去打卡'}</button>`
+        : '';
+    const reason = rejected && a.myCheckin.reason ? `<p class="fg-note" style="color:#c0392b">驳回理由：${esc(a.myCheckin.reason)}</p>` : '';
+    return `<div class="hall-card">
+      <span class="hall-avatar">${esc(a.emoji || '📚')}</span>
+      <div class="hall-info"><b>${esc(a.title)}</b><small>${esc(actDateText(a))} · ${fmt(a.pointsReward)} 积分 · ${a.memberCount} 人参加</small></div>
+      ${actStatusBadge(a)}
+      ${a.description ? `<p class="fg-note">${esc(a.description)}</p>` : ''}
+      ${reason}
+      ${btn ? `<div style="margin-top:6px">${btn}</div>` : ''}
+    </div>`;
+  }
+  function openActivitiesSheet() {
+    const s = openSheet({
+      title: '学院活动', width: 560,
+      body: '<p class="sheet-text">加载中…</p>',
+      actions: '<button class="wood-btn" type="button" data-cancel>关闭</button>',
+    });
+    $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+    API.get('/activities').then((d) => {
+      const list = d.activities || [];
+      s.body().innerHTML = list.length ? list.map(actCard).join('') : emptyBlock('暂时没有进行中的活动。', 'flag');
+      $$('[data-act-join]', s.el).forEach((btn) => btn.addEventListener('click', () => joinActivity(s, Number(btn.dataset.actJoin))));
+      $$('[data-act-checkin]', s.el).forEach((btn) => btn.addEventListener('click', () => openActivityCheckin(Number(btn.dataset.actCheckin))));
+    }).catch((e) => { s.body().innerHTML = `<p class="sheet-text">${esc(e.message || '加载失败')}</p>`; });
+  }
+  function joinActivity(s, id) {
+    API.post(`/activities/${id}/join`)
+      .then(() => { toast('已参加，去打卡赢积分吧'); s.close(); openActivitiesSheet(); })
+      .catch((e) => toast(e.message || '参加失败'));
+  }
+  function openActivityCheckin(activityId) {
+    const s = openSheet({
+      title: '活动打卡', width: 480,
+      body: `<label class="ck-field">打卡证据（文字）
+        <textarea id="actNote" rows="3" maxlength="500" placeholder="说说你做了什么"></textarea></label>`,
+      actions: `<button class="text-btn" type="button" data-cancel>取消</button>
+        <button class="wood-btn" type="button" data-ok><span class="btn-ico" data-icon="check" data-icon-kind="mono"></span>提交打卡</button>`,
+    });
+    $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+    $('[data-ok]', s.el).addEventListener('click', () => {
+      const text = $('#actNote', s.el).value.trim();
+      if (!text) { toast('证据不能为空'); return; }
+      API.post(`/activities/${activityId}/checkin`, { evidenceText: text })
+        .then(() => { toast('打卡已提交，等学校审核'); s.close(); openActivitiesSheet(); })
+        .catch((e) => toast(e.message || '打卡失败'));
+    });
+  }
+
   /* 「荔行」合并栏目：搭档 / 愿望单 / 小组 子页签，三个视图原样嵌入（只合并入口，不改页面内部逻辑） */
   function renderLixingView() {
     const sub = ['partner', 'wish', 'groups'].includes(store.usSub) ? store.usSub : 'partner';
@@ -5629,6 +5701,7 @@
     if (sw) { switchAccount(); return; }
     if (t.closest('[data-logout]')) { logout(); return; }
     if (t.closest('[data-campus]')) { openCampusSheet(); return; }
+    if (t.closest('[data-activities]')) { openActivitiesSheet(); return; }
     const acc = t.closest('[data-req-accept]');
     if (acc) {
       API.pairApprove(acc.dataset.reqAccept)
