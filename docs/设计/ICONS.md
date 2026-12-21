@@ -56,10 +56,10 @@
 |---|---|---|---|
 | `cat` | 小猫 | 用户头像候选 / 街机主题头像 | 街机 `cat.svg` 线框、🐱 |
 | `dog` | 小狗 | 用户头像候选 | 🐶、原手绘狗头 |
-| `mouse` | zoowy 小老鼠 | AI 助手贴边浮标、对话窗 | `pixelIcon('mouse')` 多色徽章、🐭 fallback |
+| `mouse` | zoowy 小老鼠 | 角色形象库保留；旧 AI 浮标已停用 | 手机贴边浮标改用荔程碑官方荔枝图标 |
 | `paw` | 品牌爪印 | 登录 logo / 品牌位 / favicon | 桌面 `data-icon="paw"` 缺图 |
 
-落地：`zoowy-float.js` 的浮标已改为 `FP_ICONS.iconSvg('mouse')`；`🐱 🐶 🐭 🐈 🐕` 已加入 emoji 映射；街机主题的 `cat.svg` 由构建脚本同步为定稿字形。**状态里的「吸猫 / 遛狗」属于用户内容（L3），仍保留 emoji**。
+落地：`zoowy-float.js` 的手机贴边浮标已改用荔程碑官方荔枝图标（`assets/icons/lichengbei_rounded_120.png`），与桌面工作台一致；`mouse` 仍留在角色形象库，旧鹿头/小老鼠不再作为助手图标；`🐱 🐶 🐭 🐈 🐕` 已加入 emoji 映射；街机主题的 `cat.svg` 由构建脚本同步为定稿字形。**状态里的「吸猫 / 遛狗」属于用户内容（L3），仍保留 emoji**。
 
 ### 其余新绘制的图标
 

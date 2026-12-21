@@ -1,4 +1,4 @@
-// zoowy 贴边浮标：所有页面常驻的小老鼠，可拖动 / 可隐藏 / 可召回，点开是悬浮聊天窗。
+// 荔子贴边浮标：所有页面常驻的荔程碑官方荔枝图标，可拖动 / 可隐藏 / 可召回，点开是悬浮聊天窗。
 // 对话逻辑（历史 / 提议 / 草案 / 停止本轮）完全复用 ZoowyChat.open()，
 // 这里只管容器、显隐、位置、访客门；调用方传 surface:'floating' 换壳。
 const ZoowyFloat = (() => {
@@ -15,12 +15,10 @@ const ZoowyFloat = (() => {
   let panelDrag = null;
   let lastDragEnd = 0;
 
-  function mouseIcon() {
-    // zoowy 的小老鼠统一走全站图标库（16×16 单色像素），不再用多色徽章
-    if (window.FP_ICONS && window.FP_ICONS.iconSvg) {
-      return `<span class="zf-mouse">${window.FP_ICONS.iconSvg('mouse')}</span>`;
-    }
-    return window.pixelIcon ? window.pixelIcon('mouse', 'zf-mouse') : '🐭';
+  function brandIcon() {
+    // 与桌面工作台一致：用荔程碑官方荔枝图标，替换旧 zoowy 鹿头/老鼠图标。
+    // localStorage 的 zoowy 键名与 ZoowyChat 调用保持不变，只换可见图标。
+    return '<img class="zf-brand-ico" src="/assets/icons/lichengbei_rounded_120.png" alt="荔子"/>';
   }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
@@ -194,11 +192,11 @@ const ZoowyFloat = (() => {
     dock = document.createElement('div');
     dock.className = 'zf-dock';
     dock.innerHTML = `
-      <button class="zf-fab" type="button" aria-label="和 zoowy 聊聊（可拖动）" aria-expanded="false" title="点一下聊天，按住可拖动">
-        ${mouseIcon()}<span class="zf-fab-label">zoowy</span>
+      <button class="zf-fab" type="button" aria-label="和荔子聊聊（可拖动）" aria-expanded="false" title="点一下聊天，按住可拖动">
+        ${brandIcon()}<span class="zf-fab-label">荔子</span>
       </button>
-      <button class="zf-hide" type="button" aria-label="隐藏 zoowy 浮标" title="隐藏浮标">−</button>
-      <button class="zf-peek" type="button" aria-label="把小老鼠叫回来" title="把小老鼠叫回来"></button>`;
+      <button class="zf-hide" type="button" aria-label="隐藏荔子浮标" title="隐藏浮标">−</button>
+      <button class="zf-peek" type="button" aria-label="把荔子叫回来" title="把荔子叫回来"></button>`;
     fab = dock.querySelector('.zf-fab');
     fab.addEventListener('click', openChat);
     bindDrag();
@@ -218,11 +216,11 @@ const ZoowyFloat = (() => {
     panel.className = 'zf-panel';
     panel.hidden = true;
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'zoowy 对话');
+    panel.setAttribute('aria-label', '荔子 对话');
     panel.innerHTML = `
       <header class="zf-head">
-        <span class="zf-head-ico">${mouseIcon()}</span>
-        <span class="zf-head-title">zoowy · 随时聊聊</span>
+        <span class="zf-head-ico">${brandIcon()}</span>
+        <span class="zf-head-title">荔子 · 随时聊聊</span>
         <button type="button" class="zf-close" aria-label="收起对话">✕</button>
       </header>
       <div class="zf-host"></div>
@@ -250,7 +248,7 @@ const ZoowyFloat = (() => {
     if (!panel) build();
     // 重复打开时先清掉旧会话，避免两套事件监听 / 轮询叠在一起
     host.replaceChildren(body);
-    const label = title && title !== 'zoowy' ? `zoowy · ${title}` : 'zoowy · 随时聊聊';
+    const label = title && title !== 'zoowy' ? `荔子 · ${title}` : '荔子 · 随时聊聊';
     panel.querySelector('.zf-head-title').textContent = label;
     panel.hidden = false;
     syncPanelSide();

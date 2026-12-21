@@ -2424,7 +2424,7 @@ body { line-height: 22px; }
 .st-prow #partner-chat { flex: none; }
 
 /* ============================================================
-   zoowy 贴边小老鼠浮标：所有页面常驻，可隐藏 / 可召回
+   荔子贴边浮标：所有页面常驻的荔程碑荔枝图标，可隐藏 / 可召回
    对话逻辑仍全部来自 js/pages/zoowy.js，这里只做容器与皮肤
    ============================================================ */
 .zf-dock {
@@ -2454,9 +2454,9 @@ body { line-height: 22px; }
 }
 /* 盖过全局 hover 里的 z-index:2，避免悬停时沉到 tabbar 底下 */
 button.zf-fab:not(:disabled):hover:not(:active):not(.longpressing) { z-index: 60; }
-.zf-fab .zf-mouse, .zf-head-ico { display: inline-flex; flex: none; }
-.zf-fab .zf-mouse svg { width: 34px; height: 34px; }
-.zf-head-ico .zf-mouse svg { width: 22px; height: 22px; }
+.zf-fab .zf-brand-ico, .zf-head-ico { display: inline-flex; flex: none; }
+.zf-fab .zf-brand-ico { width: 34px; height: 34px; object-fit: contain; }
+.zf-head-ico .zf-brand-ico { width: 22px; height: 22px; object-fit: contain; }
 .zf-fab-label { font-size: 10px; line-height: 1.2; letter-spacing: .5px; }
 /* 呼吸光晕放在伪元素上，不跟按钮自身的 hover 浮动抢 transform */
 .zf-fab::after {
@@ -2478,11 +2478,11 @@ button.zf-fab:not(:disabled):hover:not(:active):not(.longpressing) { z-index: 60
   font-family: var(--font-px-mono); font-size: 12px; line-height: 1;
   cursor: pointer; opacity: .85;
 }
-/* 隐藏后只留一条粉色「耳朵」贴在屏幕边，点一下把小老鼠叫回来 */
+/* 隐藏后只留一条荔枝红小条贴在屏幕边，点一下把荔子叫回来 */
 .zf-peek {
   display: none;
   width: 12px; height: 46px; padding: 0;
-  background: linear-gradient(180deg, #F2A6B8 0 14px, var(--sv-wood-mid) 14px 100%);
+  background: linear-gradient(180deg, var(--red) 0 14px, var(--sv-wood-mid) 14px 100%);
   border: 2px solid var(--sv-wood-dark); border-right: 0;
   box-shadow: inset -2px 0 0 rgba(255, 246, 220, .45);
   cursor: pointer;
