@@ -199,6 +199,26 @@
     updateBlock: (id, patch) => api.patch(`/schedule/blocks/${id}`, patch),
     deleteBlock: (id) => api.del(`/schedule/blocks/${id}`),
     importDaily: (date) => api.post('/schedule/import-daily', date ? { date } : {}),
+
+    /* ── 图片上传（证据图，复用 PUT /api/uploads）── */
+    async upload(file, kind) {
+      let ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+      if (ext === 'jpeg') ext = 'jpg';
+      if (!['jpg', 'png', 'webp', 'gif'].includes(ext)) ext = 'jpg';
+      let res;
+      try {
+        res = await fetch(FP.url(`/api/uploads?ext=${ext}&kind=${kind || 'evidence'}`), {
+          method: 'PUT',
+          body: file,
+          credentials: FP.cred,
+        });
+      } catch (e) {
+        throw new ApiError(0, '网络不通，检查后端是否在运行', e);
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new ApiError(res.status, data.error || '上传失败', data);
+      return data;
+    },
   };
 
   window.FP_API = api;

@@ -4986,18 +4986,40 @@
       .catch((e) => toast(e.message || '参加失败'));
   }
   function openActivityCheckin(activityId) {
+    const evidenceIds = [];
     const s = openSheet({
       title: '活动打卡', width: 480,
       body: `<label class="ck-field">打卡证据（文字）
-        <textarea id="actNote" rows="3" maxlength="500" placeholder="说说你做了什么"></textarea></label>`,
+        <textarea id="actNote" rows="3" maxlength="500" placeholder="说说你做了什么"></textarea></label>
+        <div class="ev-row" style="margin-top:8px">
+          <button class="chip-btn" type="button" data-act-photo>📷 加一张图</button>
+          <span class="ev-picked" id="actPicked"></span>
+        </div>`,
       actions: `<button class="text-btn" type="button" data-cancel>取消</button>
         <button class="wood-btn" type="button" data-ok><span class="btn-ico" data-icon="check" data-icon-kind="mono"></span>提交打卡</button>`,
     });
     $('[data-cancel]', s.el).addEventListener('click', () => s.close());
+    $('[data-act-photo]', s.el).addEventListener('click', () => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'image/*';
+      input.addEventListener('change', async () => {
+        const f = input.files && input.files[0];
+        if (!f) return;
+        if (f.size > 10 * 1024 * 1024) { toast('图片别超过 10MB'); return; }
+        try {
+          const up = await API.upload(f, 'evidence');
+          evidenceIds.push(up.id);
+          const picked = $('#actPicked', s.el);
+          if (picked) picked.textContent = `已附 ${evidenceIds.length} 张图`;
+        } catch (e) { toast(e.message || '上传失败'); }
+      });
+      input.click();
+    });
     $('[data-ok]', s.el).addEventListener('click', () => {
       const text = $('#actNote', s.el).value.trim();
-      if (!text) { toast('证据不能为空'); return; }
-      API.post(`/activities/${activityId}/checkin`, { evidenceText: text })
+      if (!text && !evidenceIds.length) { toast('证据不能为空（文字或图片至少一个）'); return; }
+      API.post(`/activities/${activityId}/checkin`, { evidenceText: text, evidenceIds })
         .then(() => { toast('打卡已提交，等学校审核'); s.close(); openActivitiesSheet(); })
         .catch((e) => toast(e.message || '打卡失败'));
     });
