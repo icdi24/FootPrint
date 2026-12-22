@@ -19,6 +19,9 @@ function hhmmToMin(s) {
   return Number(m[1]) * 60 + Number(m[2]);
 }
 
+// 时间块沿用 todo 的活动来源，不单独保存第二份关联。
+const blockSelect = `SELECT b.*, t.activity_id, t.title AS todo_title FROM schedule_blocks b
+  LEFT JOIN todos t ON b.source_type = 'todo' AND t.id = b.source_id AND t.user_id = b.user_id`;
 function blockRow(r) {
   return {
     id: Number(r.id),
@@ -28,7 +31,8 @@ function blockRow(r) {
     durationMin: Number(r.duration_min),
     sourceType: r.source_type,
     sourceId: r.source_id != null ? Number(r.source_id) : null,
-    title: r.title,
+    activityId: r.activity_id ?? null,
+    title: r.activity_id ? r.todo_title : r.title,
     note: r.note || '',
     remind: !!Number(r.remind),
     done: !!Number(r.done),
@@ -45,7 +49,7 @@ module.exports = function scheduleRoutes(db) {
   async function loadOwnedBlock(req, res, next) {
     try {
       const id = Number(req.params.id) || 0;
-      const block = await db.get('SELECT * FROM schedule_blocks WHERE id = ? AND deleted_at IS NULL', [id]);
+      const block = await db.get(blockSelect + ' WHERE b.id = ? AND b.deleted_at IS NULL', [id]);
       if (!block) return res.status(404).json({ error: '时间块不存在' });
       if (block.user_id !== req.user.id) return res.status(403).json({ error: '只能操作自己的时间块' });
       req.block = block;
@@ -60,9 +64,8 @@ module.exports = function scheduleRoutes(db) {
       const to = isValidDate(req.query.to) ? req.query.to : from;
       if (to < from) return res.status(400).json({ error: 'to 不能早于 from' });
       const blocks = await db.all(
-        `SELECT * FROM schedule_blocks
-         WHERE user_id = ? AND deleted_at IS NULL AND block_date >= ? AND block_date <= ?
-         ORDER BY block_date, start_min, id`,
+        blockSelect + ` WHERE b.user_id = ? AND b.deleted_at IS NULL AND b.block_date >= ? AND b.block_date <= ?
+         ORDER BY b.block_date, b.start_min, b.id`,
         [req.user.id, from, to]
       );
       // 手牌池：当前用户未软删、且未排进任何时间块（todo 源）的待办
@@ -80,6 +83,7 @@ module.exports = function scheduleRoutes(db) {
         blocks: blocks.map(blockRow),
         pool: poolTodos.map((t) => ({
           id: Number(t.id),
+          activityId: t.activity_id ?? null,
           title: t.title,
           note: t.note || '',
           estimatedMinutes: Number(t.estimated_minutes),
@@ -106,6 +110,7 @@ module.exports = function scheduleRoutes(db) {
       res.json({
         pool: poolTodos.map((t) => ({
           id: Number(t.id),
+          activityId: t.activity_id ?? null,
           title: t.title,
           note: t.note || '',
           estimatedMinutes: Number(t.estimated_minutes),
@@ -139,8 +144,9 @@ module.exports = function scheduleRoutes(db) {
       let sourceId = null;
       if (sourceType === 'todo') {
         if (!b.source_id) return res.status(400).json({ error: 'todo 源必须提供 source_id' });
-        const todo = await db.get('SELECT id FROM todos WHERE id = ? AND user_id = ? AND deleted_at IS NULL', [Number(b.source_id), req.user.id]);
+        const todo = await db.get('SELECT id, activity_id, title FROM todos WHERE id = ? AND user_id = ? AND deleted_at IS NULL', [Number(b.source_id), req.user.id]);
         if (!todo) return res.status(400).json({ error: '关联的待办不存在或不属于你' });
+        if (todo.activity_id && title !== todo.title) return res.status(400).json({ error: '请沿用学院活动标题' });
         sourceId = todo.id;
       } else if (sourceType === 'daily' || sourceType === 'mini') {
         if (b.source_id != null && b.source_id !== '') {
@@ -158,7 +164,7 @@ module.exports = function scheduleRoutes(db) {
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL, ?, ?) RETURNING id`,
         [req.user.id, b.block_date, startMin, durationMin, sourceType, sourceId, title, note, remind, nowIso(), nowIso()]
       );
-      const row = await db.get('SELECT * FROM schedule_blocks WHERE id = ?', [Number(info.id)]);
+      const row = await db.get(blockSelect + ' WHERE b.id = ?', [Number(info.id)]);
       res.json({ block: blockRow(row) });
     } catch (e) { next(e); }
   });
@@ -167,6 +173,17 @@ module.exports = function scheduleRoutes(db) {
   r.patch('/schedule/blocks/:id', mw.requireUser, loadOwnedBlock, async (req, res, next) => {
     try {
       const b = req.body || {};
+      const block = req.block;
+      const nextType = b.source_type ?? block.source_type;
+      const nextId = b.source_id === undefined ? block.source_id : Number(b.source_id);
+      const changesSource = nextType !== block.source_type || Number(nextId) !== Number(block.source_id);
+      if (block.activity_id && (changesSource || (b.title !== undefined && String(b.title).trim() !== block.todo_title))) {
+        return res.status(400).json({ error: '学院活动标题和来源不可修改，可调整时段' });
+      }
+      if (changesSource && nextType === 'todo') {
+        const todo = await db.get('SELECT activity_id FROM todos WHERE id=? AND user_id=? AND deleted_at IS NULL', [nextId, req.user.id]);
+        if (!todo || todo.activity_id) return res.status(400).json({ error: '请从手牌池安排该待办' });
+      }
       const sets = [];
       const params = [];
 
@@ -220,7 +237,7 @@ module.exports = function scheduleRoutes(db) {
       sets.push('updated_at = ?'); params.push(nowIso());
       params.push(req.block.id);
       await db.run(`UPDATE schedule_blocks SET ${sets.join(', ')} WHERE id = ?`, params);
-      const row = await db.get('SELECT * FROM schedule_blocks WHERE id = ?', [req.block.id]);
+      const row = await db.get(blockSelect + ' WHERE b.id = ?', [req.block.id]);
       res.json({ block: blockRow(row) });
     } catch (e) { next(e); }
   });
@@ -266,7 +283,7 @@ module.exports = function scheduleRoutes(db) {
            VALUES (?, ?, ?, ?, 'daily', ?, ?, '', 0, 0, NULL, ?, ?) RETURNING id`,
           [req.user.id, blockDate, startMin, durationMin, g.id, (g.emoji ? g.emoji + ' ' : '') + g.title, nowIso(), nowIso()]
         );
-        const row = await db.get('SELECT * FROM schedule_blocks WHERE id = ?', [Number(info.id)]);
+        const row = await db.get(blockSelect + ' WHERE b.id = ?', [Number(info.id)]);
         created.push(blockRow(row));
       }
       log.log('schedule_import_daily', `${req.user.nickname} 导入 ${blockDate} 日常目标 ${created.length} 块`);

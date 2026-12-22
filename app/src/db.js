@@ -653,6 +653,28 @@ async function openDb(connString) {
   const pool = new Pool({ connectionString: connString, max: 10, connectionTimeoutMillis: 3000 });
   // 建表
   await pool.query(SCHEMA);
+  // activities 比 todos 后创建，待两表就绪再建立外键。旧卡无来源 ID，仅在首次迁移时匹配。
+  await pool.query(`
+    DO $migration$
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='todos'::regclass
+                     AND attname='activity_id' AND NOT attisdropped) THEN
+        ALTER TABLE todos ADD COLUMN IF NOT EXISTS activity_id INTEGER REFERENCES activities(id);
+        -- 只回填原始格式、与报名同一秒且双向唯一的卡，歧义记录不猜测。
+        WITH matches AS (
+          SELECT t.id, m.activity_id,
+                 count(*) OVER (PARTITION BY t.id) AS matches_per_card,
+                 count(*) OVER (PARTITION BY m.user_id,m.activity_id) AS cards_per_member
+            FROM todos t JOIN activity_members m ON m.user_id=t.user_id
+            JOIN activities a ON a.id=m.activity_id
+           WHERE t.activity_id IS NULL AND t.title=a.title AND t.note='学院活动「'||a.title||'」'
+             AND left(t.created_at,19)=left(m.joined_at,19)
+        )
+        UPDATE todos t SET activity_id=m.activity_id FROM matches m
+         WHERE t.id=m.id AND m.matches_per_card=1 AND m.cards_per_member=1;
+      END IF;
+    END $migration$;
+  `);
   // 迁移：老库补 custom_points 字段（幂等）
   await pool.query('ALTER TABLE goals ADD COLUMN IF NOT EXISTS custom_points INTEGER');
   // 迁移：计划链字段（P0-2，与现有 status 状态机解耦；老目标四列全空 = 不在计划链）

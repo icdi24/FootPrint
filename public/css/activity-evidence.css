@@ -1,0 +1,16 @@
+.activity-evidence { margin: 12px 0 4px; }
+.activity-evidence .ae-footer, .activity-evidence .ae-row {
+  display: flex; align-items: center; gap: 8px; font-size: 13px;
+}
+.activity-evidence .ae-footer { flex-wrap: wrap; }
+.activity-evidence .ae-row { padding: 8px 0; border-top: 1px solid #80624133; }
+.activity-evidence .ae-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.activity-evidence img { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; }
+.activity-evidence button {
+  flex: none; color: inherit; font: inherit; background: #fff9ee; cursor: pointer;
+  border: 1px solid #80624166; border-radius: 9px; padding: 8px 10px; min-height: 38px;
+}
+.activity-evidence [hidden] { display: none; }
+.activity-evidence button:disabled, .sheet-action:disabled { opacity: .55; cursor: not-allowed; }
+.activity-evidence .ae-add { font-weight: bold; }
+.sch-pool-card.is-official .pc-meta { color: #842444; font-weight: bold; }

@@ -340,7 +340,7 @@
   const sheetStack = [];
   let sheetSeq = 0;
 
-  function openSheet({ title, body, actions = '', width, onMount, closeOnBackdrop = true }) {
+  function openSheet({ title, body, actions = '', width, onMount, onClose, closeOnBackdrop = true }) {
     const id = `sheet${++sheetSeq}`;
     const el = document.createElement('div');
     el.className = 'sheet-backdrop';
@@ -356,7 +356,7 @@
     layer.appendChild(el);
     paintIcons(el);
     const api = {
-      id, el,
+      id, el, onClose,
       close: () => closeSheet(el),
       body: () => $('.sheet-body', el),
       root: el,
@@ -379,7 +379,7 @@
     if (!el) { const top = sheetStack[sheetStack.length - 1]; if (top) el = top.el; else return; }
     el.classList.remove('is-on');
     const i = sheetStack.findIndex((s) => s.el === el);
-    if (i >= 0) sheetStack.splice(i, 1);
+    if (i >= 0) sheetStack.splice(i, 1)[0].onClose?.();
     setTimeout(() => el.remove(), 220);
   }
   document.addEventListener('keydown', (e) => {
@@ -3340,8 +3340,8 @@
       title: editing ? '编辑委托' : '贴一张自由委托',
       width: 420,
       body: `
-        <label class="fg-field">要做的事
-          <input id="tdTitle" type="text" maxlength="60" value="${esc(t.title || '')}" placeholder="比如：把周报写完"/>
+        <label class="fg-field">${t.activityId ? '学院活动标题（只读）' : '要做的事'}
+          <input id="tdTitle" ${t.activityId ? 'readonly aria-label="学院活动标题（只读）"' : ''} type="text" maxlength="60" value="${esc(t.title || '')}" placeholder="比如：把周报写完"/>
         </label>
         <p class="fg-label">时间安排</p>
         <div class="fg-chips" id="tdTag">
@@ -4977,52 +4977,39 @@
       const list = d.activities || [];
       s.body().innerHTML = list.length ? list.map(actCard).join('') : emptyBlock('暂时没有进行中的活动。', 'flag');
       $$('[data-act-join]', s.el).forEach((btn) => btn.addEventListener('click', () => joinActivity(s, Number(btn.dataset.actJoin))));
-      $$('[data-act-checkin]', s.el).forEach((btn) => btn.addEventListener('click', () => openActivityCheckin(Number(btn.dataset.actCheckin))));
+      $$('[data-act-checkin]', s.el).forEach((btn) => btn.addEventListener('click', () => openActivityCheckin(Number(btn.dataset.actCheckin), s)));
     }).catch((e) => { s.body().innerHTML = `<p class="sheet-text">${esc(e.message || '加载失败')}</p>`; });
   }
   function joinActivity(s, id) {
     API.post(`/activities/${id}/join`)
-      .then(() => { toast('已参加，去打卡赢积分吧'); s.close(); openActivitiesSheet(); })
+      .then(() => { toast('已参加，去打卡赢积分吧'); window.FP_SCH_PANEL?.refresh(); s.close(); openActivitiesSheet(); })
       .catch((e) => toast(e.message || '参加失败'));
   }
-  function openActivityCheckin(activityId) {
-    const evidenceIds = [];
+  function openActivityCheckin(activityId, parent) {
+    let evidence;
     const s = openSheet({
       title: '活动打卡', width: 480,
-      body: `<label class="ck-field">打卡证据（文字）
-        <textarea id="actNote" rows="3" maxlength="500" placeholder="说说你做了什么"></textarea></label>
-        <div class="ev-row" style="margin-top:8px">
-          <button class="chip-btn" type="button" data-act-photo>📷 加一张图</button>
-          <span class="ev-picked" id="actPicked"></span>
-        </div>`,
+      body: `<label class="ck-field">打卡证据（文字或图片至少一项）
+        <textarea id="actNote" rows="3" maxlength="500" placeholder="说说你做了什么，或附上照片"></textarea></label>
+        <div class="activity-evidence"></div>`,
       actions: `<button class="text-btn" type="button" data-cancel>取消</button>
-        <button class="wood-btn" type="button" data-ok><span class="btn-ico" data-icon="check" data-icon-kind="mono"></span>提交打卡</button>`,
+        <button class="wood-btn" type="button" data-ok>提交打卡</button>`,
+      onClose: () => evidence?.dispose(),
     });
-    $('[data-cancel]', s.el).addEventListener('click', () => s.close());
-    $('[data-act-photo]', s.el).addEventListener('click', () => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'image/*';
-      input.addEventListener('change', async () => {
-        const f = input.files && input.files[0];
-        if (!f) return;
-        if (f.size > 10 * 1024 * 1024) { toast('图片别超过 10MB'); return; }
-        try {
-          const up = await API.upload(f, 'evidence');
-          evidenceIds.push(up.id);
-          const picked = $('#actPicked', s.el);
-          if (picked) picked.textContent = `已附 ${evidenceIds.length} 张图`;
-        } catch (e) { toast(e.message || '上传失败'); }
-      });
-      input.click();
+    const submit = $('[data-ok]', s.el);
+    evidence = window.ActivityEvidence.mount({
+      host: $('.activity-evidence', s.el), note: $('#actNote', s.el), submit,
+      uploadFile: API.upload, notify: toast,
+      send: body => API.post(`/activities/${activityId}/checkin`, body),
+      onSuccess() {
+        s.close();
+        parent.close();
+        toast('打卡已提交，等学校审核');
+        openActivitiesSheet();
+      },
     });
-    $('[data-ok]', s.el).addEventListener('click', () => {
-      const text = $('#actNote', s.el).value.trim();
-      if (!text && !evidenceIds.length) { toast('证据不能为空（文字或图片至少一个）'); return; }
-      API.post(`/activities/${activityId}/checkin`, { evidenceText: text, evidenceIds })
-        .then(() => { toast('打卡已提交，等学校审核'); s.close(); openActivitiesSheet(); })
-        .catch((e) => toast(e.message || '打卡失败'));
-    });
+    $('[data-cancel]', s.el).onclick = s.close;
+    submit.onclick = () => evidence.submit();
   }
 
   /* 「荔行」合并栏目：搭档 / 愿望单 / 小组 子页签，三个视图原样嵌入（只合并入口，不改页面内部逻辑） */

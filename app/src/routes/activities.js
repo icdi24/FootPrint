@@ -85,17 +85,21 @@ module.exports = function activitiesRoutes(db) {
       const a = await db.get('SELECT * FROM activities WHERE id = ?', [Number(req.params.id) || 0]);
       if (!a) return res.status(404).json({ error: '活动不存在' });
       if (a.status !== 'active') return res.status(400).json({ error: '活动已结束' });
-      if (await isJoined(a.id, req.user.id)) return res.status(400).json({ error: '你已经参加过这个活动了' });
-      await db.run('INSERT INTO activity_members (activity_id, user_id, joined_at) VALUES (?, ?, ?)', [a.id, req.user.id, nowIso()]);
-      // join→日程联动：学生侧生成官方日程卡进手牌池（todos 源，复用日程表的拖拽排程；活动有日期就挂到那天）
-      const dateTag = a.start_date ? 'date' : 'anytime';
-      await db.run(
-        `INSERT INTO todos (user_id, title, note, date_tag, due_date, estimated_minutes, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [req.user.id, a.title, `学院活动「${a.title}」`, dateTag, a.start_date || null, 30, nowIso(), nowIso()]
-      );
+      const todoId = await tx(db, async (conn) => {
+        const joined = await conn.run(
+          'INSERT INTO activity_members (activity_id,user_id,joined_at) VALUES (?,?,?) ON CONFLICT DO NOTHING',
+          [a.id, req.user.id, nowIso()]
+        );
+        if (!joined.changes) throw Object.assign(new Error('你已经参加过这个活动了'), { status: 400 });
+        const card = await conn.run(
+          `INSERT INTO todos (user_id, activity_id, title, note, date_tag, due_date, estimated_minutes, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, 30, ?, ?) RETURNING id`,
+          [req.user.id, a.id, a.title, '学院活动「' + a.title + '」', a.start_date ? 'date' : 'anytime', a.start_date || null, nowIso(), nowIso()]
+        );
+        return card.id;
+      });
       log.log('activity_join', `${req.user.login_name} 参加活动「${a.title}」`);
-      res.json({ ok: true, joined: true });
+      res.json({ ok: true, joined: true, activityId: a.id, todoId });
     } catch (e) { next(e); }
   });
 
@@ -105,24 +109,39 @@ module.exports = function activitiesRoutes(db) {
       const a = await db.get('SELECT * FROM activities WHERE id = ?', [Number(req.params.id) || 0]);
       if (!a) return res.status(404).json({ error: '活动不存在' });
       if (a.status !== 'active') return res.status(400).json({ error: '活动已结束' });
-      if (!(await isJoined(a.id, req.user.id))) return res.status(400).json({ error: '先参加活动再打卡' });
       const today = todayStr();
       if (a.start_date && today < a.start_date) return res.status(400).json({ error: '活动还没开始' });
       if (a.end_date && today > a.end_date) return res.status(400).json({ error: '活动已结束' });
       const b = req.body || {};
       const evidenceText = String(b.evidenceText || '').trim().slice(0, MAX_EVIDENCE);
-      const evidenceIds = Array.isArray(b.evidenceIds) ? b.evidenceIds.map((x) => Number(x)).filter((x) => Number.isInteger(x) && x > 0) : [];
+      const evidenceIds = b.evidenceIds ?? [];
+      if (!Array.isArray(evidenceIds) || evidenceIds.some(id => !Number.isInteger(id) || id <= 0 || id > 2147483647)) {
+        return res.status(400).json({ error: '图片编号无效，请重新上传' });
+      }
       if (!evidenceText && !evidenceIds.length) return res.status(400).json({ error: '证据不能为空（文字或图片至少一个）' });
-      // 补交重交：若之前有 rejected 打卡，关联原 id（二选一已定：新 checkin 关联原 id）
-      const prevRejected = await db.get(
-        "SELECT id FROM activity_checkins WHERE activity_id = ? AND user_id = ? AND status = 'rejected' ORDER BY id DESC LIMIT 1",
-        [a.id, req.user.id]
-      );
-      const info = await db.run(
-        `INSERT INTO activity_checkins (activity_id, user_id, evidence_text, evidence_ids, status, resubmit_of, created_at)
-         VALUES (?, ?, ?, ?, 'pending', ?, ?) RETURNING id`,
-        [a.id, req.user.id, evidenceText, evidenceIds.join(','), prevRejected ? prevRejected.id : null, nowIso()]
-      );
+      const info = await tx(db, async (conn) => {
+        // 首次打卡还没有 checkin 行，锁住报名记录来串行化同一学生的提交。
+        const member = await conn.get(
+          'SELECT 1 FROM activity_members WHERE activity_id=? AND user_id=? FOR UPDATE', [a.id, req.user.id]);
+        if (!member) throw Object.assign(new Error('先参加活动再打卡'), { status: 400 });
+        const prev = await conn.get(
+          `SELECT id, status FROM activity_checkins WHERE activity_id=? AND user_id=?
+           ORDER BY (status <> 'rejected') DESC, id DESC LIMIT 1`, [a.id, req.user.id]);
+        if (prev && prev.status !== 'rejected') {
+          throw Object.assign(new Error('该活动已有待审或通过的打卡，请刷新活动列表'), { status: 409 });
+        }
+        if (evidenceIds.length) {
+          const images = await conn.get(
+            "SELECT COUNT(*)::int AS n FROM uploads WHERE user_id=? AND kind='evidence' AND id=ANY(?::int[])",
+            [req.user.id, evidenceIds]);
+          if (images.n !== evidenceIds.length) throw Object.assign(new Error('图片不可用或重复，请重新选择'), { status: 400 });
+        }
+        return conn.run(
+          `INSERT INTO activity_checkins (activity_id, user_id, evidence_text, evidence_ids, status, resubmit_of, created_at)
+           VALUES (?, ?, ?, ?, 'pending', ?, ?) RETURNING id`,
+          [a.id, req.user.id, evidenceText, evidenceIds.join(','), prev?.id ?? null, nowIso()]
+        );
+      });
       log.log('activity_checkin', `${req.user.login_name} 活动「${a.title}」打卡 #${Number(info.id)}`);
       res.status(201).json({ ok: true, checkinId: Number(info.id) });
     } catch (e) { next(e); }

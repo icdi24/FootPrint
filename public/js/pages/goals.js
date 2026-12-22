@@ -590,8 +590,8 @@ const GoalsPage = {
     body.className = 'goal-form qb-form';
     body.innerHTML = `
       <div class="gf-row">
-        <label class="gf-label">要做的事</label>
-        <input id="td-title" maxlength="60" value="${Q.esc(t.title || '')}" placeholder="比如：把周报写完"/>
+        <label class="gf-label">${t.activityId ? '学院活动标题（只读）' : '要做的事'}</label>
+        <input id="td-title" ${t.activityId ? 'readonly aria-label="学院活动标题（只读）"' : ''} maxlength="60" value="${Q.esc(t.title || '')}" placeholder="比如：把周报写完"/>
       </div>
       <div class="gf-row">
         <label class="gf-label">时间安排</label>

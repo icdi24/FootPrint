@@ -2,7 +2,7 @@
 
 > 给接手这个仓库的 AI 和人看的。动手前先读这一页。
 >
-> 最后更新：2026-12-14
+> 最后更新：2026-12-22
 
 ## 0. 这个项目是什么
 
@@ -244,6 +244,7 @@ npm start
 | 启动服务 | cd app && npm start |
 | Docker 起全套 | docker compose up -d |
 | 健康检查 | curl localhost:3000/healthz |
+| 学院打卡回归 | 另建全新本地空库，设置 CAMPUS_TEST_DATABASE_URL（127.0.0.1，库名 campus_test_ 加数字），运行 node app/scripts/check-activity-evidence.js。加 --browser 可用外部 Playwright 和本机 Chrome 验证两种 Web 布局 |
 | 学院审计回归 | 仅限独立本机空库，设置 CAMPUS_TEST_DATABASE_URL（127.0.0.1，库名 campus_test_ 加数字），运行 node app/scripts/check-campus-audit.js。脚本初始化测试数据并注入失败约束，每次使用新库 |
 | 库表与文档校验 | cd app && npm run check:schema-doc |
 | Agent 文档校验 | node app/scripts/check-agent-doc.js |
@@ -349,6 +350,8 @@ node sites/build.mjs https://api.example.com
 
 | 现象 | 根因 | 做法 |
 |---|---|---|
+| 手机小组详情无法打开 | group.js 与 groups.js 在同一页面重复声明全局常量 | 先加载 groups.js，详情页复用 ORG_TYPE_LABEL，运行浏览器回归检查 GroupDetail |
+| 打卡漏图或重复提交 | 图片返回前点提交或连续点击 | 两端共用 activity-evidence.js，失败项须重试或移除，服务端按报名记录串行处理 |
 | 冲销表单默认值 0 被拒 | 原审计 ID 必填 | 从 GET /api/campus/admin/audit 取原记录 auditId，填入冲销 refId，不用打卡 ID 或流水 ID |
 | 子代理说改完了，一编译 30 条错误 | 把「打算做」当成「已经做」 | 只认编译绿、截图、数据一致三样证据 |
 | 明确只改一个文件，仍被改了 Api.kt | 模型自行判断接口不够用 | 把「不许改某文件」写在提示词第一行，提交前 git diff --name-only |

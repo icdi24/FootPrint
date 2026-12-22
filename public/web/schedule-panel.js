@@ -28,7 +28,7 @@
         api.scheduleGetPool().catch(() => ({ pool: [] })),
       ]);
       state.blocks = (range.blocks || []).map((b) => ({
-        id: b.id, sourceType: b.sourceType, sourceId: b.sourceId,
+        id: b.id, sourceType: b.sourceType, sourceId: b.sourceId, activityId: b.activityId,
         title: b.title, note: b.note, startMin: b.startMin, durationMin: b.durationMin,
         done: !!b.done, remind: !!b.remind,
       }));
@@ -122,10 +122,10 @@
     if (!list) return;
     if (!state.pool.length) { list.innerHTML = '<div class="sch-pool-empty">手牌都打出去了</div>'; if (handDrag) { handDrag.destroy(); handDrag = null; } return; }
     list.innerHTML = state.pool.map((t) => `
-      <div class="sch-pool-card" data-id="${t.id}" role="button" tabindex="0"
-           aria-label="待办 ${esc(t.title)}，点击排入日程，或拖到时间轴落位">
-        <div class="pc-title">${esc(t.title)}</div>
-        <div class="pc-meta">${t.estimatedMinutes ? t.estimatedMinutes + '′' : '待办'}${t.dueDate ? ' · 截 ' + fmtDateShort(t.dueDate) : ''}</div>
+      <div class="sch-pool-card${t.activityId ? ' is-official' : ''}" data-id="${t.id}" role="button" tabindex="0"
+           aria-label="${t.activityId ? '学院活动' : '待办'} ${esc(t.title)}，点击排入日程，或拖到时间轴落位">
+        <div class="pc-title">${t.activityId ? '📚 ' : ''}${esc(t.title)}</div>
+        <div class="pc-meta">${t.activityId ? '学院活动 · ' : ''}${t.estimatedMinutes ? t.estimatedMinutes + '′' : '待办'}${t.dueDate ? (t.activityId ? ' · 安排 ' : ' · 截 ') + fmtDateShort(t.dueDate) : ''}</div>
       </div>`).join('');
     list.querySelectorAll('.sch-pool-card').forEach((card) => {
       card.addEventListener('click', () => quickPlace(Number(card.dataset.id)));
@@ -240,7 +240,7 @@
     const layer = document.getElementById('sheetLayer'); if (!layer) return;
     const back = document.createElement('div');
     back.className = 'sheet-backdrop';
-    const typeLabel = { daily: '日常修行', mini: '小目标', todo: '待办', custom: '自定义' }[block.sourceType] || '自定义';
+    const typeLabel = block.activityId ? '学院活动' : { daily: '日常修行', mini: '小目标', todo: '待办', custom: '自定义' }[block.sourceType] || '自定义';
     back.innerHTML = `<div class="sheet" style="max-width:380px;">
       <div class="sheet-head"><h2>${esc(block.title)}</h2></div>
       <div class="sheet-body" style="font-size:13px;line-height:1.8;">
@@ -249,7 +249,7 @@
         <div><b>类型：</b>${typeLabel}</div>
         <div><b>状态：</b>${block.done ? '已完成' : '进行中'}</div>
         ${block.note ? `<div><b>备注：</b>${esc(block.note)}</div>` : ''}
-        <p style="font-size:11px;color:var(--ink-3);margin:8px 0 0;">拖拽移动改时段，拖顶/底把手改时长。</p>
+        <p style="font-size:11px;color:var(--ink-3);margin:8px 0 0;">${block.activityId ? '日程完成不计分，请在「学院活动」提交打卡。' : ''}拖拽移动改时段，拖顶/底把手改时长。</p>
       </div>
       <div class="sheet-actions">
         <button class="text-btn" type="button" data-cancel>关闭</button>

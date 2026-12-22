@@ -605,10 +605,10 @@
       el.style.width = `calc((100% - var(--sch-axis-w) - ${(cols - 1) * 6}px) / ${cols})`;
       el.style.left = `calc(var(--sch-axis-w) + ${col} * ((100% - var(--sch-axis-w) - ${(cols - 1) * 6}px) / ${cols} + 6px))`;
     }
-    el.dataset.tip = `${minToHHMM(block.startMin)}–${minToHHMM(block.startMin + block.durationMin)} · ${esc(block.title)}`;
+    el.dataset.tip = `${minToHHMM(block.startMin)}–${minToHHMM(block.startMin + block.durationMin)} · ${block.activityId ? '学院活动 · ' : ''}${esc(block.title)}`;
     el.innerHTML = `
       <span class="sb-bar"></span>
-      <div class="sb-title">${esc(block.title)}</div>
+      <div class="sb-title">${block.activityId ? '学院 · ' : ''}${esc(block.title)}</div>
       <div class="sb-time">${minToHHMM(block.startMin)}–${minToHHMM(block.startMin + block.durationMin)}</div>
       ${block.done ? `<span class="sb-check is-done">${window.icon ? window.icon('check') : '✓'}</span>` : ''}
       <div class="sch-handle top"></div>

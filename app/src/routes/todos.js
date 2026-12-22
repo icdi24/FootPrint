@@ -16,6 +16,7 @@ function todoRow(r) {
   return {
     id: Number(r.id),
     userId: Number(r.user_id),
+    activityId: r.activity_id ?? null,
     title: r.title,
     note: r.note || '',
     dateTag: r.date_tag,
@@ -92,6 +93,7 @@ module.exports = function todosRoutes(db) {
 
       if (b.title !== undefined) {
         const title = String(b.title).trim();
+        if (todo.activity_id && title !== todo.title) return res.status(400).json({ error: '学院活动标题不可修改' });
         if (!title || title.length > 60) return res.status(400).json({ error: '名称需为 1–60 字' });
         sets.push('title = ?'); params.push(title);
       }

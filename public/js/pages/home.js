@@ -84,7 +84,7 @@ const HomePage = {
     }
     const [rangeRes, poolRes, weekRes] = await Promise.all(jobs);
     this.state.blocks = (rangeRes.blocks || []).map((b) => ({
-      id: b.id, sourceType: b.sourceType, sourceId: b.sourceId,
+      id: b.id, sourceType: b.sourceType, sourceId: b.sourceId, activityId: b.activityId,
       title: b.title, note: b.note, startMin: b.startMin, durationMin: b.durationMin,
       done: !!b.done, remind: !!b.remind,
     }));
@@ -329,12 +329,12 @@ const HomePage = {
       return;
     }
     list.innerHTML = this.state.pool.map((t) => {
-      const isOfficial = (t.note || '').startsWith('学院活动');
+      const isOfficial = Boolean(t.activityId);
       return `
       <div class="sch-pool-card${isOfficial ? ' is-official' : ''}" data-id="${t.id}" role="button" tabindex="0"
-           aria-label="待办 ${UI.esc(t.title)}，点按排入日程，或拖到时间轴落位">
+           aria-label="${t.activityId ? '学院活动' : '待办'} ${UI.esc(t.title)}，点按排入日程，或拖到时间轴落位">
         <div class="pc-title">${isOfficial ? '📚 ' : ''}${UI.esc(t.title)}</div>
-        <div class="pc-meta">${isOfficial ? '学院活动 · ' : ''}${t.estimatedMinutes ? `${t.estimatedMinutes}′` : '待办'}${t.dueDate ? ` · 截 ${UI.fmtDateShort(t.dueDate)}` : ''}</div>
+        <div class="pc-meta">${isOfficial ? '学院活动 · ' : ''}${t.estimatedMinutes ? `${t.estimatedMinutes}′` : '待办'}${t.dueDate ? ` · ${t.activityId ? '安排' : '截'} ${UI.fmtDateShort(t.dueDate)}` : ''}</div>
       </div>`;
     }).join('');
     // 点击（含键盘 Enter）→ 快速排入（无障碍兜底，真拖拽由 makeHandDrag 接管）
@@ -473,10 +473,10 @@ const HomePage = {
       <div class="sd-title">${UI.esc(block.title)}</div>
       <div class="sd-row"><span class="sd-label">时段</span><span class="sd-val">${E.minToHHMM(block.startMin)}–${E.minToHHMM(block.startMin + block.durationMin)}</span></div>
       <div class="sd-row"><span class="sd-label">时长</span><span class="sd-val">${block.durationMin} 分钟</span></div>
-      <div class="sd-row"><span class="sd-label">类型</span><span class="sd-val">${({ daily: '日常修行', mini: '小目标', todo: '待办', custom: '自定义' })[block.sourceType] || '自定义'}</span></div>
+      <div class="sd-row"><span class="sd-label">类型</span><span class="sd-val">${block.activityId ? '学院活动' : ({ daily: '日常修行', mini: '小目标', todo: '待办', custom: '自定义' })[block.sourceType] || '自定义'}</span></div>
       <div class="sd-row"><span class="sd-label">状态</span><span class="sd-val">${block.done ? '已完成' : '进行中'}</span></div>
       ${block.note ? `<div class="sd-row"><span class="sd-label">备注</span><span class="sd-val">${UI.esc(block.note)}</span></div>` : ''}
-      <div style="margin-top:10px;font-size:11px;color:var(--ink-3);">拖拽移动改时段，拖上下边缘精准调时长（先停留 0.4 秒会自动放大）。</div>`;
+      <div style="margin-top:10px;font-size:11px;color:var(--ink-3);">${block.activityId ? '日程完成不计分，请在「学院活动」提交打卡。' : ''}拖拽移动改时段，拖上下边缘精准调时长（先停留 0.4 秒会自动放大）。</div>`;
     const actions = [];
     if (isDaily && !block.done && block.sourceId) {
       actions.push({ label: '去打卡', kind: 'primary', onClick: async (c) => {

@@ -95,9 +95,6 @@ const ActivitiesPage = {
   openCheckin(activityId) {
     const a = this._lastList.find((x) => x.id === activityId);
     if (!a) return;
-    let evidenceText = '';
-    const evidenceIds = [];
-
     const body = document.createElement('div');
     body.className = 'checkin-body';
     body.innerHTML = `
@@ -111,70 +108,25 @@ const ActivitiesPage = {
       <div class="ci-evidence">
         <span class="ci-label">打卡证据（文字或图片至少一个）</span>
         <textarea id="act-text" rows="3" maxlength="500" placeholder="说说你做了什么，或附上照片"></textarea>
-        <div class="ci-photo-row" id="act-photos">
-          <button type="button" class="photo-add" id="act-add-photo">${window.icon('camera')} 加一张图</button>
-        </div>
+        <div class="activity-evidence"></div>
       </div>`;
 
-    function refreshPhotos() {
-      const row = body.querySelector('#act-photos');
-      const addBtn = row.querySelector('#act-add-photo');
-      const thumbs = row.querySelectorAll('.photo-thumb');
-      thumbs.forEach((t) => t.remove());
-      evidenceIds.forEach((eid) => {
-        const t = document.createElement('div');
-        t.className = 'photo-thumb';
-        t.style.backgroundImage = `url("/api/file/${eid}")`;
-        row.insertBefore(t, addBtn);
-      });
-    }
-
-    body.querySelector('#act-add-photo').addEventListener('click', async () => {
-      const input = document.createElement('input');
-      input.type = 'file';
-      input.accept = 'image/*';
-      input.addEventListener('change', async () => {
-        const f = input.files && input.files[0];
-        if (!f) return;
-        if (f.size > 10 * 1024 * 1024) { UI.toast('图片别超过 10MB', 'warn'); return; }
-        try {
-          const up = await api.upload(f, 'evidence');
-          evidenceIds.push(up.id);
-          refreshPhotos();
-        } catch (e) { UI.toast(e.message, 'err'); }
-      });
-      input.click();
-    });
-
-    let submitted = false;
+    let evidence;
     UI.sheet({
-      title: '活动打卡',
-      body,
-      actions: [
-        {
-          label: '提交打卡',
-          kind: 'primary big',
-          async onClick(close) {
-            if (submitted) return;
-            submitted = true;
-            evidenceText = body.querySelector('#act-text').value.trim();
-            if (!evidenceText && !evidenceIds.length) {
-              submitted = false;
-              UI.toast('证据不能为空（文字或图片至少一个）', 'warn');
-              return;
-            }
-            try {
-              await api.post(`/api/activities/${activityId}/checkin`, { evidenceText, evidenceIds });
-              close();
-              UI.toast('打卡已提交，等学校审核', 'ok');
-              ActivitiesPage.refresh();
-            } catch (e) {
-              submitted = false;
-              UI.toast(e.message, 'err');
-            }
-          },
-        },
-      ],
+      title: '活动打卡', body,
+      actions: [{ label: '提交打卡', kind: 'primary big', onClick: close => evidence.submit(close) }],
+      onClose: () => evidence.dispose(),
+    });
+    evidence = window.ActivityEvidence.mount({
+      host: body.querySelector('.activity-evidence'), note: body.querySelector('#act-text'),
+      submit: body.closest('.sheet-panel').querySelector('.sheet-action'),
+      notify: msg => UI.toast(msg, 'err'),
+      send: data => api.post(`/api/activities/${activityId}/checkin`, data),
+      onSuccess(close) {
+        close();
+        UI.toast('打卡已提交，等学校审核', 'ok');
+        ActivitiesPage.refresh();
+      },
     });
   },
 };

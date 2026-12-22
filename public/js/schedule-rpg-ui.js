@@ -68,6 +68,7 @@
       status: it.status || '',
     };
     if (kind === 'todo') {
+      g.activityId = it.activityId ?? null;
       g.note = it.note || '';
       g.dueDate = it.dueDate || null;
       g.dateTag = it.dateTag || 'anytime';
@@ -134,6 +135,7 @@
       return '';
     }
     if (item.kind === 'daily' && item.streak >= 3) return `<i class="qc-tag fire">连 ${item.streak}</i>`;
+    if (item.kind === 'todo' && item.activityId) return '<i class="qc-tag">学院活动</i>';
     if (item.kind === 'todo' && item.dueDate && item.dueDate < todayStr()) return '<i class="qc-tag wait">逾期</i>';
     return '';
   }
@@ -142,7 +144,7 @@
     if (item.kind === 'todo') {
       return [
         `${item.estimatedMinutes || 30}′`,
-        item.dueDate ? `截 ${fmtMD(item.dueDate)}` : '随时',
+        item.dueDate ? `${item.activityId ? '安排' : '截'} ${fmtMD(item.dueDate)}` : '随时',
       ].join(' · ');
     }
     if (item.kind === 'daily') {
