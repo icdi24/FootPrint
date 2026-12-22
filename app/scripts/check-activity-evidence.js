@@ -34,7 +34,8 @@ async function main() {
       app.use('/api', require('../src/routes/' + name)(db, dir));
     }
     app.use(express.static(path.resolve(__dirname, '../../public')));
-    app.use((err,req,res,next) => res.status(err.status || 500).json({ error: err.message }));
+    // 和实际入口一致，未被路由处理的异常一律记为 500。
+    app.use((err,req,res,next) => res.status(500).json({ error: '服务器开小差了' }));
     server = app.listen(0,'127.0.0.1');
     await once(server,'listening');
     const base = 'http://127.0.0.1:' + server.address().port;
@@ -52,6 +53,7 @@ async function main() {
     }
     const {activityId, todoId} = await join('晨读');
     assert.ok(activityId && todoId);
+    await call('activities/'+activityId+'/join',{},400);
     const pool = await call('schedule/pool');
     assert.equal(pool.pool[0].activityId, activityId);
     await call('todos/'+todoId,{title:'改名'},400,'PATCH');
@@ -89,7 +91,8 @@ async function main() {
     const file = await fetch(base+'/api/file/'+id,{headers:{fixture:'review'}});
     assert.deepEqual(Buffer.from(await file.arrayBuffer()),png);
     await call(reviewPath+retry.checkinId+'/approve',{},200,'POST',true);
-    await call(route,{evidenceText:'重复'},409);
+    const duplicate = await call(route,{evidenceText:'重复'},409);
+    assert.match(duplicate.error,/待审或通过/);
     console.log('PASS: official cards, scheduling, duplicate submissions, rejection and resubmit, reviewer image, approval');
     if (process.argv.includes('--browser')) await browsers(base,join);
   } finally {

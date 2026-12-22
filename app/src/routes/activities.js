@@ -209,5 +209,10 @@ module.exports = function activitiesRoutes(db) {
     } catch (e) { next(e); }
   });
 
+  // tx 回滚后再返回活动业务错误；其余异常仍交给全局 500 处理。
+  r.use((err, req, res, next) => {
+    if (res.headersSent || ![400, 404, 409].includes(err.status)) return next(err);
+    res.status(err.status).json({ error: err.message });
+  });
   return r;
 };
