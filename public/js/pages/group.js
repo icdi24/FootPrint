@@ -1,5 +1,5 @@
 // 单组详情：成员 / 申请审核 / 共同目标 / 打卡贡献 / 进度 / 贡献榜 / 退出解散。
-const ORG_TYPE_LABEL = { class: '班级', club: '社团', college: '学院' };
+// 复用 groups.js 中的小组类型名称，两个 classic script 共享全局作用域。
 const GroupDetail = {
   groupId: null,
   onChanged: null,
