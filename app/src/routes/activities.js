@@ -1,3 +1,4 @@
+const { tx } = require('../db');
 // 学院活动：官方活动 / 参加 / 打卡 / 审核。审核通过自动发校园积分（activity_reward）。
 const express = require('express');
 const { makeMiddleware } = require('../middleware');
@@ -150,35 +151,42 @@ module.exports = function activitiesRoutes(db) {
   // 审核通过：自动发校园积分 + 入审计
   r.post('/activities/:id/checkins/:checkinId/approve', mw.requireUser, mw.requireCampusAdmin, async (req, res, next) => {
     try {
-      const a = await db.get('SELECT * FROM activities WHERE id = ?', [Number(req.params.id) || 0]);
-      if (!a) return res.status(404).json({ error: '活动不存在' });
-      const c = await db.get('SELECT * FROM activity_checkins WHERE id = ? AND activity_id = ?', [Number(req.params.checkinId) || 0, a.id]);
-      if (!c) return res.status(404).json({ error: '打卡不存在' });
-      if (c.status !== 'pending') return res.status(400).json({ error: '当前状态不能审核' });
-      await db.run("UPDATE activity_checkins SET status = 'approved', reviewed_by = ?, reviewed_at = ? WHERE id = ?", [req.user.id, nowIso(), c.id]);
-      const reward = Number(a.points_reward);
-      if (reward > 0) {
-        await grantCampusPoints(db, { userId: c.user_id, amount: reward, type: 'activity_reward', note: `活动「${a.title}」打卡奖励` });
-      }
-      const audit = await campusAudit(db, { actorId: req.user.id, action: 'approve', targetUserId: c.user_id, amount: reward, refType: 'activity_checkin', refId: c.id, reason: a.title });
-      log.log('activity_approve', `${req.user.login_name} 通过活动打卡 #${c.id}`);
-      res.json({ ok: true, reward, auditId: audit.id });
+      const result = await tx(db, async (conn) => {
+        const a = await conn.get('SELECT * FROM activities WHERE id = ?', [Number(req.params.id) || 0]);
+        if (!a) throw Object.assign(new Error('活动不存在'), { status: 404 });
+        const c = await conn.get('SELECT * FROM activity_checkins WHERE id = ? AND activity_id = ? FOR UPDATE', [Number(req.params.checkinId) || 0, a.id]);
+        if (!c) throw Object.assign(new Error('打卡不存在'), { status: 404 });
+        if (c.status !== 'pending') throw Object.assign(new Error('当前状态不能审核'), { status: 400 });
+        await conn.run("UPDATE activity_checkins SET status = 'approved', reviewed_by = ?, reviewed_at = ? WHERE id = ?", [req.user.id, nowIso(), c.id]);
+        const reward = Number(a.points_reward);
+        if (reward > 0) {
+          await grantCampusPoints(conn, { userId: c.user_id, amount: reward, type: 'activity_reward', refType: 'activity_checkin', refId: c.id, note: `活动「${a.title}」打卡奖励` });
+        }
+        const audit = await campusAudit(conn, { actorId: req.user.id, action: 'approve', targetUserId: c.user_id, amount: reward, refType: 'activity_checkin', refId: c.id, reason: a.title });
+        return { ok: true, reward, auditId: audit.id };
+      });
+      log.log('activity_approve', `${req.user.login_name} 通过活动打卡 #${req.params.checkinId}`);
+      res.json(result);
     } catch (e) { next(e); }
   });
 
   // 驳回（可重交）
   r.post('/activities/:id/checkins/:checkinId/reject', mw.requireUser, mw.requireCampusAdmin, async (req, res, next) => {
     try {
-      const a = await db.get('SELECT * FROM activities WHERE id = ?', [Number(req.params.id) || 0]);
-      if (!a) return res.status(404).json({ error: '活动不存在' });
-      const c = await db.get('SELECT * FROM activity_checkins WHERE id = ? AND activity_id = ?', [Number(req.params.checkinId) || 0, a.id]);
-      if (!c) return res.status(404).json({ error: '打卡不存在' });
-      if (c.status !== 'pending') return res.status(400).json({ error: '当前状态不能审核' });
-      const reason = String((req.body && req.body.reason) || '').trim().slice(0, 200);
-      await db.run("UPDATE activity_checkins SET status = 'rejected', reason = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?", [reason, req.user.id, nowIso(), c.id]);
-      await campusAudit(db, { actorId: req.user.id, action: 'reject', targetUserId: c.user_id, refType: 'activity_checkin', refId: c.id, reason: reason || a.title });
-      log.log('activity_reject', `${req.user.login_name} 驳回活动打卡 #${c.id}`);
-      res.json({ ok: true });
+      const result = await tx(db, async (conn) => {
+        const a = await conn.get('SELECT * FROM activities WHERE id = ?', [Number(req.params.id) || 0]);
+        if (!a) throw Object.assign(new Error('活动不存在'), { status: 404 });
+        const c = await conn.get('SELECT * FROM activity_checkins WHERE id = ? AND activity_id = ? FOR UPDATE', [Number(req.params.checkinId) || 0, a.id]);
+        if (!c) throw Object.assign(new Error('打卡不存在'), { status: 404 });
+        if (c.status !== 'pending') throw Object.assign(new Error('当前状态不能审核'), { status: 400 });
+        const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 200) : '';
+        if (!reason) throw Object.assign(new Error('驳回理由必填'), { status: 400 });
+        await conn.run("UPDATE activity_checkins SET status = 'rejected', reason = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?", [reason, req.user.id, nowIso(), c.id]);
+        const audit = await campusAudit(conn, { actorId: req.user.id, action: 'reject', targetUserId: c.user_id, refType: 'activity_checkin', refId: c.id, reason: reason || a.title });
+        return { ok: true, auditId: audit.id };
+      });
+      log.log('activity_reject', `${req.user.login_name} 驳回活动打卡 #${req.params.checkinId}`);
+      res.json(result);
     } catch (e) { next(e); }
   });
 

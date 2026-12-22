@@ -129,10 +129,14 @@ module.exports = function campusRoutes(db) {
       if (!note) return res.status(400).json({ error: '发放备注（note）必填' });
       const target = await db.get('SELECT id, login_name, nickname FROM users WHERE id = ?', [userId]);
       if (!target) return res.status(404).json({ error: '用户不存在' });
-      const result = await grantCampusPoints(db, { userId, amount, type: 'school_grant', note });
-      await campusAudit(db, { actorId: req.user.id, action: 'grant', targetUserId: userId, amount, refId: result.id, reason: note });
+      const result = await tx(db, async (c) => {
+        const entry = await grantCampusPoints(c, { userId, amount, type: 'school_grant', note });
+        const audit = await campusAudit(c, { actorId: req.user.id, action: 'grant', targetUserId: userId,
+          amount, refType: 'campus_ledger', refId: entry.id, reason: note });
+        return { ...entry, auditId: audit.id };
+      });
       log.log('campus_grant', `学校向 ${target.login_name || target.nickname} 发放 ${amount} 校园积分`);
-      res.json({ ok: true, balance: result.balanceAfter });
+      res.json({ ok: true, balance: result.balanceAfter, auditId: result.auditId });
     } catch (e) { next(e); }
   });
 
@@ -145,17 +149,68 @@ module.exports = function campusRoutes(db) {
       const refId = Number(b.refId) || 0;
       const reason = String(b.reason || '').trim();
       if (!reason) return res.status(400).json({ error: '冲销理由（reason）必填' });
-      const target = await db.get('SELECT id FROM users WHERE id = ?', [userId]);
-      if (!target) return res.status(404).json({ error: '用户不存在' });
-      // school_reviewer 只能冲自己过审的流水：refId 必填且必须是自己的 approve 审计（堵 refId=0 绕过洞）
-      if (req.user.role === 'school_reviewer') {
-        if (!refId) return res.status(400).json({ error: '审核员冲销需提供原过审流水的 refId' });
-        const orig = await db.get('SELECT id FROM campus_audit WHERE id = ? AND action = ? AND actor_id = ?', [refId, 'approve', req.user.id]);
-        if (!orig) return res.status(403).json({ error: '只能冲销自己过审的流水' });
+      if (![userId, amount, refId].every(validId)) {
+        return res.status(400).json({ error: '学生、金额和原审计 refId 必须为正整数' });
       }
-      const result = await voidCampusPoints(db, { userId, amount, reason, actorId: req.user.id, refId });
+      const result = await tx(db, async (c) => {
+        const orig = await c.get("SELECT * FROM campus_audit WHERE id = ? AND action IN ('approve','grant') FOR UPDATE", [refId]);
+        if (!orig || orig.target_user_id !== userId) {
+          throw Object.assign(new Error('原审计记录与学生不匹配'), { status: 400 });
+        }
+        if (req.user.role !== 'admin' && (orig.action !== 'approve' || orig.actor_id !== req.user.id)) {
+          throw Object.assign(new Error('只能冲销自己过审的流水'), { status: 403 });
+        }
+        // 旧版冲销也传审计 ID，但 ref_type 误标为 campus_ledger。
+        const used = await c.get("SELECT COALESCE(SUM(amount),0) AS total FROM campus_audit WHERE action='void' AND ref_id=? AND target_user_id=?", [refId, userId]);
+        if (amount > Number(orig.amount) - Number(used.total)) {
+          throw Object.assign(new Error('超过该记录剩余可冲销金额'), { status: 400 });
+        }
+        return voidCampusPoints(c, { userId, amount, reason, actorId: req.user.id, refId });
+      });
       log.log('campus_void', `${req.user.login_name} 冲销 ${userId} 的 ${amount} 校园积分`);
-      res.json({ ok: true, balance: result.balanceAfter });
+      res.json({ ok: true, balance: result.balanceAfter, auditId: result.auditId });
+    } catch (e) { next(e); }
+  });
+
+  function validId(n) {
+    return Number.isInteger(n) && n > 0 && n <= 2147483647;
+  }
+
+  r.get('/campus/admin/audit', mw.requireUser, mw.requireCampusAdmin, async (req, res, next) => {
+    try {
+      const { action, userId, beforeId, limit = '50' } = req.query;
+      const where = [];
+      const params = [];
+      if (req.user.role !== 'admin') {
+        where.push('actor_id = ?');
+        params.push(req.user.id);
+      }
+      if (action !== undefined) {
+        if (!['approve', 'reject', 'grant', 'void'].includes(action)) {
+          return res.status(400).json({ error: '未知审计动作' });
+        }
+        where.push('action = ?');
+        params.push(action);
+      }
+      for (const [value, clause] of [[userId, 'target_user_id = ?'], [beforeId, 'id < ?'], [limit, 'LIMIT']]) {
+        if (value === undefined) continue;
+        if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value) || !validId(Number(value))) {
+          return res.status(400).json({ error: '审计查询参数需为正整数' });
+        }
+        if (clause !== 'LIMIT') {
+          where.push(clause);
+          params.push(Number(value));
+        }
+      }
+      const size = Number(limit);
+      if (size > 100) return res.status(400).json({ error: '每页最多 100 条' });
+      const condition = where.length ? ' WHERE ' + where.join(' AND ') : '';
+      const rows = await db.all(
+        'SELECT id AS "auditId", actor_id AS "actorId", action, target_user_id AS "targetUserId", amount, ' +
+        'ref_type AS "refType", ref_id AS "refId", reason, created_at AS "createdAt" FROM campus_audit' +
+        condition + ' ORDER BY id DESC LIMIT ?', [...params, size + 1]);
+      const items = rows.slice(0, size);
+      res.json({ items, nextBeforeId: rows.length > size ? items.at(-1).auditId : null });
     } catch (e) { next(e); }
   });
 
