@@ -2775,6 +2775,16 @@ button.zf-fab:not(:disabled):hover:not(:active):not(.longpressing) { z-index: 60
   text-decoration: none;
   letter-spacing: .3px;
 }
+.site-footer-police {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.site-footer-police img {
+  flex: 0 0 20px;
+}
 .site-footer-link:hover,
 .site-footer-link:active {
   color: var(--ink);

@@ -28,6 +28,7 @@ const AuthPage = (() => {
         <div class="auth-card" id="auth-card"></div>
         <footer class="site-footer site-footer-auth" aria-label="网站备案信息">
           <a class="site-footer-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">粤ICP备2026202660号</a>
+          <a class="site-footer-link site-footer-police" href="https://beian.mps.gov.cn/#/query/webSearch?code=44122302000094" target="_blank" rel="noopener noreferrer"><img src="/assets/icons/beian.png" alt="" width="20" height="20"/>粤公网安备44122302000094号</a>
         </footer>
       </div>`;
     const card = root.querySelector('#auth-card');
