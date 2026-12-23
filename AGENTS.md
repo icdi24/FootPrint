@@ -360,6 +360,7 @@ node sites/build.mjs https://api.example.com
 |---|---|---|
 | 手机小组详情无法打开 | group.js 与 groups.js 在同一页面重复声明全局常量 | 先加载 groups.js，详情页复用 ORG_TYPE_LABEL，运行浏览器回归检查 GroupDetail |
 | 打卡漏图或重复提交 | 图片返回前点提交或连续点击 | 两端共用 activity-evidence.js，失败项须重试或移除，服务端按报名记录串行处理 |
+| 桌面上传重试缺幂等键 | API 对象末尾同名 upload 覆盖前面的幂等实现 | 保留唯一上传方法并接入学院队列取消信号；用 check-desktop-upload.js 加载完整脚本，模拟入库后丢响应，核对回执、行数与文件数 |
 | 重复打卡意外返回 500 | 入口会将未处理异常统一转成 500 | 活动路由在事务回滚后处理业务错误，回归脚本保留入口的 500 兜底，检查重复提交为 409 |
 | 冲销表单默认值 0 被拒 | 原审计 ID 必填 | 从 GET /api/campus/admin/audit 取原记录 auditId，填入冲销 refId，不用打卡 ID 或流水 ID |
 | 子代理说改完了，一编译 30 条错误 | 把「打算做」当成「已经做」 | 只认编译绿、截图、数据一致三样证据 |

@@ -81,7 +81,7 @@
     put: (p, b) => request('PUT', p, b === undefined ? {} : b),
     patch: (p, b) => request('PATCH', p, b === undefined ? {} : b),
     del: (p) => request('DELETE', p),
-    async upload(file, kind = 'evidence') {
+    async upload(file, kind = 'evidence', signal) {
       const startedGeneration = generation;
       let operations = uploadOperations.get(file);
       if (!operations) uploadOperations.set(file, operations = new Map());
@@ -91,6 +91,9 @@
       if (ext === 'jpeg') ext = 'jpg';
       if (!['jpg', 'png', 'webp', 'gif'].includes(ext)) ext = 'jpg';
       const controller = new AbortController();
+      const abort = () => controller.abort();
+      if (signal?.aborted) abort();
+      else signal?.addEventListener('abort', abort, { once: true });
       pending.add(controller);
       try {
         const response = await fetch(`${BASE}/uploads?ext=${ext}&kind=${encodeURIComponent(kind)}`, {
@@ -103,7 +106,10 @@
         if (!data.id) throw new ApiError(0, '上传回执不完整，请重试');
         operations.delete(kind);
         return data;
-      } finally { pending.delete(controller); }
+      } finally {
+        signal?.removeEventListener('abort', abort);
+        pending.delete(controller);
+      }
     },
 
     /* ── 账号 ── */
@@ -226,8 +232,6 @@
     deleteBlock: (id, revision) => api.del(`/schedule/blocks/${id}?revision=${encodeURIComponent(revision)}`),
     importDaily: (date) => api.post('/schedule/import-daily', date ? { date } : {}),
 
-    /* ── 图片上传（证据图，复用 PUT /api/uploads）── */
-    upload: (file, kind, signal) => window.ActivityEvidence.upload(file, kind, signal),
   };
 
   window.FP_API = api;
