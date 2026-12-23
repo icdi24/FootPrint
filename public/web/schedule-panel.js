@@ -30,7 +30,7 @@
       state.blocks = (range.blocks || []).map((b) => ({
         id: b.id, sourceType: b.sourceType, sourceId: b.sourceId, activityId: b.activityId,
         title: b.title, note: b.note, startMin: b.startMin, durationMin: b.durationMin,
-        done: !!b.done, remind: !!b.remind,
+        done: !!b.done, remind: !!b.remind, revision: b.revision,
       }));
       state.pool = pool.pool || [];
     } catch (_) { state.blocks = []; state.pool = []; }
@@ -45,12 +45,15 @@
     const grid = $('#schGrid'); const wrap = $('#schScrollWrap');
     const keepZoom = !!(timeline && timeline.segstate && timeline.segstate.zoomed);
     const zoomCenter = keepZoom ? timeline.segstate.zoomCenter : null;
+    if (handDrag) { handDrag.destroy(); handDrag = null; }
+    if (timeline) { timeline.destroy(); timeline = null; }
     // 桌面工作台：默认窗口 07:00–24:00（17h），按 1280×900 首屏余量自适应 30–34px/h 一整块完整可见
     const pxH = fitPxPerHour(wrap);
     if (grid && window.SCH_TIMELINE) {
       timeline = SCH_TIMELINE.mount(grid, {
         date: state.date, blocks: state.blocks, api: makeApi(),
         scrollParent: wrap, pxPerHour: pxH, onChange: () => refresh(),
+        onError: (err) => toast(err.message || '保存失败', true),
         onTap: (b) => openDetail(b),
         onDrop: (todoId, start, dur) => placeAt(todoId, start, dur),
         readOnly: isGuest,
@@ -112,7 +115,7 @@
     return {
       updateBlock: (id, patch) => A.updateBlock(id, patch),
       createBlock: (payload) => A.createBlock(payload),
-      deleteBlock: (id) => A.deleteBlock(id),
+      deleteBlock: (id, revision) => A.deleteBlock(id, revision),
     };
   }
 
@@ -218,9 +221,20 @@
         <button class="wood-btn" type="button" data-ok>创建</button>
       </div></div>`;
     layer.appendChild(back);
-    requestAnimationFrame(() => back.classList.add('is-on'));
-    const close = () => { back.classList.remove('is-on'); setTimeout(() => back.remove(), 220); };
-    back.addEventListener('click', (e) => { if (e.target === back) close(); });
+    let closed = false, pressedBackdrop = false;
+    const showFrame = requestAnimationFrame(() => { if (!closed) back.classList.add('is-on'); });
+    const close = () => {
+      if (closed) return;
+      closed = true; cancelAnimationFrame(showFrame);
+      back.classList.remove('is-on'); setTimeout(() => back.remove(), 220);
+    };
+    back.addEventListener('pointerdown', (e) => { pressedBackdrop = e.target === back; });
+    back.addEventListener('pointercancel', () => { pressedBackdrop = false; });
+    back.addEventListener('click', (e) => {
+      // Only a gesture begun on this backdrop can dismiss it.
+      if (e.target === back && pressedBackdrop) close();
+      pressedBackdrop = false;
+    });
     back.querySelector('[data-cancel]').addEventListener('click', close);
     back.querySelector('[data-ok]').addEventListener('click', async () => {
       const title = back.querySelector('#qcTitle').value.trim();
@@ -257,17 +271,28 @@
         <button class="wood-btn wood-btn-danger" type="button" data-del>删除</button>
       </div></div>`;
     layer.appendChild(back);
-    requestAnimationFrame(() => back.classList.add('is-on'));
-    const close = () => { back.classList.remove('is-on'); setTimeout(() => back.remove(), 220); };
-    back.addEventListener('click', (e) => { if (e.target === back) close(); });
+    let closed = false, pressedBackdrop = false;
+    const showFrame = requestAnimationFrame(() => { if (!closed) back.classList.add('is-on'); });
+    const close = () => {
+      if (closed) return;
+      closed = true; cancelAnimationFrame(showFrame);
+      back.classList.remove('is-on'); setTimeout(() => back.remove(), 220);
+    };
+    back.addEventListener('pointerdown', (e) => { pressedBackdrop = e.target === back; });
+    back.addEventListener('pointercancel', () => { pressedBackdrop = false; });
+    back.addEventListener('click', (e) => {
+      // Only a gesture begun on this backdrop can dismiss it.
+      if (e.target === back && pressedBackdrop) close();
+      pressedBackdrop = false;
+    });
     back.querySelector('[data-cancel]').addEventListener('click', close);
     back.querySelector('[data-toggle]').addEventListener('click', async () => {
-      try { await A.updateBlock(block.id, { done: !block.done }); close(); await refresh(); }
+      try { await A.updateBlock(block.id, { done: !block.done, revision: block.revision }); close(); await refresh(); }
       catch (e) { toast(e.message || '失败', true); }
     });
     back.querySelector('[data-del]').addEventListener('click', async () => {
       if (!confirm('删除这个时间块？')) return;
-      try { await A.deleteBlock(block.id); close(); await refresh(); }
+      try { await A.deleteBlock(block.id, block.revision); close(); await refresh(); }
       catch (e) { toast(e.message || '删除失败', true); }
     });
   }
@@ -285,7 +310,11 @@
     render();
   }
 
-  window.FP_SCH_PANEL = { refresh, state };
+  function destroy() {
+    if (handDrag) { handDrag.destroy(); handDrag = null; }
+    if (timeline) { timeline.destroy(); timeline = null; }
+  }
+  window.FP_SCH_PANEL = { refresh, state, destroy };
   // 首次进入今日页时自动渲染
   document.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => { if (!window.FP_API) return; refresh().catch(() => {}); }, 600);

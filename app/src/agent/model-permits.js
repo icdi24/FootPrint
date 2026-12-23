@@ -12,6 +12,7 @@ async function acquireModelPermit(db, signal) {
     pool = new Pool({ connectionString: db.pool.options.connectionString, max: 4,
       connectionTimeoutMillis: 3000, idleTimeoutMillis: 10000, allowExitOnIdle: true });
     pool.on('error', () => {});
+    require('../lifecycle').lifecycle.pool(pool);
     pools.set(db.pool, pool);
   }
   const client = await pool.connect();

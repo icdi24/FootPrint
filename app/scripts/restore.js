@@ -21,21 +21,25 @@ const DATABASE_URL = process.env.DATABASE_URL || 'postgres://postgres:footprint_
     process.exit(1);
   }
   const json = fs.readFileSync(file, 'utf8');
-  const db = await openDb(DATABASE_URL);
+  require('../src/write-guard').assertWriteAllowed({ offline: true });
+  await require('../src/deletion-journal').withDeletionJournal(DATA_DIR, async (journal) => {
+  const db = await openDb(DATABASE_URL, journal);
   logMod.init(path.join(DATA_DIR, 'logs'));
   try {
     const cnt = await db.get('SELECT COUNT(*) AS c FROM users');
     if (Number(cnt.c) > 0 && process.env.FORCE_RESTORE !== '1') {
       console.error(`当前库已有 ${cnt.c} 个账号，拒绝恢复（恢复会整表替换所有账号与业务数据）。`);
       console.error('确需覆盖请先备份，然后设 FORCE_RESTORE=1 重试。');
-      process.exit(1);
+      throw new Error('非空数据库恢复未授权');
     }
     await restoreFromJson(db, json, DATA_DIR);
     logMod.log('restore', `从 ${file} 恢复数据`);
     console.log('恢复完成。业务数据已替换。');
-    process.exit(0);
+    process.exitCode = 0;
   } catch (e) {
     console.error('恢复失败：' + e.message);
-    process.exit(1);
+    process.exitCode = 1;
   }
-})();
+  finally { await db.pool.end(); }
+  });
+})().catch(e => { console.error('恢复失败：' + e.message); process.exitCode = 1; });

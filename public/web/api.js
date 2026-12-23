@@ -8,8 +8,10 @@
   let generation = 0;
   let historyGeneration = 0;
   const pending = new Set();
+  let uploadOperations = new WeakMap();
   function invalidateSession(broadcast = true) {
     generation += 1;
+    uploadOperations = new WeakMap();
     for (const controller of pending) controller.abort();
     pending.clear();
     if (broadcast) try { localStorage.setItem('footprint.auth-change', crypto.randomUUID()); } catch (_) { /* 页面内隔离仍生效 */ }
@@ -79,6 +81,30 @@
     put: (p, b) => request('PUT', p, b === undefined ? {} : b),
     patch: (p, b) => request('PATCH', p, b === undefined ? {} : b),
     del: (p) => request('DELETE', p),
+    async upload(file, kind = 'evidence') {
+      const startedGeneration = generation;
+      let operations = uploadOperations.get(file);
+      if (!operations) uploadOperations.set(file, operations = new Map());
+      const key = operations.get(kind) || Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
+      operations.set(kind, key);
+      let ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+      if (ext === 'jpeg') ext = 'jpg';
+      if (!['jpg', 'png', 'webp', 'gif'].includes(ext)) ext = 'jpg';
+      const controller = new AbortController();
+      pending.add(controller);
+      try {
+        const response = await fetch(`${BASE}/uploads?ext=${ext}&kind=${encodeURIComponent(kind)}`, {
+          method: 'PUT', body: file, credentials: FP.cred, signal: controller.signal,
+          headers: { 'Idempotency-Key': key, 'Content-Type': 'application/octet-stream' },
+        });
+        const data = await response.json();
+        if (startedGeneration !== generation) throw new ApiError(0, '登录状态已变化');
+        if (!response.ok) throw new ApiError(response.status, data.error || '上传失败', data);
+        if (!data.id) throw new ApiError(0, '上传回执不完整，请重试');
+        operations.delete(kind);
+        return data;
+      } finally { pending.delete(controller); }
+    },
 
     /* ── 账号 ── */
     bootstrap: () => api.get('/bootstrap'),
@@ -197,7 +223,7 @@
     scheduleGetPool: () => api.get('/schedule/pool'),
     createBlock: (payload) => api.post('/schedule/blocks', payload),
     updateBlock: (id, patch) => api.patch(`/schedule/blocks/${id}`, patch),
-    deleteBlock: (id) => api.del(`/schedule/blocks/${id}`),
+    deleteBlock: (id, revision) => api.del(`/schedule/blocks/${id}?revision=${encodeURIComponent(revision)}`),
     importDaily: (date) => api.post('/schedule/import-daily', date ? { date } : {}),
 
     /* ── 图片上传（证据图，复用 PUT /api/uploads）── */

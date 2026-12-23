@@ -230,6 +230,12 @@ npm start
 
 ### 本地常见问题
 
+修订 B 离线候选的入口需要独立持久 `CONTROL_DIR`、`FOOTPRINT_CONTROL_TOKEN`，并先显式迁移；缺失控制文件只响应维护 503。不能先 docker stop 再等待 HOLD，有限 stop 倒计时会强杀。完整命令、遗留实例锁及首次旧服务门禁见 [修订 B 离线候选](docs/部署运维/修订B离线候选.md)；本地合成回归不等于生产放行。
+
+删除日志同身份同代出现不同边界或 clearedAt 时禁止启动、迁移和恢复；保留原日志，由受审恢复方案裁决，不能取首或最大值。`privacy-deletions.lock` 崩溃遗留不可按超时清理；append 后事务回滚也不得直接再次清理生成冲突，须先处理未决意图。关池期间迟到 unknown/任务必须保留 HOLD，不能由 pool.end 成功覆盖。
+
+维护闸拒绝的503请求不能登记为迟到业务任务，否则 QUIESCENT 会被误降为 HOLD。迁移/恢复 CLI 必须读取 CONTROL_DIR，要求明确 MAINTENANCE/QUIESCENT；FOOTPRINT_OFFLINE_MIGRATION 不覆盖 HOLD，不能绕过预检直接调用备份或重放。
+
 | 现象 | 原因 | 处理 |
 |---|---|---|
 | 3000 端口能开，但接口串到别的服务 | 本机有另一个后端也绑 3000 | 联调改用 34567 等干净端口 |
@@ -329,6 +335,8 @@ curl http://127.0.0.1:3201/healthz
 
 ### 回滚
 
+排程 V2 扩展库禁止直接切回旧可写服务。先入口维护、停全部实例及后台写者、备份升级后数据，再按 [排程回退演练](docs/部署运维/排程回退演练.md) 安装数据库屏障。旧代码在屏障下启动失败是预期；不得绕过屏障开放旧写入。恢复旧快照必须另行批准新增数据处置。
+
 代码回滚到上一个 commit 重新部署；数据库用部署前的 pg_dump 恢复。恢复前先停应用容器，恢复后再起，避免写入竞争。
 
 ### Qoder Sites 静态包
@@ -363,6 +371,11 @@ node sites/build.mjs https://api.example.com
 | 自定义积分清除不掉 | kotlinx 显式空值省略，后端理解为没传 | 清除时传空字符串，不传 null |
 | 两个 Android 副本 diff 满屏红 | CRLF 与 LF 混用 | 统一行尾，只保留一份源码 |
 | 访客打开聊天提示卡顿或遮罩层叠加 | 手机重复检查登录态并等待动画，桌面浮标可穿过遮罩反复打开提示 | 手机复用页面登录态并即时开合。桌面保持单个提示，遮罩层放在浮标上方 |
+| 日程正常写入全报 409 | Web 丢弃 revision 或删除不传版本 | 加载保留所见版本，所有写入带版本；旧标签页刷新，不自动重放 |
+| 触屏点日程详情瞬关、按钮视口外 | pointerup 同步开层后的兼容 click 命中新遮罩；已关闭弹层的 rAF 又加 show | 遮罩只接受从自身 pointerdown 开始的点击；close 取消入场帧并检查 closed。无重入等待 400ms 后点完成/删除，覆盖滚动及触屏桌面 |
+| 手机小组列表能开但详情未定义 | 两个经典脚本重复声明 ORG_TYPE_LABEL | 详情复用列表脚本常量；实测小组入口并检查 pageerror |
+| 连续拖动请求翻倍、409 无提示 | 桌面重复挂载未销毁监听；共享引擎误用 window.UI（手机 UI 为词法常量） | 同容器自动销毁旧实例，切页与重绘取消手势/动画；两端传 onError。用 `python app/scripts/check-schedule-gestures.py --output 本地证据目录` 跑无头 Chrome（需本机 Selenium 与 Chrome，可传 --driver）；每手势一个 PATCH，过期版本只提示并刷新，不重放 |
+| 收成撤销恢复跨日重叠 / 误拒兄弟段 | 仅按同日查重，未记录兄弟版本 | 在事务锁内按真实日期分钟查重，记录兄弟 id+revision，新增/修改与容量变化拒绝 |
 | adb push 路径被改写 | Git Bash 的 MSYS 路径转换 | 命令前加 MSYS_NO_PATHCONV=1 |
 
 演示账号踩坑：一键登录报「演示账号尚未初始化」，看着像数据没了——根因是口令 12345678 公开，有人登入把「栗子」改名成「小陈」，而 demo-login 按 login_name 查不到；做法是 demo-login 改按固定 id（lizi=1 / abai=2）查找，并在 PATCH /api/me 与 POST /api/login 上禁止演示账号改名和口令登录。

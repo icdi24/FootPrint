@@ -7,13 +7,14 @@ let _notify = () => {};
 let _kick = () => {};
 
 function initWs(server, db) {
-  const wss = new WebSocketServer({ server, path: '/ws' });
+  const { lifecycle } = require('./lifecycle');
+  const wss = new WebSocketServer({ server, path: '/ws', verifyClient: () => lifecycle.state === 'RUNNING' });
   const clients = new Map(); // userId -> Set<ws>
 
   wss.on('connection', (ws, req) => {
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
-    (async () => {
+    lifecycle.run('ws authentication', async () => {
       const cookies = parseCookies(req.headers.cookie);
       const user = await userByToken(db, cookies[COOKIE_NAME]);
       if (!user) return ws.close(4401, 'Unauthorized');
@@ -24,7 +25,7 @@ function initWs(server, db) {
         const s = clients.get(ws.userId);
         if (s) { s.delete(ws); if (!s.size) clients.delete(ws.userId); }
       });
-    })().catch(() => ws.close(4401, 'Unauthorized'));
+    }).catch(() => ws.close(4401, 'Unauthorized'));
   });
 
   // 30s 心跳，清理断网/关标签残留的死连接
@@ -36,6 +37,15 @@ function initWs(server, db) {
     });
   }, 30000);
   wss.on('close', () => clearInterval(interval));
+  lifecycle.stoppers.add(() => {
+    clearInterval(interval);
+    for (const ws of wss.clients) {
+      const done = lifecycle.ticket('ws close');
+      const timer = setTimeout(() => ws.terminate(), 3000);
+      ws.once('close', () => { clearTimeout(timer); done(); });
+      ws.close(1001, 'maintenance');
+    }
+  });
 
   function notifyUser(userId, payload) {
     const set = clients.get(Number(userId));

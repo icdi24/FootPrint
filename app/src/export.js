@@ -41,6 +41,13 @@ const TABLES = [
   // ===== Tab1 日程表 / Tab2 公告板 =====
   'todos',
   'schedule_blocks',
+  'harvest_actions',
+  'schedule_proposals',
+  'schedule_reminder_settings',
+  'schedule_reminders',
+  'groups', 'group_members', 'group_applications', 'group_goals', 'group_contributions', 'group_invites',
+  'campus_point_ledger', 'campus_gifts', 'campus_redemptions', 'campus_audit',
+  'activities', 'activity_members', 'activity_checkins',
 ];
 
 // 不是每张表都有 id 列（goal_milestones / pair_members 是联合主键，settings 主键是 key，
@@ -58,6 +65,10 @@ const ORDER_BY = {
   zoowy_turns: 'user_id, request_id',
   planning_drafts: 'id',
   zoowy_offers: 'id',
+  schedule_reminder_settings: 'user_id',
+  group_members: 'group_id, user_id',
+  group_invites: 'code',
+  activity_members: 'activity_id, user_id',
 };
 
 async function dumpAll(db) {
@@ -107,6 +118,7 @@ async function buildExportZip(db) {
 
 // 从导出 JSON 恢复：先备份当前库，再整表替换（事务内完成）。
 async function restoreFromJson(db, jsonText, dataDir) {
+  return require('./deletion-journal').withDeletionJournal(dataDir, async (journal) => {
   const data = JSON.parse(jsonText);
   if (data?.scope === 'personal' || data?.app === 'footprint-personal') {
     throw new Error('个人导出不能用于全库恢复，请选择管理员的完整备份');
@@ -114,11 +126,13 @@ async function restoreFromJson(db, jsonText, dataDir) {
   if (!data || data.app !== 'footprint' || !data.tables || typeof data.tables !== 'object') {
     throw new Error('不是荔程碑的导出文件（缺少 app/tables 标记）');
   }
-  const { readDeletionJournal, applyHistoryDeletion } = require('./agent/history-privacy');
-  const deletions = readDeletionJournal(dataDir);
+  const { applyHistoryDeletion } = require('./agent/history-privacy');
+  const deletions = journal.entries;
   const { backupNow } = require('./backup');
-  await backupNow(db, dataDir);
+  journal.assertCurrent();
+  await backupNow(db, dataDir, journal);
   await tx(db, async (c) => {
+    journal.assertCurrent();
     // 先清空 sessions / login_attempts：它们不在导出清单（登录态/限流状态不随恢复迁移），
     // 但 sessions 有 FK 指向 users，必须先删掉，否则下面的 DELETE FROM users 会撞外键。
     await c.exec('DELETE FROM sessions');
@@ -137,11 +151,12 @@ async function restoreFromJson(db, jsonText, dataDir) {
         // A backup cannot resume work that belonged to a previous process.
         const restored = t === 'zoowy_turns' && ['running', 'cancelling'].includes(r.state)
           ? { ...r, state: 'failed' } : r;
-        await c.run(sql, cols.map((k) => restored[k]));
+        await c.run(sql, cols.map((k) => t === 'schedule_proposals' && ['options', 'receipt'].includes(k) && restored[k] !== null
+          ? JSON.stringify(restored[k]) : restored[k]));
       }
     }
     // The journal is independent of the backup and must survive database replacement.
-    for (const entry of deletions) await applyHistoryDeletion(c, entry);
+    for (const entry of deletions) { journal.assertCurrent(); await applyHistoryDeletion(c, entry); }
     // 显式 id 插入不会推进 SERIAL 序列，恢复后首次新建目标/兑换/注册会撞主键，这里逐表对齐。
     // 只处理带 id 列的表：pg_get_serial_sequence 对无 id 列的表（pair_members/settings 等）会直接报错，
     // 故先经 information_schema 确认存在 id 列。
@@ -160,8 +175,10 @@ async function restoreFromJson(db, jsonText, dataDir) {
         await c.exec(`SELECT setval('${seq.s}', 1, false)`);
       }
     }
+    journal.assertCurrent();
   });
   return true;
+  });
 }
 
 module.exports = { dumpAll, buildExportZip, restoreFromJson, TABLES, toCsv };

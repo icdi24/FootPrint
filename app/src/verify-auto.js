@@ -13,11 +13,13 @@ async function autoApproveOverdue(db, logMod) {
     );
     let done = 0;
     for (const v of pending) {
+      if (require('./lifecycle').lifecycle.state !== 'RUNNING') break;
       const g = await db.get('SELECT * FROM goals WHERE id = ?', [v.goal_id]);
       if (!g) continue;
       const { ledgerAdd, tx } = require('./db');
-      await tx(db, async (c) => {
-        await c.run(`UPDATE verifications SET status='approved', decided_at=? WHERE id=?`, [nowIso(), v.id]);
+      const applied = await tx(db, async (c) => {
+        const claim = await c.run(`UPDATE verifications SET status='approved', decided_at=? WHERE id=? AND status='pending'`, [nowIso(), v.id]);
+        if (!claim.changes) return false;
         await c.run(`UPDATE goals SET status='achieved', updated_at=? WHERE id=?`, [nowIso(), g.id]);
         const points = Number(g.total_points) || 0;
         if (points > 0) {
@@ -30,7 +32,9 @@ async function autoApproveOverdue(db, logMod) {
             note: `小目标「${g.title}」超时自动通过`,
           });
         }
+        return true;
       });
+      if (!applied) continue;
       if (logMod) logMod.log('verify_auto', `小目标「${g.title}」超时自动通过 +${g.total_points} 分`);
       done += 1;
     }
@@ -43,9 +47,7 @@ async function autoApproveOverdue(db, logMod) {
 
 // 每 10 分钟检查一次。
 function scheduleAutoApprove(db, logMod) {
-  const tick = () => { autoApproveOverdue(db, logMod); };
-  setInterval(tick, 10 * 60 * 1000);
-  tick();
+  return require('./lifecycle').lifecycle.schedule('auto-approve', () => autoApproveOverdue(db, logMod), 10 * 60 * 1000);
 }
 
 module.exports = { autoApproveOverdue, scheduleAutoApprove, AUTO_APPROVE_HOURS };

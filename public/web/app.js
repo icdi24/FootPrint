@@ -5088,6 +5088,7 @@
     // 旧栏目入口统一映射到「荔行」+ 对应子页签（data-goto 等旧调用点不改）
     if (name === 'wish' || name === 'groups') { store.usSub = name; name = 'us'; }
     if (!titles[name]) return;
+    if (name !== 'today') window.FP_SCH_PANEL?.destroy();
 
     // tab 高亮立刻响应，滑块动画不等人
     document.body.dataset.view = name;
@@ -5101,7 +5102,10 @@
     if (window.scrollY > 0) window.scrollTo(0, 0);
 
     // 直接渲染内容，只靠内容自身的错开进场表达「换了一页」
-    if (name === 'today') mount.innerHTML = '';
+    if (name === 'today') {
+      mount.innerHTML = '';
+      window.FP_SCH_PANEL?.refresh().catch((err) => toast(err.message || '日程加载失败'));
+    }
     else renderView(name);
     growBars(document.querySelector('.main'));
   }

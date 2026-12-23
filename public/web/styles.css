@@ -2977,4 +2977,3 @@ body.is-guest .sch-edit-actions,
 body.is-guest .sch-pool { display: none; }
 body.is-guest .sch-layout { grid-template-columns: minmax(0, 1fr); }
 body.is-guest .sch-guest-actions { display: flex; }
-

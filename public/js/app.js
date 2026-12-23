@@ -109,6 +109,7 @@ const App = (() => {
   function showTab(key) {
     if (US_SUB_KEYS[key]) { state.usSub = US_SUB_KEYS[key]; key = 'us'; }
     if (!pages[key]) return;
+    pages[state.tab]?.destroy?.();
     const prev = TABS.findIndex((t) => t.key === state.tab);
     const next = TABS.findIndex((t) => t.key === key);
     if (stopDeco) { stopDeco(); stopDeco = null; }

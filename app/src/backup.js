@@ -10,11 +10,15 @@ function backupsDir(dataDir) {
 }
 
 // 异步逻辑导出：复用 export 的全表 dump
-async function backupNow(db, dataDir) {
+async function backupNow(db, dataDir, journal) {
+  require('./write-guard').assertWriteAllowed();
+  journal?.assertCurrent();
   const dir = backupsDir(dataDir);
   fs.mkdirSync(dir, { recursive: true });
   const { dumpAll } = require('./export');
   const tables = await dumpAll(db);
+  require('./write-guard').assertWriteAllowed();
+  journal?.assertCurrent();
   const d = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   const name = `app-${d}.json`;
   const payload = JSON.stringify({ app: 'footprint', version: 1, scope: 'full', exportedAt: new Date().toISOString(), tables }, null, 2);
@@ -74,8 +78,7 @@ function scheduleBackup(db, dataDir) {
       }
     } catch (e) { /* 忽略调度错误 */ }
   };
-  setInterval(tick, 5 * 60 * 1000);
-  tick();
+  return require('./lifecycle').lifecycle.schedule('backup', tick, 5 * 60 * 1000);
 }
 
 module.exports = { backupNow, listBackups, hasBackupToday, scheduleBackup, backupsDir };

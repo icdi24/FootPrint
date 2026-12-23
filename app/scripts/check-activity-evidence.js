@@ -67,10 +67,12 @@ async function main() {
     assert.equal(block.activityId,activityId);
     assert.equal((await call('schedule')).blocks[0].activityId,activityId);
     const move = 'schedule/blocks/'+block.id;
-    await call(move,{title:'改名'},400,'PATCH');
-    await call(move,{source_id:normal.todo.id},400,'PATCH');
-    assert.equal((await call(move,{start_min:630},200,'PATCH')).block.activityId,activityId);
-    await call(move,undefined,200,'DELETE');
+    await call(move,{start_min:630},409,'PATCH');
+    await call(move,{title:'改名',revision:block.revision},400,'PATCH');
+    await call(move,{source_id:normal.todo.id,revision:block.revision},400,'PATCH');
+    const moved = (await call(move,{start_min:630,revision:block.revision},200,'PATCH')).block;
+    assert.equal(moved.activityId,activityId);
+    await call(move+'?revision='+moved.revision,undefined,200,'DELETE');
     assert.ok((await call('schedule/pool')).pool.some(t=>t.activityId===activityId));
     const route = 'activities/'+activityId+'/checkin';
     for (const bad of [[null],[0],[9999]]) await call(route,{evidenceText:'记录',evidenceIds:bad},400);

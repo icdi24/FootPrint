@@ -234,14 +234,11 @@ module.exports = function opsRoutes(db, dataDir) {
       if (!ALLOWED_EXT.includes(ext)) return res.status(400).json({ error: '仅支持 jpg/png/webp/gif' });
       const buf = req.body;
       if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: '没有收到图片数据' });
-      fs.mkdirSync(uploadsDir, { recursive: true });
-      const info = await db.run(
-        'INSERT INTO uploads (user_id, kind, ext, created_at) VALUES (?, ?, ?, ?) RETURNING id',
-        [req.user.id, req.query.kind || 'evidence', ext, nowIso()]
-      );
-      const id = Number(info.id);
-      fs.writeFileSync(path.join(uploadsDir, `${id}.${ext}`), buf);
-      res.json({ id, url: `/api/file/${id}` });
+      const result = await require('../upload-store').storeUpload(db, uploadsDir, {
+        userId: req.user.id, key: req.get('Idempotency-Key'),
+        kind: String(req.query.kind || 'evidence'), ext, bytes: buf,
+      });
+      res.json(result);
     } catch (e) { next(e); }
   });
 

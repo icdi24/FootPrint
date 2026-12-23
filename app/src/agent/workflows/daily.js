@@ -124,6 +124,7 @@ function scheduleDaily(db, listUsers) {
         const limit = Number(process.env.AI_DAILY_LIMIT || 50);
         const users = await listUsers();
         for (const u of users) {
+          if (require('../../lifecycle').lifecycle.state !== 'RUNNING') break;
           try {
             const st = await db.get('SELECT daily_enabled FROM user_settings WHERE user_id = ?', [u.id]);
             if (!st || !Number(st.daily_enabled)) continue; // 默认关，用户自行开启
@@ -146,8 +147,7 @@ function scheduleDaily(db, listUsers) {
       }
     } catch (e) { /* 忽略调度错误 */ }
   };
-  setInterval(tick, 5 * 60 * 1000);
-  tick();
+  return require('../../lifecycle').lifecycle.schedule('daily', tick, 5 * 60 * 1000);
 }
 
 function isValidDateStr(s) {
