@@ -2956,6 +2956,16 @@ body[data-view] .shell {
   letter-spacing: .02em;
   transition: color .15s var(--ease);
 }
+.site-footer-police {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.site-footer-police img {
+  flex: 0 0 20px;
+}
 .site-footer-link:hover {
   color: var(--wood-dark);
   text-decoration: underline;
