@@ -6,7 +6,8 @@ const fs = require('fs');
 
 require('./env').loadEnvFile();
 
-const { openDb } = require('./db');
+const { openRuntimeDb } = require('./db');
+const { lifecycle } = require('./lifecycle');
 const { ensureSettings } = require('./points');
 const { makeMiddleware } = require('./middleware');
 const logMod = require('./log');
@@ -22,6 +23,9 @@ const diariesRoutes = require('./routes/diaries');
 const zoowyRoutes = require('./routes/zoowy');
 const todosRoutes = require('./routes/todos');
 const scheduleRoutes = require('./routes/schedule');
+const scheduleAssistantRoutes = require('./routes/schedule-assistant');
+const harvestRoutes = require('./routes/harvest');
+const { startScheduleReminders } = require('./schedule-reminders');
 const { scheduleDaily } = require('./agent/workflows/daily');
 const { scheduleAutoApprove } = require('./verify-auto');
 
@@ -33,8 +37,24 @@ const PORT = Number(process.env.PORT) || 3000;
 const DATABASE_URL = process.env.DATABASE_URL || 'postgres://postgres:footprint_dev_pw@localhost:5432/footprint';
 
 async function main() {
-  const db = await openDb(DATABASE_URL);
-  await require('./agent/history-privacy').reapplyHistoryDeletions(db, DATA_DIR);
+  lifecycle.configure(process.env.CONTROL_DIR ? path.resolve(process.env.CONTROL_DIR) : path.join(ROOT, 'control'));
+  require('./control-server').startControl(lifecycle);
+  for (const signal of ['SIGTERM', 'SIGINT']) process.on(signal, () => {
+    void lifecycle.drain(Number(process.env.DRAIN_TIMEOUT_MS || 90000)).catch(() => lifecycle.holdUnknown('signal drain failed'));
+  });
+  if (lifecycle.state !== 'RUNNING') {
+    http.createServer((req, res) => {
+      res.writeHead(503, { 'Content-Type': 'application/json', Connection: 'close' });
+      res.end(JSON.stringify({ error: '服务维护中', code: 'maintenance' }));
+    }).listen(PORT, process.env.HOST || undefined);
+    return;
+  }
+  const startupDone = lifecycle.ticket('startup');
+  const db = await require('./deletion-journal').withDeletionJournal(DATA_DIR, async () => {
+    const opened = await openRuntimeDb(DATABASE_URL);
+    await require('./agent/history-privacy').reapplyHistoryDeletions(opened, DATA_DIR);
+    return opened;
+  });
   await ensureSettings(db);
   logMod.init(path.join(DATA_DIR, 'logs'));
   logMod.log('boot', `服务启动 dataDir=${DATA_DIR}`);
@@ -53,6 +73,7 @@ async function main() {
   const mw = makeMiddleware(db);
   const app = express();
   app.disable('x-powered-by');
+  app.use(lifecycle.gate.bind(lifecycle));
   app.use(express.json({ limit: '2mb' }));
   app.use(mw.attachUser);
 
@@ -68,6 +89,8 @@ async function main() {
   app.use('/api', zoowyRoutes(db));
   app.use('/api', todosRoutes(db));
   app.use('/api', scheduleRoutes(db));
+  app.use('/api', scheduleAssistantRoutes(db));
+  app.use('/api', harvestRoutes(db));
   app.use('/api', require('./routes/pair')(db));
   app.use('/api', require('./routes/chat')(db));
   app.use('/api', require('./routes/hall')(db));
@@ -79,6 +102,7 @@ async function main() {
 
   // AI 日报定时（P2-#12）：每晚 23:30 两人各一份；幂等，服务重启当天会补跑
   scheduleDaily(db, async () => db.all('SELECT id FROM users'));
+  startScheduleReminders(db, logMod);
 
   // 健康检查（需求 13.5：GET /healthz）
   app.get('/healthz', (req, res) => {
@@ -151,12 +175,14 @@ async function main() {
       return res.status(413).json({ error: '请求体过大' });
     }
     logMod.log('error', String(err && err.stack ? err.stack : err));
-    if (!res.headersSent) res.status(500).json({ error: '服务器开小差了' });
+    if (!res.headersSent) res.status(err.status || 500).json({ error: err.status ? err.message : '服务器开小差了' });
   });
 
   const server = http.createServer(app);
+  lifecycle.wrapStack(app._router.stack);
   require('./ws').initWs(server, db);
   server.listen(PORT, process.env.HOST || undefined, () => {
+    startupDone();
     console.log('');
     console.log('  🐾 荔程碑 V0.1 已启动');
     console.log(`  ➜ 本机访问  http://localhost:${PORT}`);
@@ -169,5 +195,6 @@ async function main() {
 
 main().catch((e) => {
   console.error('启动失败：', e && e.message ? e.message : e);
-  process.exit(1);
+  lifecycle.holdUnknown('startup failed');
+  process.exitCode = 1;
 });

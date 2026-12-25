@@ -6,9 +6,9 @@
 | 唯一真源 | `app/src/agent/` 下的实现（本文描述代码实际行为，不是设计稿） |
 | 拓扑 | **单聊天主线**：chat 走 tool-calling loop；`progress` / `daily` 为后台工作流；`planning` 三件套承担规划草案 |
 | 模型 | **DeepSeek 官方固定端点** `https://api.deepseek.com`，`deepseek-flash` / `deepseek-v4-pro`；只保留部署级 `DEEPSEEK_API_KEY` |
-| 规模 | 13 个工具（注册表）、4 份 `WHITELIST`；chat 白名单 10 个 + 4 个动态提议工具 |
+| 规模 | 13 个工具（注册表）、4 份 `WHITELIST`；chat 白名单 7 个只读工具 + 6 个动态提议工具 |
 | 画像变更 | `profile_changes` 留痕 + `profile_versions` 可回滚，`reportChanges` 控制告知 |
-| 文档状态 | 与代码同步，最后核对 2026-11-08（**v2.0**，分支 `agent-icdi`） |
+| 文档状态 | 2026-12-21 核对 chat 只读白名单、提议确认与正式 flow-v2 门禁；其他章节保留原核对范围 |
 | 校验命令 | `node app/scripts/check-agent-doc.js`、`cd app && npm run check:schema-doc` |
 | 实施计划 | [融合计划-zoowy-v2.md](融合计划-zoowy-v2.md)（6 个决策分支的取舍与理由） |
 | 表结构校验 | [数据库设计实现文档.md](数据库设计实现文档.md) |
@@ -117,7 +117,7 @@ zoowy **不是通用 Agent，也不是多个 Agent**：一条聊天主线 + 两�
 | `ai.js` | 模型客户端（DeepSeek 固定端点）、`AiError` 分类、`ai_calls` 记账、上下文预算断言、`thinking` |
 | `agent/gateway.js` | **唯一的 agent loop**：6 轮 / 12 工具上限 / 60s；轮次超限与超时**降级返回**（`degraded`/`reason`），不抛 500 |
 | `agent/tools.js` | 13 个工具实现 + `WHITELIST` + `applyProfilePatch` 画像管线 + `snapshotPlan` |
-| `agent/workflows/chat.js` | **聊天主线**：requestId 状态机、上下文组装、提议卡片、单条直写、失败补记录、`DEFAULT_PROTOCOL v2` |
+| `agent/workflows/chat.js` | **聊天主线**：requestId 状态机、上下文组装、提议卡片、精确 revision 确认、失败补记录、`DEFAULT_PROTOCOL v3` |
 | `agent/workflows/planning.js` / `planning-rules.js` / `planning-generation.js` | 唯一草案 / 确认 / 写入链路；`big_goal_id` 复用已有大目标；规则模板兜底 + 模型生成强校验 |
 | `agent/workflows/progress.js` / `daily.js` | 后台工作流（验收通过后异步触发 / 23:30 定时），保持写后告知 + 回滚 |
 | `agent/zoowy-turns.js` / `turn-cancel.js` | 任务状态机（`pg_advisory_xact_lock` 原子认领、requestId 幂等、24h 限额、取消、结果回放） |
@@ -206,7 +206,7 @@ Web [public/js/pages/zoowy.js](public/js/pages/zoowy.js)：卡片体系、reques
 > 上面这对标记块是**机器可读清单**，由 [check-agent-doc.js](app/scripts/check-agent-doc.js) 与 `tools.js : IMPLEMENTATIONS` 比对。增删 / 改名工具时必须同步改这里，否则校验脚本非零退出。
 
 `executeTool(db, workflow, userId, name, args)`：先查 `WHITELIST[workflow]`，不在名单直接 `fail`；`ctx = { db, userId, workflow }`，**`userId` 由服务端会话注入，工具参数里不存在该字段**。
-`toolsFor()` 把白名单转成 OpenAI `tools` 格式；chat 主线用 `scopedTools` 动态注入（注册表工具 + 4 个提议工具）。
+`toolsFor()` 把白名单转成 OpenAI `tools` 格式；chat 主线用 `scopedTools` 动态注入（注册表只读工具 + 6 个提议工具）。
 
 **写工具幂等**：`create_big_goal` 同名未归档查重、`create_plan_goal` 同链同名同日期查重、`write_my_diary` 查 `(user_id, diary_date)` + UNIQUE 约束。
 
@@ -217,7 +217,7 @@ Web [public/js/pages/zoowy.js](public/js/pages/zoowy.js)：卡片体系、reques
 | `plan` | 5 | 旧工作流白名单（`/zoowy/plan/*` 路由已删，`patch_my_profile` 已清理） |
 | `progress` | 5 | 含 `patch_my_profile`（后台工作流可直写画像） |
 | `daily` | 8 | 含 `patch_my_profile` |
-| `chat` | **10** | 读 7 个 + 单条直写 3 个；**不含 `patch_my_profile`**（收口成提议） |
+| `chat` | **7** | 仅只读工具；创建目标、画像修改必须提议并由用户确认精确 revision |
 
 <!-- AGENT_WORKFLOWS:START -->
 `plan` `progress` `daily` `chat`
@@ -267,7 +267,7 @@ Web [public/js/pages/zoowy.js](public/js/pages/zoowy.js)：卡片体系、reques
 | 触发 | `POST /api/zoowy/chat`（「我」页 zoowy 弹层），可带 `big_goal_id` |
 | 前置 | `requestId`（8–80 位）、消息 1–2000 字、`aiAvailable()` |
 | 模型 | `runAgentLoop(workflow:'chat', action:'chat_reply')` |
-| 工具 | 注册表 10 个 + 动态提议 4 个 |
+| 工具 | 注册表 7 个只读工具 + 动态提议 6 个 |
 
 流程：
 
@@ -304,7 +304,7 @@ Web [public/js/pages/zoowy.js](public/js/pages/zoowy.js)：卡片体系、reques
 | `POST` | `/api/zoowy/chat` | 聊天主线；强制 `requestId`；返回 `cards` / `profileChanges` / `degraded` |
 | `GET` | `/api/zoowy/messages` | 历史（含 `cards` / `tools` / `profileChanges` / `failed`） |
 | `POST` | `/api/zoowy/turns/:requestId/cancel` | 取消本轮 |
-| `POST` | `/api/zoowy/offers/:id/accept` | 用户点确认 → 事务写入 |
+| `POST` | `/api/zoowy/offers/:id/accept` | 用户点确认并传所见 revision → 事务写入 |
 | `POST` | `/api/zoowy/drafts/:id/confirm` | 应用指定草案版本 |
 | `GET/PUT` | `/api/me/settings` | 只返回 / 接受 `reportChanges` / `dailyEnabled` |
 | `GET` | `/api/me/profile/changes` 等 | 画像变更列表 / 已读 / 版本列表 / 回滚（保留） |
@@ -324,7 +324,7 @@ Web [public/js/pages/zoowy.js](public/js/pages/zoowy.js)：卡片体系、reques
 前端生成 requestId → POST /api/zoowy/chat
   → runChat：ensureSession → 先落 user 消息 → runTurn(claim) → 上下文组装（分级降级）
   → runAgentLoop（6 轮 / 60s）
-      ├─ 注册表工具 → executeTool（白名单分级：读 / 单条直写）
+      ├─ 注册表工具 → executeTool（白名单只读；拒绝聊天直接写入）
       └─ offer_* → zoowy_offers → 卡片
   → commit：落 assistant（meta: tools/profileChanges/degraded）+ 返回 cards
   → 用户点卡片 → POST /zoowy/offers/:id/accept → 事务 applyOffer
@@ -339,6 +339,8 @@ Web [public/js/pages/zoowy.js](public/js/pages/zoowy.js)：卡片体系、reques
 ---
 
 ## 9. 安全边界与可靠性
+
+修订 B 离线候选纳管主池、取消池、模型许可池所有实际实例；progress 在调度 setImmediate 前登记，失败记账也等待完成；回合 poll 与个人导出释放锁独立计入排空。维护仅阻止新接纳，已接纳工作允许收尾；未知提交与真实超时保持 HOLD，不强杀、不自动恢复写入。工具、白名单与业务权限不变。
 
 | 边界 | 实现位置 / 手段 |
 |---|---|
@@ -355,6 +357,8 @@ Web [public/js/pages/zoowy.js](public/js/pages/zoowy.js)：卡片体系、reques
 | 失败降级 | 记账 best-effort；轮次超限 / 超时降级返回不抛 500；chat 失败补 assistant 记录；progress 异步失败不影响验收；daily 单用户失败不影响他人 |
 | 密钥 | 只放服务器 `.env` 的 `DEEPSEEK_API_KEY`；不下发 Web / Android；出站 HTTPS；用户永不填 Key |
 | 隐私 | 画像 / 日报 / 聊天默认仅自己；`shared` 主动分享后才在「我们」页出现摘要 |
+
+清历史删除日志由 `deletion-journal.js` 全量预检并以文件排他锁串行化追加、启动重放、迁移和恢复。身份键为 userCreatedAt/userId/sessionId/generation，同键边界或 clearedAt 冲突时拒绝且保留原日志、保持 HOLD；精确重复幂等。append 已持久而事务回滚后，再次清理不得产生同代不同意图，须先审定恢复原意图，再按递增代次继续。锁覆盖预检到使用，并复核文件字节；外部写者/掉电仍需独立屏障与恢复验证。
 
 ---
 
@@ -391,8 +395,15 @@ Web [public/js/pages/zoowy.js](public/js/pages/zoowy.js)：卡片体系、reques
 
 ## 12. 变更记录
 
+2026-12-21：维护拒绝请求不再进入业务任务登记；迁移、备份、恢复与删除日志应用增加共享 HOLD 否决，合法离线 CLI 要求 MAINTENANCE/QUIESCENT；未增加 AI 权限。
+
+2026-12-21：修复关池期间迟到 HOLD 被覆盖；统一删除日志冲突预检与读写排他锁，增加真实 PG 回滚再清理、正常恢复及冲突双顺序回归；未修改 AI 权限、提示词或工具白名单。
+
+2026-12-21：修订 B 离线候选纳入生命周期排空、派生进度任务和失败记账、poll、三池；未授予 AI 新写权限。生产首次接入仍需独立审查。
+
 | 版本 | 日期 | 分支 | 改动摘要 | 涉及章节 |
 |---|---|---|---|---|
+| 测试契约同步 | 2026-12-21 | `icdi24/cunner` | 正式 flow-v2 对齐既有只读聊天与提议 revision 确认；拒绝直写、缺/错版本拒绝、精确确认、原检查 4–23 及过期零写入均保留或加强；未改运行时权限 | §0、§3、§5.4、§6.1、§7、§8、§12 |
 | v1.0 | 2026-11-07 | `agent-icdi` | 初始建立；§0 维护约定 + 标记块校验脚本；登记 8 条已知差距 | 全文 |
 | v1.1 | 2026-11-07 | `agent-icdi` | 4 工作流画像自动更新、`profile_changes` / `settings.js` / `profileChanges.js`、`reportChanges` 接线、版本回滚 | §1、§3、§4、§5、§6、§7、§8、§9、§11 |
 | v1.2 | 2026-11-07 | `agent-icdi` | 双端「改完告诉用户改了什么」；P0 冒烟 48 项全绿 | §3.3、§7、§11 |

@@ -157,6 +157,7 @@ async function personalDownload(db, userId, res) {
   let locked = false;
   let released = false;
   let downloadTimer;
+  const exportDone = require('./lifecycle').lifecycle.ticket('personal-export release');
   const release = async () => {
     if (released) return;
     released = true;
@@ -166,6 +167,7 @@ async function personalDownload(db, userId, res) {
       if (locked) await client.query('SELECT pg_advisory_unlock(7410,$1)', [userId]);
       client.release();
     } catch { client.release(true); }
+    finally { exportDone(); }
   };
   try {
     const claim = await client.query('SELECT pg_try_advisory_lock(7410,$1) AS acquired', [userId]);

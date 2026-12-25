@@ -36,9 +36,7 @@ function scheduleRetention(db, log) {
     } catch (_) { log.log('agent_cleanup_failed', 'Agent 保留期清理失败，将重试'); }
     finally { running = false; }
   };
-  const timer = setInterval(tick, 60 * 60 * 1000);
-  timer.unref();
-  tick();
+  return require('../lifecycle').lifecycle.schedule('retention', tick, 60 * 60 * 1000);
 }
 
 module.exports = { pruneAgentData, scheduleRetention };

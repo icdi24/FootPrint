@@ -8,6 +8,7 @@ function controlPool(pool) {
     control = new Pool({ connectionString: pool.options.connectionString, max: 1,
       connectionTimeoutMillis: 1000, statement_timeout: 1000, idleTimeoutMillis: 10000, allowExitOnIdle: true });
     control.on('error', () => {});
+    require('../lifecycle').lifecycle.pool(control);
     controls.set(pool, control);
   }
   return control;

@@ -42,12 +42,14 @@ const UI = (() => {
         if (typeof opts.body === 'string') bodyEl.innerHTML = opts.body;
         else bodyEl.appendChild(opts.body);
       }
-      if (!opts.instant) requestAnimationFrame(() => wrap.classList.add('show'));
-
       let closed = false;
+      const showFrame = !opts.instant && requestAnimationFrame(() => {
+        if (!closed) wrap.classList.add('show');
+      });
       function close(result) {
         if (closed) return;
         closed = true;
+        if (showFrame) cancelAnimationFrame(showFrame);
         const remove = () => {
           wrap.remove();
           // 关闭时回调（用于丢弃草稿等）；此前靠 transitionend 监听，
@@ -62,7 +64,15 @@ const UI = (() => {
         }
         resolve(result);
       }
-      wrap.querySelector('.sheet-backdrop').addEventListener('click', () => close(null));
+      const backdrop = wrap.querySelector('.sheet-backdrop');
+      let pressedBackdrop = false;
+      backdrop.addEventListener('pointerdown', () => { pressedBackdrop = true; });
+      backdrop.addEventListener('pointercancel', () => { pressedBackdrop = false; });
+      backdrop.addEventListener('click', () => {
+        // A compatibility click from the opening gesture has no pointerdown here.
+        if (pressedBackdrop) close(null);
+        pressedBackdrop = false;
+      });
       wrap.querySelectorAll('.sheet-action').forEach((btn) => {
         btn.addEventListener('click', () => {
           const a = opts.actions[Number(btn.dataset.idx)];

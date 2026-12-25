@@ -543,10 +543,58 @@ CREATE TABLE IF NOT EXISTS schedule_blocks (
   remind INTEGER NOT NULL DEFAULT 0,            -- 0/1
   done INTEGER NOT NULL DEFAULT 0,              -- 0/1
   deleted_at TEXT,                              -- 软删除，NULL = 未删
+  returned_at TEXT,                             -- 今日收成：退回手牌的时刻，区别于普通删除
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_schedule_blocks_user_date ON schedule_blocks(user_id, block_date);
+
+-- 今日收成：完成/退回的撤销凭证（基于真实前后状态，不复活无关提醒）
+CREATE TABLE IF NOT EXISTS harvest_actions (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  block_id INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  before_state JSONB NOT NULL DEFAULT '{}',
+  after_state JSONB NOT NULL DEFAULT '{}',
+  created_at TEXT NOT NULL,
+  undone_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_harvest_actions_user ON harvest_actions(user_id, created_at DESC);
+
+-- 个人排程预览与应用回执，应用记录可撤销。
+CREATE TABLE IF NOT EXISTS schedule_proposals (
+  id UUID PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  snapshot TEXT NOT NULL,
+  options JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  selected_option TEXT,
+  receipt JSONB,
+  applied_at TIMESTAMPTZ,
+  undone_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_schedule_proposals_user ON schedule_proposals(user_id, applied_at DESC);
+
+CREATE TABLE IF NOT EXISTS schedule_reminder_settings (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  enabled BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+CREATE TABLE IF NOT EXISTS schedule_reminders (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  source_type TEXT NOT NULL CHECK (source_type IN ('todo', 'block')),
+  source_id INTEGER NOT NULL,
+  due_at TIMESTAMPTZ NOT NULL,
+  overdue_at TIMESTAMPTZ NOT NULL,
+  snoozed_until TIMESTAMPTZ,
+  cancelled_at TIMESTAMPTZ,
+  revision INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (user_id, source_type, source_id, due_at, overdue_at)
+);
+CREATE INDEX IF NOT EXISTS idx_schedule_reminders_user ON schedule_reminders(user_id, due_at DESC) WHERE cancelled_at IS NULL;
 
 -- ===== 校园积分：独立账 + 礼品兑换（学院联动方向）=====
 -- 红线：与个人积分 point_ledger 完全隔离，学校发放是校园积分的合法来源，绝不混入个人账。
@@ -649,12 +697,33 @@ CREATE INDEX IF NOT EXISTS idx_activity_checkins_user ON activity_checkins(user_
 `;
 
 // 打开连接池并建表（异步）。
-async function openDb(connString) {
-  const pool = new Pool({ connectionString: connString, max: 10, connectionTimeoutMillis: 3000 });
+async function openDb(connString, journal) {
+  require('./write-guard').assertWriteAllowed();
+  if (!journal) {
+    const path = require('node:path');
+    const dir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, '..', 'data');
+    return require('./deletion-journal').withDeletionJournal(dir, guard => openDb(connString, guard));
+  }
+  journal?.assertCurrent();
+  const pool = require('./lifecycle').lifecycle.pool(new Pool({ connectionString: connString, max: 10, connectionTimeoutMillis: 3000 }));
   // 建表
-  await pool.query(SCHEMA);
+  const migration = await pool.connect();
+  try {
+    await migration.query('BEGIN');
+    await migration.query("SET LOCAL lock_timeout = '5s'");
+    await migration.query("SET LOCAL statement_timeout = '30s'");
+    await migration.query('SELECT pg_advisory_xact_lock(734153, 0)');
+  journal?.assertCurrent();
+  await migration.query(SCHEMA);
+  await migration.query('ALTER TABLE uploads ADD COLUMN IF NOT EXISTS operation_key TEXT');
+  await migration.query('ALTER TABLE uploads ADD COLUMN IF NOT EXISTS content_hash TEXT');
+  await migration.query('ALTER TABLE uploads ADD COLUMN IF NOT EXISTS byte_size BIGINT');
+  await migration.query('CREATE UNIQUE INDEX IF NOT EXISTS uq_upload_operation ON uploads(user_id, operation_key) WHERE operation_key IS NOT NULL');
+  // Reversals do not erase positive source claims. Historical duplicates STOP
+  // migration even when offset; never silently rewrite financial history.
+  await migration.query("CREATE UNIQUE INDEX IF NOT EXISTS uq_stage_credit_source ON point_ledger(user_id, ref_type, ref_id) WHERE type='stage_credit' AND ref_type='verification' AND delta > 0");
   // activities 比 todos 后创建，待两表就绪再建立外键。旧卡无来源 ID，仅在首次迁移时匹配。
-  await pool.query(`
+  await migration.query(`
     DO $migration$
     BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid='todos'::regclass
@@ -676,58 +745,66 @@ async function openDb(connString) {
     END $migration$;
   `);
   // 迁移：老库补 custom_points 字段（幂等）
-  await pool.query('ALTER TABLE goals ADD COLUMN IF NOT EXISTS custom_points INTEGER');
+  await migration.query('ALTER TABLE goals ADD COLUMN IF NOT EXISTS custom_points INTEGER');
+  await migration.query('ALTER TABLE schedule_blocks ADD COLUMN IF NOT EXISTS fixed BOOLEAN NOT NULL DEFAULT TRUE');
+  await migration.query('ALTER TABLE schedule_blocks ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 0');
+  await migration.query('ALTER TABLE todos ADD COLUMN IF NOT EXISTS schedule_deferred_until TEXT');
+  await migration.query('ALTER TABLE schedule_blocks ADD COLUMN IF NOT EXISTS returned_at TEXT');
+  // Only transitions observed by this version establish legacy completion provenance.
+  await migration.query('ALTER TABLE schedule_blocks ADD COLUMN IF NOT EXISTS legacy_completed_at TEXT');
+  await migration.query('ALTER TABLE schedule_blocks ADD COLUMN IF NOT EXISTS legacy_completed_revision INTEGER');
+  await migration.query('ALTER TABLE schedule_reminders ADD COLUMN IF NOT EXISTS cancellation_reason TEXT');
   // 迁移：计划链字段（P0-2，与现有 status 状态机解耦；老目标四列全空 = 不在计划链）
   // 注意：不加 FK —— goals 建表早于 big_goals，纯列也符合本项目 point_ledger 的轻约束风格
-  await pool.query('ALTER TABLE goals ADD COLUMN IF NOT EXISTS big_goal_id INTEGER');
-  await pool.query('ALTER TABLE goals ADD COLUMN IF NOT EXISTS planned_date TEXT');
-  await pool.query('ALTER TABLE goals ADD COLUMN IF NOT EXISTS plan_order INTEGER');
-  await pool.query("ALTER TABLE goals ADD COLUMN IF NOT EXISTS plan_status TEXT");
+  await migration.query('ALTER TABLE goals ADD COLUMN IF NOT EXISTS big_goal_id INTEGER');
+  await migration.query('ALTER TABLE goals ADD COLUMN IF NOT EXISTS planned_date TEXT');
+  await migration.query('ALTER TABLE goals ADD COLUMN IF NOT EXISTS plan_order INTEGER');
+  await migration.query("ALTER TABLE goals ADD COLUMN IF NOT EXISTS plan_status TEXT");
   // 迁移：zoowy v2 草案应用时形成小目标前置依赖链（whtmo 引入，融合时补齐）
-  await pool.query('ALTER TABLE goals ADD COLUMN IF NOT EXISTS prerequisite_goal_id INTEGER');
+  await migration.query('ALTER TABLE goals ADD COLUMN IF NOT EXISTS prerequisite_goal_id INTEGER');
   // 迁移：画像块分享标记（P3：默认仅自己，主动分享后对方可见）
-  await pool.query('ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS shared INTEGER NOT NULL DEFAULT 0');
+  await migration.query('ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS shared INTEGER NOT NULL DEFAULT 0');
   // partner_id 仅保留作回滚兼容，新代码一律读 pair_members
-  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS partner_id INTEGER');
+  await migration.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS partner_id INTEGER');
   // 迁移：多人化 —— 登录名 + 各业务表记录产生时所属组（可见性快照）
-  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS login_name TEXT');
+  await migration.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS login_name TEXT');
   // 迁移：AI 日报按用户开关，默认关（多人后避免按人数线性烧额度）
-  await pool.query('ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS daily_enabled INTEGER NOT NULL DEFAULT 0');
+  await migration.query('ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS daily_enabled INTEGER NOT NULL DEFAULT 0');
   // 迁移：管理员标记（后台入口用，默认 0）
-  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin INTEGER NOT NULL DEFAULT 0');
+  await migration.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin INTEGER NOT NULL DEFAULT 0');
   // 迁移：校园角色细分 —— member / admin / school_reviewer（管理端鉴权用 role）
-  await pool.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member'");
+  await migration.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'member'");
   // 迁移：老管理员回填 role —— 历史账号只有 is_admin=1、role 仍默认 member，新接口 requireSchoolAdmin 会 403；
   // 幂等回填：is_admin=1 即学校管理员，补 role='admin'（改后不再是 member，不会重复触发）。
-  await pool.query("UPDATE users SET role = 'admin' WHERE is_admin = 1 AND role = 'member'");
+  await migration.query("UPDATE users SET role = 'admin' WHERE is_admin = 1 AND role = 'member'");
   // 迁移：首登强制改密标记 —— 发号脚本新建的账号置 1，登录后前端弹窗强制改密（改完置 0）
-  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password INTEGER NOT NULL DEFAULT 0');
+  await migration.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password INTEGER NOT NULL DEFAULT 0');
   // 迁移：微信式「状态」——单列 JSON（emoji/label/text/group/at），NULL = 没设；不改 SCHEMA 真源
-  await pool.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT');
+  await migration.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS status TEXT');
   // 迁移：注册与配对改造 —— 邀请码绑人不绑组，pair_id 可空；两列记录待确认请求
-  await pool.query('ALTER TABLE pair_invites ALTER COLUMN pair_id DROP NOT NULL');
-  await pool.query('ALTER TABLE pair_invites ADD COLUMN IF NOT EXISTS requested_by INTEGER REFERENCES users(id)');
-  await pool.query('ALTER TABLE pair_invites ADD COLUMN IF NOT EXISTS requested_at TEXT');
+  await migration.query('ALTER TABLE pair_invites ALTER COLUMN pair_id DROP NOT NULL');
+  await migration.query('ALTER TABLE pair_invites ADD COLUMN IF NOT EXISTS requested_by INTEGER REFERENCES users(id)');
+  await migration.query('ALTER TABLE pair_invites ADD COLUMN IF NOT EXISTS requested_at TEXT');
   // 迁移：zoowy v2 —— 草案支持复用已有大目标（幂等，与 SCHEMA 的列定义重复无害）
-  await pool.query('ALTER TABLE planning_drafts ADD COLUMN IF NOT EXISTS big_goal_id INTEGER REFERENCES big_goals(id)');
-  await pool.query('ALTER TABLE zoowy_sessions ADD COLUMN IF NOT EXISTS generation INTEGER NOT NULL DEFAULT 0');
-  await pool.query("ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'foreground' CHECK (kind IN ('foreground','background'))");
-  await pool.query("ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS deadline_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '60 seconds')");
-  await pool.query('ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS finished_at TIMESTAMPTZ');
-  await pool.query('ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS session_id INTEGER');
-  await pool.query('ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS session_generation INTEGER');
-  await pool.query("ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS report JSONB NOT NULL DEFAULT '{}'");
-  await pool.query('ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS input_hash TEXT');
-  await pool.query('ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS cleared BOOLEAN NOT NULL DEFAULT FALSE');
+  await migration.query('ALTER TABLE planning_drafts ADD COLUMN IF NOT EXISTS big_goal_id INTEGER REFERENCES big_goals(id)');
+  await migration.query('ALTER TABLE zoowy_sessions ADD COLUMN IF NOT EXISTS generation INTEGER NOT NULL DEFAULT 0');
+  await migration.query("ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'foreground' CHECK (kind IN ('foreground','background'))");
+  await migration.query("ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS deadline_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '60 seconds')");
+  await migration.query('ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS finished_at TIMESTAMPTZ');
+  await migration.query('ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS session_id INTEGER');
+  await migration.query('ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS session_generation INTEGER');
+  await migration.query("ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS report JSONB NOT NULL DEFAULT '{}'");
+  await migration.query('ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS input_hash TEXT');
+  await migration.query('ALTER TABLE zoowy_turns ADD COLUMN IF NOT EXISTS cleared BOOLEAN NOT NULL DEFAULT FALSE');
   // Expired legacy rows cannot retain the foreground slot forever. New workers
   // fence every commit against this row and deadline, including after restart.
-  await pool.query("UPDATE zoowy_turns SET state='failed',finished_at=NOW() WHERE state IN ('running','cancelling') AND deadline_at <= NOW()");
-  const duplicate = await pool.query("SELECT user_id FROM zoowy_turns WHERE kind='foreground' AND state IN ('running','cancelling') GROUP BY user_id HAVING COUNT(*)>1");
+  await migration.query("UPDATE zoowy_turns SET state='failed',finished_at=NOW() WHERE state IN ('running','cancelling') AND deadline_at <= NOW()");
+  const duplicate = await migration.query("SELECT user_id FROM zoowy_turns WHERE kind='foreground' AND state IN ('running','cancelling') GROUP BY user_id HAVING COUNT(*)>1");
   if (duplicate.rowCount) throw new Error('存在重复的活动 Agent 任务，请停止旧实例并等待任务过期后重启');
-  await pool.query("CREATE UNIQUE INDEX IF NOT EXISTS uq_zoowy_active_foreground ON zoowy_turns(user_id) WHERE kind='foreground' AND state IN ('running','cancelling')");
+  await migration.query("CREATE UNIQUE INDEX IF NOT EXISTS uq_zoowy_active_foreground ON zoowy_turns(user_id) WHERE kind='foreground' AND state IN ('running','cancelling')");
   // 迁移：官方小组 —— 官方认证标记 + 班级/社团/学院分类
-  await pool.query('ALTER TABLE groups ADD COLUMN IF NOT EXISTS is_official INTEGER NOT NULL DEFAULT 0');
-  await pool.query("ALTER TABLE groups ADD COLUMN IF NOT EXISTS org_type TEXT NOT NULL DEFAULT ''");
+  await migration.query('ALTER TABLE groups ADD COLUMN IF NOT EXISTS is_official INTEGER NOT NULL DEFAULT 0');
+  await migration.query("ALTER TABLE groups ADD COLUMN IF NOT EXISTS org_type TEXT NOT NULL DEFAULT ''");
   const pairTables = [
     'goals', 'check_ins', 'point_ledger', 'goal_milestones', 'verifications',
     'wish_items', 'wish_history', 'redemptions', 'uploads', 'usage_daily',
@@ -738,10 +815,10 @@ async function openDb(connString) {
     'todos', 'schedule_blocks',
   ];
   for (const t of pairTables) {
-    await pool.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS pair_id INTEGER`);
+    await migration.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS pair_id INTEGER`);
   }
   // 所有业务记录 INSERT 时自动打上「产生时所属组」快照，避免漏改写入点
-  await pool.query(`
+  await migration.query(`
     CREATE OR REPLACE FUNCTION fp_set_pair_id() RETURNS trigger AS $$
     DECLARE j jsonb; uid integer; pid integer;
     BEGIN
@@ -760,9 +837,19 @@ async function openDb(connString) {
     $$ LANGUAGE plpgsql;
   `);
   for (const t of pairTables) {
-    await pool.query(`DROP TRIGGER IF EXISTS trg_${t}_pair ON ${t}`);
-    await pool.query(`CREATE TRIGGER trg_${t}_pair BEFORE INSERT ON ${t} FOR EACH ROW EXECUTE FUNCTION fp_set_pair_id()`);
+    await migration.query(`DROP TRIGGER IF EXISTS trg_${t}_pair ON ${t}`);
+    await migration.query(`CREATE TRIGGER trg_${t}_pair BEFORE INSERT ON ${t} FOR EACH ROW EXECUTE FUNCTION fp_set_pair_id()`);
   }
+    await migration.query("INSERT INTO settings(key,value) VALUES ('cutover_schema','1') ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value");
+    journal?.assertCurrent();
+    await migration.query('COMMIT');
+  } catch (error) {
+    await migration.query('ROLLBACK').catch(() => {});
+    migration.release();
+    await pool.end();
+    throw error;
+  }
+  migration.release();
   return makeDb(pool);
 }
 
@@ -805,6 +892,8 @@ function makeDb(pool, rootPool = pool, inTransaction = false) {
 
 // 只增不改不删：流水写入（含 balance_after 快照）。
 async function ledgerAdd(db, { userId, delta, type, refType = '', refId = 0, note = '' }) {
+  if (!db.inTransaction) return tx(db, (c) => ledgerAdd(c, { userId, delta, type, refType, refId, note }));
+  await db.get('SELECT pg_advisory_xact_lock(7420, ?)', [userId]);
   const row = await db.get('SELECT COALESCE(SUM(delta), 0) AS bal FROM point_ledger WHERE user_id = ?', [userId]);
   const balanceAfter = Number(row.bal) + delta;
   const info = await db.run(
@@ -840,6 +929,7 @@ async function tx(db, fn, options = {}) {
     if (committing && (!e.code || e.code.startsWith('08'))) {
       e.code = 'commit_unknown'; e.status = 503;
       e.message = '提交结果待确认，请查询原操作状态后再试';
+      require('./lifecycle').lifecycle.holdUnknown('database commit');
     }
     try { await client.query('ROLLBACK'); }
     catch (_) { client._securityBroken = true; }
@@ -849,4 +939,12 @@ async function tx(db, fn, options = {}) {
   }
 }
 
-module.exports = { openDb, makeDb, ledgerAdd, balanceOf, tx, q };
+async function openRuntimeDb(connString) {
+  const pool = require('./lifecycle').lifecycle.pool(new Pool({ connectionString: connString, max: 10, connectionTimeoutMillis: 3000 }));
+  try {
+    const result = await pool.query("SELECT value FROM settings WHERE key='cutover_schema'");
+    if (result.rows[0]?.value !== '1') throw new Error('需要显式离线迁移，禁止正常启动时隐式建表');
+    return makeDb(pool);
+  } catch (error) { await pool.end(); throw error; }
+}
+module.exports = { openDb, openRuntimeDb, makeDb, ledgerAdd, balanceOf, tx, q };

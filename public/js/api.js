@@ -3,8 +3,10 @@ const api = {
   generation: 0,
   historyGeneration: 0,
   pending: new Set(),
+  uploadOperations: new WeakMap(),
   invalidateSession(broadcast = true) {
     this.generation += 1;
+    this.uploadOperations = new WeakMap();
     for (const controller of this.pending) controller.abort();
     this.pending.clear();
     if (broadcast) try { localStorage.setItem('footprint.auth-change', crypto.randomUUID()); } catch (_) { /* 页面内隔离仍生效 */ }
@@ -71,24 +73,39 @@ const api = {
   scheduleGetPool() { return this.get('/api/schedule/pool'); },
   createBlock(payload) { return this.post('/api/schedule/blocks', payload); },
   updateBlock(id, patch) { return this.patch(`/api/schedule/blocks/${id}`, patch); },
-  deleteBlock(id) { return this.delete(`/api/schedule/blocks/${id}`); },
+  deleteBlock(id, revision) { return this.delete(`/api/schedule/blocks/${id}?revision=${encodeURIComponent(revision)}`); },
   importDaily(date) { return this.post('/api/schedule/import-daily', date ? { date } : {}); },
   async upload(file, kind) {
+    const generation = this.generation;
+    kind = kind || 'evidence';
+    let operations = this.uploadOperations.get(file);
+    if (!operations) this.uploadOperations.set(file, operations = new Map());
+    const key = operations.get(kind) || Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
+    operations.set(kind, key);
+    const controller = new AbortController();
+    this.pending.add(controller);
     let ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
     if (['jpeg'].includes(ext)) ext = 'jpg';
     if (!['jpg', 'png', 'webp', 'gif'].includes(ext)) ext = 'jpg';
     let res;
     try {
-      res = await fetch(FP.url(`/api/uploads?ext=${ext}&kind=${kind || 'evidence'}`), {
+      res = await fetch(FP.url(`/api/uploads?ext=${ext}&kind=${encodeURIComponent(kind)}`), {
         method: 'PUT',
+        headers: { 'Idempotency-Key': key, 'Content-Type': 'application/octet-stream' },
+        signal: controller.signal,
         body: file,
         credentials: FP.cred,
       });
     } catch (e) {
+      this.pending.delete(controller);
       throw new Error('网络不通，检查服务是否在跑');
     }
     const data = await res.json().catch(() => ({}));
+    this.pending.delete(controller);
+    if (generation !== this.generation) throw new Error('登录状态已变化');
     if (!res.ok) throw new Error(data.error || '上传失败');
+    if (!data.id) throw new Error('上传回执不完整，请重试');
+    operations.delete(kind);
     return data;
   },
 };

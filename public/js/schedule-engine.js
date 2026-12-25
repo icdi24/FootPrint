@@ -351,7 +351,9 @@
   let previewEl = null;
 
   /* 一次挂载一个时间轴实例；所有几何都走 segstate.segs */
+  const mounted = new WeakMap();
   function mount(container, opts) {
+    mounted.get(container)?.destroy();
     const E = window.SCH_ENGINE;
     opts = opts || {};
     const blocks = opts.blocks || [];
@@ -364,7 +366,7 @@
       container, scrollParent, blocks,
       readOnly,
       api: opts.api, date: opts.date,
-      onChange: opts.onChange, onTap: opts.onTap, onDrop: opts.onDrop,
+      onChange: opts.onChange, onError: opts.onError, onTap: opts.onTap, onDrop: opts.onDrop,
       pxCompact,
       segstate: {
         segs: E.compactSegments(win.from, win.to, pxCompact),
@@ -381,8 +383,15 @@
     instance.clearZoom = (animate) => clearZoom(instance, animate);
     instance.zoomAt = (min, optsZ) => applyZoomAt(instance, min, optsZ || {});
     instance.destroy = () => {
+      if (instance.destroyed) return;
+      instance.destroyed = true;
       if (instance._drag) instance._drag.destroy();
       if (instance._hand) instance._hand.destroy();
+      clearTimeout(instance.segstate.safetyTimer);
+      instance.segstate.tl?.kill();
+      instance.segstate.animGen = (instance.segstate.animGen || 0) + 1;
+      container.removeEventListener('pointerdown', onBlankDown);
+      if (mounted.get(container) === instance) mounted.delete(container);
     };
 
     paint(instance);
@@ -393,10 +402,12 @@
     }
     instance._drag = makeDrag(instance);
     // 点击空白（时间轴内非块区）→ 收起放大，回到紧凑总览
-    container.addEventListener('pointerdown', (ev) => {
+    function onBlankDown(ev) {
       if (ev.target.closest('.sch-block') || ev.target.closest('.sch-fold-bar')) return;
       if (instance.segstate.zoomed) clearZoom(instance, true);
-    });
+    }
+    container.addEventListener('pointerdown', onBlankDown);
+    mounted.set(container, instance);
     return instance;
   }
 
@@ -640,6 +651,7 @@
     }
 
     function onPointerDown(e) {
+      if (inst.destroyed || inst.saving || drag || !container.isConnected) return;
       const el = e.target.closest('.sch-block');
       if (!el) return;
       const handle = e.target.closest('.sch-handle');
@@ -731,12 +743,20 @@
     function onPointerUp(e) {
       if (!drag || drag.pointerId !== e.pointerId) return;
       const d = drag; drag = null;
+      d.el.removeEventListener('pointermove', onPointerMove);
+      d.el.removeEventListener('pointerup', onPointerUp);
+      d.el.removeEventListener('pointercancel', onPointerUp);
+      d.el._schBound = false;
       d.dwell.cancel();
       if (d.scrollRAF) cancelAnimationFrame(d.scrollRAF);
       d.el.classList.remove('dragging');
       inst.container.classList.remove('is-dragging');
       try { d.el.releasePointerCapture(d.pointerId); } catch (_) { /* ignore */ }
       hideTip();
+      if (e.type === 'pointercancel' || inst.destroyed || !container.isConnected) {
+        if (!inst.destroyed && container.isConnected) inst.refresh();
+        return;
+      }
       // 调试钩子（仅当 window.__SCH_DEBUG_ON 打开时记录，生产无副作用）
       if (window.__SCH_DEBUG_ON) {
         window.__SCH_LAST_DRAG = { mode: d.mode, moved: d.moved, origStart: d.origStart,
@@ -761,14 +781,22 @@
     }
 
     async function commit(block, patch) {
+      inst.saving = true;
       try {
-        const updated = await inst.api.updateBlock(block.id, patch);
+        const updated = await inst.api.updateBlock(block.id, { ...patch, revision: block.revision });
+        if (inst.destroyed || !container.isConnected) return;
         Object.assign(block, updated.block || updated);
         dust(window.innerWidth / 2, window.innerHeight / 2, { count: 6 });
-        if (inst.onChange) inst.onChange();
       } catch (err) {
-        if (window.UI && UI.toast) UI.toast(err.message || '保存失败', 'err');
-        if (inst.onChange) inst.onChange();
+        if (inst.destroyed || !container.isConnected) return;
+        if (inst.onError) inst.onError(err);
+      } finally {
+        // Refresh once on either outcome; never replay a stale write with a newer revision.
+        try {
+          if (!inst.destroyed && container.isConnected && inst.onChange) await inst.onChange();
+        } catch (err) {
+          if (!inst.destroyed && container.isConnected && inst.onError) inst.onError(err);
+        } finally { inst.saving = false; }
       }
     }
 
@@ -822,6 +850,7 @@
     container.addEventListener('pointercancel', onPointerUp);
     return {
       destroy() {
+        if (drag) onPointerUp({ pointerId: drag.pointerId, type: 'pointercancel' });
         container.removeEventListener('pointerdown', onPointerDown);
         container.removeEventListener('pointermove', onPointerMove);
         container.removeEventListener('pointerup', onPointerUp);
@@ -1182,6 +1211,14 @@
     return {
       destroy() {
         handRoot.removeEventListener('pointerdown', onDown);
+        if (g) {
+          g.dwell.cancel();
+          if (g.scrollRAF) cancelAnimationFrame(g.scrollRAF);
+          if (g.ghost) removeGhost(g.ghost);
+          g.card.classList.remove('is-dragging-src');
+          document.body.classList.remove('sch-dragging');
+          g = null;
+        }
         document.removeEventListener('pointermove', onMove);
         document.removeEventListener('pointerup', onUp);
         document.removeEventListener('pointercancel', onUp);

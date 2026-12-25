@@ -731,7 +731,8 @@ module.exports = function goalsRoutes(db) {
       if (overdue) points = Math.round(points * 0.9);
 
       await tx(db, async (c) => {
-        await c.run(`UPDATE verifications SET status='approved', decided_at=? WHERE id=?`, [nowIso(), v.id]);
+        const claim = await c.run(`UPDATE verifications SET status='approved', decided_at=? WHERE id=? AND status='pending'`, [nowIso(), v.id]);
+        if (!claim.changes) throw Object.assign(new Error('这条验收已处理'), { status: 409 });
         await c.run(`UPDATE goals SET status='achieved', updated_at=? WHERE id=?`, [nowIso(), g.id]);
         // 计划链联动：链上小目标达成 → plan_status='done'；并释放下一个（提前完成 → 提前露面）
         if (g.big_goal_id) {
@@ -754,16 +755,17 @@ module.exports = function goalsRoutes(db) {
 
       // AI 进度分析（P2-#11）：异步触发，不阻塞验收响应；失败只记 ai_calls，不影响验收结果
       if (g.big_goal_id) {
-        setImmediate(() => {
+        require('../lifecycle').lifecycle.run('progress', async () => {
+          await new Promise((resolve) => setImmediate(resolve));
           const { runProgress } = require('../agent/workflows/progress');
           const ai = require('../ai');
-          runProgress({ db, userId: g.owner_id, goalId: g.id }).catch(async (e) => {
+          await runProgress({ db, userId: g.owner_id, goalId: g.id }).catch(async (e) => {
             await ai.recordCall(db, {
               userId: g.owner_id, workflow: 'progress', action: 'progress_trigger', status: 'fail',
               detail: JSON.stringify({ error: String(e.message), goal_id: g.id }),
             });
           });
-        });
+        }).catch(() => require('../lifecycle').lifecycle.holdUnknown('progress failure accounting'));
       }
 
       res.json({ ok: true, points, overdue });
@@ -781,7 +783,8 @@ module.exports = function goalsRoutes(db) {
       if (!reason || reason.length > 200) return res.status(400).json({ error: '请填写 1–200 字的驳回理由' });
       const g = await db.get('SELECT * FROM goals WHERE id = ?', [v.goal_id]);
       await tx(db, async (c) => {
-        await c.run(`UPDATE verifications SET status='rejected', reason=?, decided_at=? WHERE id=?`, [reason, nowIso(), v.id]);
+        const claim = await c.run(`UPDATE verifications SET status='rejected', reason=?, decided_at=? WHERE id=? AND status='pending'`, [reason, nowIso(), v.id]);
+        if (!claim.changes) throw Object.assign(new Error('这条验收已处理'), { status: 409 });
         await c.run(`UPDATE goals SET status='active', updated_at=? WHERE id=?`, [nowIso(), v.goal_id]);
       });
       log.log('verify_reject', `${req.user.nickname} 驳回「${g.title}」的验收：${reason}`);

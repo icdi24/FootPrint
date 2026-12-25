@@ -18,7 +18,18 @@ const HomePage = {
     blocks: [],
   },
 
+  destroy() {
+    this._timeline?.destroy();
+    this._handDrag?.destroy();
+    this._timeline = null;
+    this._handDrag = null;
+    if (this._blankRoot && this._onBlankDown) this._blankRoot.removeEventListener('pointerdown', this._onBlankDown);
+    this._blankRoot = null;
+    this._blankBound = false;
+  },
+
   async render(root) {
+    this.destroy();
     if (App.isGuest()) { this.renderGuest(root); return; }
     const E = window.SCH_ENGINE;
     this.state.date = this.state.date || E.todayStr();
@@ -86,13 +97,14 @@ const HomePage = {
     this.state.blocks = (rangeRes.blocks || []).map((b) => ({
       id: b.id, sourceType: b.sourceType, sourceId: b.sourceId, activityId: b.activityId,
       title: b.title, note: b.note, startMin: b.startMin, durationMin: b.durationMin,
-      done: !!b.done, remind: !!b.remind,
+      done: !!b.done, remind: !!b.remind, revision: b.revision,
     }));
     this.state.pool = poolRes.pool || [];
     if (weekRes) this.state.weekDays = weekRes.blocks || [];
   },
 
   renderFull(root) {
+    this.destroy();
     const E = window.SCH_ENGINE;
     const dateStr = `${E.fmtDateCN(this.state.date)} 周${E.wdayCN(this.state.date)}`;
     const isToday = this.state.date === E.todayStr();
@@ -186,6 +198,7 @@ const HomePage = {
       scrollParent: wrap,
       pxPerHour: pxH,
       onChange: () => this.refresh(),
+      onError: (err) => UI.toast(err.message || '保存失败', 'err'),
       onTap: (b) => this.openDetail(b),
       onDrop: (todoId, startMin, dur) => this.placeAt(todoId, startMin, dur),
     });
@@ -224,12 +237,14 @@ const HomePage = {
     // 注意：按钮/输入框/手牌抽屉/时间轴本身都不算空白，点它们不应打断放大。
     if (!this._blankBound) {
       this._blankBound = true;
-      this._root.addEventListener('pointerdown', (ev) => {
+      this._onBlankDown = (ev) => {
         if (!this._timeline || !this._timeline.segstate || !this._timeline.segstate.zoomed) return;
         if (ev.target.closest('button, a, input, select, textarea, label')) return;
         if (ev.target.closest('#sch-scroll-wrap, .sch-pool-card, .sch-pool-drawer, .sch-week, .sheet, .sheet-backdrop')) return;
         this._timeline.clearZoom(true);
-      });
+      };
+      this._blankRoot = this._root;
+      this._blankRoot.addEventListener('pointerdown', this._onBlankDown);
     }
   },
 
@@ -491,13 +506,13 @@ const HomePage = {
     }
     actions.push({ label: block.done ? '标记未完成' : '标记完成', onClick: async (c) => {
       c();
-      try { await api.updateBlock(block.id, { done: !block.done }); await HomePage.refresh(); }
+      try { await api.updateBlock(block.id, { done: !block.done, revision: block.revision }); await HomePage.refresh(); }
       catch (e) { UI.toast(e.message, 'err'); }
     } });
     actions.push({ label: '删除', kind: 'danger', onClick: async (c) => {
       const yes = await UI.confirm('删除这个时间块？', { danger: true, okLabel: '删除' });
       if (!yes) return;
-      try { await api.deleteBlock(block.id); c(); await HomePage.refresh(); }
+      try { await api.deleteBlock(block.id, block.revision); c(); await HomePage.refresh(); }
       catch (e) { UI.toast(e.message, 'err'); }
     } });
     UI.sheet({ title: '时间块详情', body, actions });

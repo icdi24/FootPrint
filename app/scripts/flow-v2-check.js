@@ -1,10 +1,11 @@
 // zoowy v2 全链路离线回归（不需要模型 / 网络；用本地 PG 与 mock ai.chat）。
-// 用 mock ai.chat 跑通「单条直写 / 提议→确认 / 草案→应用 / 失败补记录 / 过期提议」，
+// 用 mock ai.chat 跑通「拒绝直写 / 提议→版本确认 / 草案→应用 / 失败补记录 / 过期提议」，
 // 覆盖除「模型本身」外的全部环节。跑法：cd app && npm run check:flow-v2
 const path = require('path');
 process.chdir(path.join(__dirname, '..'));
 require('../src/env').loadEnvFile();
 const { randomUUID } = require('node:crypto');
+const { isDeepStrictEqual } = require('node:util');
 const ai = require('../src/ai');
 const { openDb } = require('../src/db');
 const chat = require('../src/agent/workflows/chat');
@@ -29,6 +30,10 @@ ai.chat = async (db, opts) => {
   }
   if (opts.action === 'chat_reply') {
     const next = scripted.chat_reply.shift();
+    if (next?.assertRejected) {
+      const result = JSON.parse(opts.messages.filter(m => m.role === 'tool').at(-1).content);
+      check('1c 直写工具明确返回权限拒绝', result.ok === false && /无权|白名单|确认/.test(result.error));
+    }
     if (next && next.throw) throw new ai.AiError('模拟模型超时', { kind: 'timeout' });
     if (next) return { content: next.content || '', toolCalls: next.toolCalls || [], usage };
     return { content: '（模型无更多输出）', toolCalls: [], usage };
@@ -66,19 +71,29 @@ const maxId = {};
   })) maxId[k] = Number((await db.get(sql)).m);
   await wipe();
   try {
-    // ===== 场景 1：用户明确请求的单条直写 =====
-    const bgCountBefore = Number((await db.get("SELECT COUNT(*) n FROM big_goals WHERE owner_id=1")).n);
-    scripted.chat_reply = [
-      { toolCalls: [call('create_big_goal', { title: TAG + '六级备考', description: '流测试用' })] },
-      { content: '已帮你建好大目标。' },
-    ];
-    const r1 = await run('帮我建个大目标');
-    check('1 单条直写：返回正常回复', r1.reply && r1.reply.includes('建好') && !r1.failed, r1.reply);
-    check('2 单条直写：大目标已落库', Number((await db.get("SELECT COUNT(*) n FROM big_goals WHERE owner_id=1")).n) === bgCountBefore + 1);
-    check('3 单条直写：不需要确认卡片', (r1.cards || []).length === 0, JSON.stringify(r1.cards));
+    // 场景 1：聊天只读；提议不写，必须明确确认所见 revision。
+    const bgCountBefore = Number((await db.get('SELECT COUNT(*) n FROM big_goals WHERE owner_id=1')).n);
+    scripted.chat_reply = [{ toolCalls: [call('create_big_goal', { title: TAG + 'forbidden-direct' })] }, { content: '只读检查', assertRejected: true }];
+    await run('创建一个大目标');
+    check('1a 聊天直写被拒绝且目标未落库', Number((await db.get('SELECT COUNT(*) n FROM big_goals WHERE owner_id=1')).n) === bgCountBefore);
+    scripted.chat_reply = [{ toolCalls: [call('offer_create_big_goal', { title: TAG + '六级备考', description: '流测试用' })] }, { content: '待确认' }];
+    const offered = await run('创建一个大目标');
+    check('1b 提议返回正常回复', offered.reply === '待确认' && !offered.failed, offered.reply);
+    const offer = offered.cards.find(c => c.type === 'goal_offer');
+    check('2 提议卡片存在且未写目标', !!offer && Number((await db.get('SELECT COUNT(*) n FROM big_goals WHERE owner_id=1')).n) === bgCountBefore);
+    let missing;
+    try { await chat.acceptOffer(db, 1, offer.id, rid()); } catch (e) { missing = e; }
+    check('3a 缺少确认 revision 被拒绝', missing?.status === 409);
+    let stale;
+    try { await chat.acceptOffer(db, 1, offer.id, rid(), offer.revision + 1); } catch (e) { stale = e; }
+    check('3b 错误 revision 被拒且未写目标', stale?.status === 409 && Number((await db.get('SELECT COUNT(*) n FROM big_goals WHERE owner_id=1')).n) === bgCountBefore);
+    const goalResult = await chat.acceptOffer(db, 1, offer.id, rid(), offer.revision);
+    check('3c 明确确认精确 revision 才创建目标', goalResult.type === 'goal_applied' && Number((await db.get('SELECT COUNT(*) n FROM big_goals WHERE owner_id=1')).n) === bgCountBefore + 1);
+    const goalReplay = await chat.acceptOffer(db, 1, offer.id, rid(), offer.revision);
+    check('3d 重复确认大目标幂等', isDeepStrictEqual(goalReplay, goalResult) && Number((await db.get('SELECT COUNT(*) n FROM big_goals WHERE owner_id=1')).n) === bgCountBefore + 1);
     const bg = await db.get('SELECT id FROM big_goals WHERE title = ? AND owner_id = 1', [TAG + '六级备考']);
     const bgId = bg.id;
-    check('4 单条直写：对话成对落库', Number((await db.get('SELECT COUNT(*) n FROM zoowy_messages WHERE user_id=1 AND id > ?', [maxId.msg])).n) >= 2);
+    check('4 提议确认：对话成对落库', Number((await db.get('SELECT COUNT(*) n FROM zoowy_messages WHERE user_id=1 AND id > ?', [maxId.msg])).n) >= 2);
 
     // ===== 场景 2：模型主动提议 → 用户确认 → 画像写入 =====
     const profileBefore = await db.get("SELECT content FROM user_profiles WHERE user_id=1 AND block='flowtest'");
@@ -93,12 +108,12 @@ const maxId = {};
     check('5 提议：出 profile_offer 卡片', Boolean(po), JSON.stringify(r2.cards));
     const offerId = po.id;
     check('6 提议：未确认时画像没被写', !(await db.get("SELECT content FROM user_profiles WHERE user_id=1 AND block='flowtest'")));
-    const acc = await chat.acceptOffer(db, 1, offerId, rid());
+    const acc = await chat.acceptOffer(db, 1, offerId, rid(), po.revision);
     check('7 确认：返回 profile_applied', acc.type === 'profile_applied', JSON.stringify(acc).slice(0, 120));
     check('8 确认：画像已写入', Boolean(await db.get("SELECT content FROM user_profiles WHERE user_id=1 AND block='flowtest'")));
     const pcCount = Number((await db.get("SELECT COUNT(*) n FROM profile_changes WHERE user_id=1 AND summary LIKE '%flowtest%'")).n);
     check('9 确认：画像变更留痕', pcCount >= 1, 'count=' + pcCount);
-    const acc2 = await chat.acceptOffer(db, 1, offerId, rid());
+    const acc2 = await chat.acceptOffer(db, 1, offerId, rid(), po.revision);
     check('10 幂等：重复确认返回已存结果', acc2.type === 'profile_applied' && acc2.changeId === acc.changeId);
     check('11 幂等：重复确认不重复留痕', Number((await db.get("SELECT COUNT(*) n FROM profile_changes WHERE user_id=1 AND summary LIKE '%flowtest%'")).n) === pcCount);
 
@@ -111,7 +126,7 @@ const maxId = {};
     const r3 = await run('帮我规划一下', bgId);
     const pl = (r3.cards || []).find((c) => c.type === 'plan_offer');
     check('12 草案：出 plan_offer 卡片', Boolean(pl), JSON.stringify(r3.cards));
-    const card3 = await chat.acceptOffer(db, 1, pl.id, rid());
+    const card3 = await chat.acceptOffer(db, 1, pl.id, rid(), pl.revision);
     check('13 草案：同意后生成 plan_draft', card3.type === 'plan_draft', JSON.stringify(card3).slice(0, 140));
     const draft = card3.draft;
     check('14 草案：带入已有 bigGoalId', draft && draft.bigGoalId === bgId, JSON.stringify(draft).slice(0, 160));
@@ -134,15 +149,14 @@ const maxId = {};
     check('22 失败：对话仍成对落库（不消失）', msgAfter4 === msgBefore4 + 2, `${msgBefore4} -> ${msgAfter4}`);
 
     // ===== 场景 5：过期提议（30 分钟新鲜度） =====
-    const expired = await db.get(
-      `INSERT INTO zoowy_offers (user_id, session_id, payload) VALUES (?, ?, ?) RETURNING id`,
-      [1, (await db.get('SELECT id FROM zoowy_sessions WHERE user_id=1 ORDER BY id LIMIT 1')).id,
-        JSON.stringify({ op: 'profile_patch', patches: [{ op: 'add', block: 'flowtest2', content: 'x', reason: '过期测试' }], messageId: 1, summary: '过期提议' })]
-    );
+    scripted.chat_reply = [{ toolCalls: [call('offer_profile_patch', { patches: [{ op: 'add', block: 'flowtest2', content: 'x', reason: '过期测试' }] })] }, { content: '待确认' }];
+    const expiryResponse = await run('提议更新画像');
+    const expired = expiryResponse.cards.find(c => c.type === 'profile_offer');
     await db.run("UPDATE zoowy_offers SET created_at = NOW() - INTERVAL '31 minutes' WHERE id = ?", [expired.id]);
     let expiredErr = null;
-    try { await chat.acceptOffer(db, 1, Number(expired.id), rid()); } catch (e) { expiredErr = e; }
-    check('23 过期：31 分钟前提议被拒 409', expiredErr instanceof PlanningError && expiredErr.status === 409, expiredErr && expiredErr.message);
+    try { await chat.acceptOffer(db, 1, Number(expired.id), rid(), expired.revision); } catch (e) { expiredErr = e; }
+    check('23 过期：31 分钟前提议被拒 409', expiredErr instanceof PlanningError && expiredErr.status === 409 && /过期/.test(expiredErr.message), expiredErr && expiredErr.message);
+    check('24 过期：拒绝后画像未写入', !(await db.get("SELECT content FROM user_profiles WHERE user_id=1 AND block='flowtest2'")));
   } finally {
     ai.chat = origChat;
     await wipe();

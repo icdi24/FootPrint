@@ -66,7 +66,7 @@ async function runTurn(db, options, run) {
     sessionGeneration: claim.generation, report };
   const timeout = setTimeout(() => controller.abort(Object.assign(new Error('本轮运行超时'), { kind: 'timeout', status: 504 })), Math.max(1, deadlineAt - Date.now()));
   let polling = false;
-  const poll = setInterval(async () => {
+  const poll = setInterval(() => require('../lifecycle').lifecycle.run('turn poll', async () => {
     if (polling || controller.signal.aborted) return;
     polling = true;
     try {
@@ -74,7 +74,7 @@ async function runTurn(db, options, run) {
       if (!row || row.state !== 'running' || row.cleared) controller.abort();
     } catch (_) { controller.abort(); }
     finally { polling = false; }
-  }, 500);
+  }).catch(() => controller.abort()), 500);
   try {
     return await withRun(context, async () => {
       const commit = (apply) => tx(db, async (c) => {
