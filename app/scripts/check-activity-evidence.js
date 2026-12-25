@@ -115,13 +115,23 @@ async function browsers(base,join) {
       const {activityId} = await join(mobile?'手机晨读':'桌面晨读');
       const page = await browser.newPage({ viewport: mobile?{width:390,height:844}:{width:1360,height:900}, isMobile:mobile, hasTouch:mobile });
       page.setDefaultTimeout(6000);
+      // 两张卡共用一个学生账号，临近日末时第二张不得与第一张冲突。
+      const late = new Date();
+      late.setHours(23, 45, 0, 0);
+      await page.clock.install({ time: late });
       const errors = [];
       page.on('pageerror',err=>{errors.push(err.message);console.error(err.message)});
-      let count = 0;
+      let count = 0, lostId;
+      const keys = [];
       const posts = [];
       await page.route('**/api/uploads?**',async r=>{
         count++;
-        if (count === 1) return r.fulfill({json:{}});
+        keys.push(r.request().headers()['idempotency-key']);
+        if (count === 1) {
+          const saved = await r.fetch();
+          lostId = (await saved.json()).id;
+          return r.fulfill({json:{}});
+        }
         await new Promise(resolve=>setTimeout(resolve,350));
         await r.continue();
       });
@@ -136,7 +146,23 @@ async function browsers(base,join) {
       const card = page.locator('.sch-pool-card.is-official').filter({hasText:cardTitle});
       await card.waitFor({state:'attached'});
       if (mobile) await page.locator('#pool-toggle').click();
-      await card.click();
+      const [response] = await Promise.all([
+        page.waitForResponse(r => new URL(r.url()).pathname === '/api/schedule/blocks' && r.request().method() === 'POST'),
+        card.click(),
+      ]);
+      assert.ok(response.ok(), '排入手牌 ' + response.status());
+      const { block } = await response.json();
+      assert.equal(block.activityId, activityId);
+      assert.ok(block.startMin + block.durationMin <= 1440);
+      const slot = await page.evaluate(() => {
+        const E = window.SCH_ENGINE;
+        return [
+          E.quickSlot([{startMin: 0, durationMin: 1440}], 15, 600),
+          E.quickSlot([{startMin: 600, durationMin: 30}], 30, 600),
+          E.quickSlot([{startMin: 1410, durationMin: 30}], 30, 1439),
+        ];
+      });
+      assert.deepEqual(slot, [null, 630, 1380]);
       await page.locator('.sb-title').filter({hasText:'学院 · '+cardTitle}).first().waitFor({state:'attached'});
       await page.reload();
       await page.locator('.sb-title').filter({hasText:'学院 · '+cardTitle}).first().waitFor({state:'attached'});
@@ -155,7 +181,7 @@ async function browsers(base,join) {
       assert.equal(count,0);
       await box.getByRole('button',{name:'移除',exact:true}).click();
       await input.setInputFiles(file);
-      await box.getByText('上传未成功，请重试').waitFor();
+      await box.getByText('上传回执不完整，请重试').waitFor();
       assert.ok(await submit.isDisabled());
       await box.getByText('重试',{exact:true}).click();
       assert.ok(await submit.isDisabled());
@@ -172,7 +198,33 @@ async function browsers(base,join) {
       await box.waitFor({state:'detached'});
       assert.equal(posts.length,2);
       assert.equal(posts[1].evidenceIds.length,2);
+      assert.ok(lostId && keys[0]);
+      assert.equal(keys[1], keys[0]);
+      assert.equal(posts[1].evidenceIds[0], lostId);
+      assert.equal(new Set(keys).size, 3);
       assert.equal(posts[1].evidenceText,'完成晨读');
+      if (mobile) {
+        await page.reload();
+        await page.locator('.tab-item[data-key=goals]').click();
+        await page.locator('.qb-col[data-kind=daily] .qb-col-head').click();
+        const grid = page.locator('#gp-grid-body');
+        await grid.locator('#next').waitFor();
+        for (const width of [320, 390, 411]) {
+          await page.setViewportSize({ width, height: 844 });
+          for (const view of ['week', 'month']) {
+            await grid.locator('[data-v=' + view + ']').click();
+            await grid.locator('[data-v=' + view + '].on').waitFor();
+            const fab = await page.locator('.zf-fab').boundingBox();
+            const next = await grid.locator('#next').boundingBox();
+            assert.ok(next && fab && next.x + next.width <= fab.x, JSON.stringify({ width, view, next, fab }));
+            const prevLabel = await grid.locator('#week-label').innerText();
+            await grid.locator('#next').click();
+            const currentLabel = await grid.locator('#week-label').innerText();
+            assert.notEqual(currentLabel, prevLabel, JSON.stringify({ width, view, prevLabel, currentLabel }));
+          }
+        }
+        console.log('PASS goals week/month navigation clears floating button at 320/390/411');
+      }
       assert.deepEqual(errors,[]);
       await page.close();
       const reviewer = await browser.newPage({extraHTTPHeaders:{fixture:'review'}});

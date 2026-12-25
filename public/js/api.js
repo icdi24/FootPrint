@@ -78,7 +78,7 @@ const api = {
   harvestSegment(blockId, revision) { return this.post('/api/schedule/harvest/complete', { blockId, revision, mode: 'segment' }); },
   undoHarvest(token) { return this.post('/api/schedule/harvest/undo', { token }); },
   importDaily(date) { return this.post('/api/schedule/import-daily', date ? { date } : {}); },
-  async upload(file, kind) {
+  async upload(file, kind, signal) {
     const generation = this.generation;
     kind = kind || 'evidence';
     let operations = this.uploadOperations.get(file);
@@ -87,10 +87,13 @@ const api = {
     operations.set(kind, key);
     const controller = new AbortController();
     this.pending.add(controller);
+    const abort = () => controller.abort();
+    if (signal?.aborted) abort();
+    else signal?.addEventListener('abort', abort, { once: true });
     let ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
     if (['jpeg'].includes(ext)) ext = 'jpg';
     if (!['jpg', 'png', 'webp', 'gif'].includes(ext)) ext = 'jpg';
-    let res;
+    let res, data;
     try {
       res = await fetch(FP.url(`/api/uploads?ext=${ext}&kind=${encodeURIComponent(kind)}`), {
         method: 'PUT',
@@ -99,15 +102,17 @@ const api = {
         body: file,
         credentials: FP.cred,
       });
-    } catch (e) {
-      this.pending.delete(controller);
+      data = await res.json().catch(() => ({}));
+    } catch (error) {
+      if (controller.signal.aborted) throw error;
       throw new Error('网络不通，检查服务是否在跑');
+    } finally {
+      signal?.removeEventListener('abort', abort);
+      this.pending.delete(controller);
     }
-    const data = await res.json().catch(() => ({}));
-    this.pending.delete(controller);
     if (generation !== this.generation) throw new Error('登录状态已变化');
     if (!res.ok) throw new Error(data.error || '上传失败');
-    if (!data.id) throw new Error('上传回执不完整，请重试');
+    if (!Number.isSafeInteger(data?.id) || data.id <= 0) throw new Error('上传回执不完整，请重试');
     operations.delete(kind);
     return data;
   },

@@ -118,6 +118,7 @@ const ActivitiesPage = {
       onClose: () => evidence.dispose(),
     });
     evidence = window.ActivityEvidence.mount({
+      uploadFile: (file, kind, signal) => api.upload(file, kind, signal),
       host: body.querySelector('.activity-evidence'), note: body.querySelector('#act-text'),
       submit: body.closest('.sheet-panel').querySelector('.sheet-action'),
       notify: msg => UI.toast(msg, 'err'),
