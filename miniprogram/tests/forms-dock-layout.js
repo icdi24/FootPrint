@@ -161,6 +161,8 @@ function assertInputFieldNoClip(file, css, selectorRegex) {
   const css = readMp('pages/goals/goals.wxss');
   assertSafeAreaPage('goals.wxss', css);
   assertInputFieldNoClip('goals.wxss', css, /input\.field/);
+  const [, headRight] = boxFour(extractRule(css, /\.zone-head/), 'padding');
+  assertClearsDock('goals .zone-head .enter', w => w - 12 - 2 - headRight);
   const questRule = extractRule(css, /\.quest/);
   const [, questPadRight, , questPadLeft] = boxFour(questRule, 'padding');
   // .page(12) + .zone border(2) + .zone-body(8) + .quest border(2) + .quest pad-right
@@ -337,6 +339,17 @@ function loadPage(relPath, deps) {
     },
   });
   await wish.load();
+  assert.match(readMp('pages/wish/wish.wxml'), /<lizi-float wx:if="{{!swipeId}}"/);
+  const swipe = x => ({ touches: [{ clientX: x, clientY: 30 }], currentTarget: { dataset: { id: 3 } } });
+  wish.swipeStart(swipe(230));
+  wish.swipeMove(swipe(66));
+  wish.swipeEnd();
+  assert.equal(wish.data.swipeId, 3);
+  assert.equal(wish.data.swipeOffset, -148);
+  wish.swipeStart(swipe(60));
+  wish.swipeMove(swipe(220));
+  wish.swipeEnd();
+  assert.equal(wish.data.swipeId, null);
   wish.openForm();
   wish.onField({ currentTarget: { dataset: { field: 'title' } }, detail: { value: '手账本' } });
   wish.onField({ currentTarget: { dataset: { field: 'price_cny' } }, detail: { value: '25' } });

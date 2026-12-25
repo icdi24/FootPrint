@@ -111,4 +111,4 @@
 </view>
 <modal-guard wx:if="{{showForm}}"/><modal-guard wx:if="{{redeemModal}}"/>
 
-<lizi-float />
+<lizi-float wx:if="{{!swipeId}}" />

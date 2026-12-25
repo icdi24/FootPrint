@@ -16,14 +16,15 @@ const wx = {
   getStorageSync:k=>storage.get(k), setStorageSync:(k,v)=>storage.set(k,v),removeStorageSync:k=>storage.delete(k),
 };
 async function request(method, url, body) {
- calls.push({method,url,body});
+ const call = {method,url,body}; calls.push(call);
  const r=await fetch(base+url,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body===undefined?undefined:JSON.stringify(body)});
+ call.status = r.status;
  const data=await r.json(); if(!r.ok){const e=new Error(data.error);e.status=r.status;throw e;} return data;
 }
 const api={get:p=>request('GET',p),post:(p,b={})=>request('POST',p,b),put:(p,b)=>request('PUT',p,b),patch:(p,b)=>request('PATCH',p,b),del:p=>request('DELETE',p)};
 function load(file,deps={}) {
  let page;const module={exports:{}};
- vm.runInNewContext(fs.readFileSync(path.join(root,file),'utf8'),{module,Page:p=>page=p,require:n=>{if(n.endsWith('-controller')){const key=n.split('/').pop();const mapped={};for(const [k,v]of Object.entries(deps))mapped[k.replace('../../utils/','./')]=v;return load('utils/'+key+'.js',mapped);}if(n==='../../utils/timeline')return require('../miniprogram/utils/timeline');if(n==='../../utils/schedule-gestures')return load('utils/schedule-gestures.js',{'./timeline':require('../miniprogram/utils/timeline'),'./api':api,'./auth':auth});assert.ok(n in deps,n);return deps[n];},wx,Date,Promise,setTimeout,clearTimeout,setInterval,clearInterval,encodeURIComponent});
+ vm.runInNewContext(fs.readFileSync(path.join(root,file),'utf8'),{module,Page:p=>page=p,Component:c=>page={data:c.data,...c.methods},require:n=>{if(n.endsWith('-controller')){const key=n.split('/').pop();const mapped={};for(const [k,v]of Object.entries(deps))mapped[k.replace('../../utils/','./')]=v;return load('utils/'+key+'.js',mapped);}if(n==='../../utils/timeline')return require('../miniprogram/utils/timeline');if(n==='../../utils/schedule-gestures')return load('utils/schedule-gestures.js',{'./timeline':require('../miniprogram/utils/timeline'),'./api':api,'./auth':auth});assert.ok(n in deps,n);return deps[n];},wx,Date,Promise,setTimeout,clearTimeout,setInterval,clearInterval,encodeURIComponent});
  if(!page)return module.exports;
  page.data=JSON.parse(JSON.stringify(page.data));
  page.setData=function(update,cb){for(const[k,v]of Object.entries(update)){const keys=k.split('.');let target=this.data;for(const name of keys.slice(0,-1))target=target[name]||(target[name]={});target[keys.at(-1)]=v;}if(typeof cb==='function')cb();};
@@ -31,7 +32,7 @@ function load(file,deps={}) {
 }
 const ui={signedIn:()=>!!token,confirm:async()=>true,prompt:async()=>null};
 const sch=load('utils/schedule.js',{'./api':api,'./auth':auth});
-const page=(name)=>load('pages/'+name+'/'+name+'.js',{'../../utils/tabbar':require('../miniprogram/utils/tabbar'),'../../utils/api':api,'../../utils/auth':auth,'../../utils/page':ui,'../../utils/schedule':sch,'../../utils/status-data':require('../miniprogram/utils/status-data'),'../../utils/journey-art':require('../miniprogram/utils/journey-art'),'../../utils/journey-trip':require('../miniprogram/utils/journey-trip')});
+const page=(name,embedded=false)=>load(embedded?'components/'+name+'-panel/index.js':'pages/'+name+'/'+name+'.js',{'../../utils/tabbar':require('../miniprogram/utils/tabbar'),'../../utils/api':api,'../../utils/auth':auth,'../../utils/page':ui,'../../utils/schedule':sch,'../../utils/status-data':require('../miniprogram/utils/status-data'),'../../utils/journey-art':require('../miniprogram/utils/journey-art'),'../../utils/journey-trip':require('../miniprogram/utils/journey-trip')});
 const event=(dataset)=>({currentTarget:{dataset}});
 function check(name,fn){fn();count++;console.log('PASS '+name);}
 async function main(){
@@ -97,6 +98,23 @@ async function main(){
   assert.equal(card.historyState,'returned');
   assert.equal(card.stateText,'已退回');
  });
+ // 只固定查找空档的参考时间，日期、时段、返回池和写入仍使用服务端真实数据。
+ const findSlot = sch.findNextSlot;
+ const slotAt = time => (day, minutes, blocks) =>
+   findSlot(day, minutes, blocks, Date.parse(date + 'T' + time + ':00+08:00'));
+ sch.findNextSlot = slotAt('23:59');
+ await orchard.load();
+ const late = orchard.data.returned.find(x => x.sourceId === retTodo.id && x.sourceType === 'todo');
+ const beforeLate = calls.length;
+ await orchard.quickPlace(event({ id: late.id }));
+ check('no slot at 23:59, no late write', () => {
+   assert.equal(late.nextStartMin, null);
+   assert.equal(late.nextSlotText, '');
+   assert.equal(orchard.data.error, '当天暂无合适空档');
+   assert.equal(calls.length, beforeLate);
+ });
+ sch.findNextSlot = slotAt('09:00');
+ await orchard.load();
  const replCard=orchard.data.returned.find(x=>x.sourceType==='todo'&&x.sourceId===retTodo.id);
  check('returned card computes valid quickPlace slot',()=>{
   assert.ok(replCard&&replCard.canQuickPlace);
@@ -116,6 +134,7 @@ async function main(){
  await orchard.load();
  const quickTarget=orchard.data.returned.find(x=>x.sourceType==='todo'&&x.sourceId===retTodo.id);
  await orchard.quickPlace(event({id:quickTarget.id}));
+ sch.findNextSlot = findSlot;
  check('returned card quickPlace writes valid start_min and maps rescheduled',()=>{
   const card=orchard.data.returned.find(x=>x.sourceType==='todo'&&x.sourceId===retTodo.id);
   assert.ok(card);
@@ -235,6 +254,138 @@ async function main(){
  check('failed stale edit retains editor and saved block',()=>{assert.ok(moving.data.editor);assert.ok(moving.data.error);assert.equal(moving.data.blocks[0].startMin,675);});
  await moving.remove(event({id:latest.id}));check('return-to-hand preserves source task',()=>assert.equal(moving.data.blocks.length,0));
  const stillTodo=await api.get('/api/todos');check('source survives unschedule',()=>assert.ok(stillTodo.todos.some(t=>t.id===moveId&&!t.done)));
+ await checkSocial(a,b,weekly,ciId,suffix);
  console.log('PASS '+count+' client/controller and live contract checks');
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
+
+async function checkSocial(a, b, weekly, revokedId, suffix) {
+  const as = account => { token = account.token; };
+  const panel = name => page(name, true);
+  const results = p => p.data.results;
+  const socialGroup = async (embedded) => {
+    const label = embedded ? '荔行' : '独立';
+    as(a);
+    const name = label + suffix;
+    const { id } = await api.post('/api/groups', { name, isPublic: true });
+    as(b);
+    const view = embedded ? panel('groups') : page('groups');
+    await view.load();
+    view.setData({ q: name });
+    await view.search();
+    const hit = () => results(view).find(g => g.id === id);
+    const endpoint = '/api/groups/' + id + '/apply';
+    const attempts = () => calls.filter(c => c.url === endpoint);
+    const submit = () => view.apply(event({ id }));
+    ui.prompt = async () => '一起打卡';
+    await Promise.all([submit(), submit()]);
+    check(label + '小组双击只发一次申请', () => {
+      assert.equal(attempts().length, 1);
+      assert.equal(hit()?.pending, true);
+    });
+    await view.search({ type: 'tap' });
+    assert.equal(hit()?.pending, false);
+    await submit();
+    check(label + '待审重试收到 409，恢复禁用', () => {
+      assert.equal(attempts().at(-1).status, 409);
+      assert.equal(hit()?.pending, true);
+    });
+    async function decide(action) {
+      as(a);
+      const { applications } = await api.get('/api/groups/' + id);
+      assert.equal(applications.length, 1);
+      await api.post('/api/groups/applications/' + applications[0].id + '/' + action);
+      as(b);
+    }
+    await decide('reject');
+    await view.search();
+    assert.equal(hit()?.pending, true);
+    await view.search({ type: 'tap' });
+    assert.equal(hit()?.pending, false);
+    await submit();
+    check(label + '驳回后手动搜索可再次申请', () => {
+      assert.equal(attempts().at(-1).status, 201);
+      assert.equal(hit()?.pending, true);
+    });
+    await decide('approve');
+    await view.search({ type: 'tap' });
+    check(label + '获批刷新后出现在我的小组', () => {
+      assert.equal(hit(), undefined);
+      assert.ok(view.data.groups.some(g => g.id === id));
+    });
+  };
+  await socialGroup(false);
+  await socialGroup(true);
+  as(a);
+  const { myCode } = await api.get('/api/pair/status');
+  as(b);
+  await api.post('/api/pair/join', { code: myCode.code });
+  as(a);
+  await api.post('/api/pair/request/' + myCode.code + '/approve');
+  const checkin = async () => (await api.post('/api/goals/' + weekly.id + '/checkin', { duration_min: 30 })).checkin;
+  const views = [page('partner'), panel('partner')];
+  const load = async () => {
+    as(b);
+    for (const view of views) {
+      await view.load();
+      assert.equal(view.data.error, '');
+      assert.equal(view.data.status.paired, true);
+    }
+  };
+  const challenge = (view, id) => view.openReject(event({ kind: 'checkin', id }));
+  const row = (view, id) => view.data.partnerToday.find(c => c.id === id);
+  const rejected = [];
+  for (const reviewer of views) {
+    as(a);
+    const prior = (await api.get('/api/ledger')).ledger.reduce((n, r) => n + Number(r.delta), 0);
+    const credit = await checkin();
+    assert.ok(Number(credit.points) > 0);
+    await load();
+    for (const view of views) {
+      check('仅 credited 计入今日，撤销仅保留历史', () => {
+        assert.equal(view.data.drawerCounts.today, '1 条打卡');
+        assert.equal(row(view, revokedId).status, 'revoked');
+        assert.equal(row(view, credit.id).status, 'credited');
+        challenge(view, revokedId);
+        assert.equal(view.data.rejectModal, null);
+        challenge(view, credit.id);
+        assert.equal(view.data.rejectModal.id, credit.id);
+      });
+    }
+    const reason = '未附证明' + credit.id;
+    reviewer.onRejectReason({ detail: { value: reason } });
+    await reviewer.submitReject();
+    await load();
+    for (const view of views) {
+      check('驳回理由按 ID 补取，已驳回不可再质疑', () => {
+        assert.equal(row(view, credit.id).status, 'rejected');
+        assert.equal(row(view, credit.id).reason, reason);
+        assert.equal(view.data.drawerCounts.today, '0 条打卡');
+        challenge(view, credit.id);
+        assert.equal(view.data.rejectModal, null);
+      });
+    }
+    rejected.push(credit.id);
+    as(a);
+    const ledger = await api.get('/api/ledger');
+    assert.ok(Number.isFinite(prior));
+    assert.equal(ledger.ledger.reduce((n, r) => n + Number(r.delta), 0), prior);
+    assert.equal(Number(ledger.ledger[0].balance_after), prior);
+  }
+  // 覆盖第 100、101 条的分界，全部通过真实打卡和撤销生成。
+  for (let i = 0; i < 99; i++) {
+    const ci = await checkin();
+    await api.post('/api/checkins/' + ci.id + '/revoke');
+  }
+  await load();
+  const { checkins } = await api.get('/api/checkins');
+  check('理由补取只限最近 100 条，第 101 条不串用其他理由', () => {
+    assert.equal(checkins.length, 100);
+    assert.equal(checkins.at(-1).id, rejected[1]);
+    for (const view of views) {
+      assert.equal(row(view, rejected[1]).reason, '未附证明' + rejected[1]);
+      assert.equal(row(view, rejected[0]).reason, '');
+      assert.equal(view.data.drawerCounts.today, '0 条打卡');
+    }
+  });
+}

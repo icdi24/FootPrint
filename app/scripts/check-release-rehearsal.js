@@ -182,6 +182,19 @@ async function main() {
   }
   await drain();
   pass('15 HTTP assets, SHA-256, cache headers and 304, final drain');
+  if (process.argv.includes('--mini')) {
+    pg('createdb', [...dbArgs, 'mini']);
+    const isolated = state => ({ ...fixture('mini-' + state, state), DATABASE_URL: connection('mini') });
+    migrate(isolated('MAINTENANCE'));
+    assert.equal(await boot(isolated('RUNNING')), 200);
+    const client = spawn(process.execPath, [path.resolve(app, '../miniprogram/tests/parity-contract.js')], {
+      windowsHide: true, stdio: 'inherit', env: { ...process.env, PARITY_ISOLATED_TEST: '1', PARITY_TEST_BASE_URL: base },
+    });
+    const [code] = await once(client, 'exit');
+    await drain();
+    assert.equal(code, 0);
+    pass('mini-program controller contract with isolated API');
+  }
   fs.writeFileSync(path.join(root, 'report.json'), JSON.stringify({ checksum, files, checks }, null, 2));
 }
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(async () => {

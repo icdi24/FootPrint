@@ -1,10 +1,11 @@
 @import "../../assets/pixel-font.wxss";
 :host{display:block;font-family:FootprintPixel,monospace}
-.hv-bar{position:relative;height:66px;box-sizing:border-box;overflow:hidden;border:2px solid #492f28;box-shadow:0 3px #a97853;background:linear-gradient(180deg,#493d75 0%,#b46587 42%,#fca176 72%,#23483f 100%);margin-bottom:6px;display:flex;align-items:center;padding:4px 8px}
-.hv-canvas,.hv-snapshot{position:absolute;inset:0;width:100%;height:100%;z-index:0}
+.hv-bar{position:relative;height:66px;box-sizing:border-box;overflow:hidden;border:2px solid #492f28;box-shadow:0 3px #a97853;background:linear-gradient(180deg,#493d75 0%,#b46587 42%,#fca176 72%,#23483f 100%);margin-bottom:6px;display:flex;align-items:center;padding:0 0 0 6px;gap:4px}
+.hv-canvas,.hv-snapshot{order:2;flex:1 1 0%;min-width:100px;width:0;height:100%}
 .hv-snapshot{image-rendering:pixelated;pointer-events:none}
-.hv-info{position:relative;z-index:1;max-width:calc(100% - 112px);display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.hv-info{order:1;flex:0 1 auto;min-width:0;max-width:calc(100% - 104px);display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.hv-date,.hv-progress{box-sizing:border-box;max-width:100%;overflow:hidden}
 .hv-date{background:#302039;color:#fff2cf;border:1px solid #efbb79;box-shadow:2px 2px 0 #422333;padding:2px 8px;font-size:12px;line-height:16px;white-space:nowrap}
 .hv-progress{background:#302039;border:1px solid #efbb79;padding:1px 6px;display:flex;align-items:center;gap:6px;font-size:11px;line-height:16px;white-space:nowrap}
-.hv-done{color:#ffdc87}
-.hv-pending{color:#fff2cf}
+.hv-done{flex:none;color:#ffdc87}
+.hv-pending{overflow:hidden;text-overflow:ellipsis;color:#fff2cf}

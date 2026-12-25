@@ -77,3 +77,11 @@ assert.match(orchardWxss, /\.meta-time\{[^}]*display:block/);
 assert.match(orchardWxss, /\.card-actions\{[^}]*display:flex[^}]*flex-wrap:wrap/);
 
 console.log('PASS orchard pixel canvas, full-basket sparkles, drop animation, detach cleanup, inline schedule mount and non-overlapping card layout');
+
+ // 文字与原生画布（或快照）必须是两个不相交的布局区域，不能只靠 z-index。
+const bannerStyle = fs.readFileSync(require.resolve('../miniprogram/components/orchard-banner/index.wxss'), 'utf8');
+const art = bannerStyle.match(/\.hv-canvas,\.hv-snapshot\{([^}]+)}/)[1];
+assert.doesNotMatch(art, /position:absolute/);
+assert.match(art, /order:2;flex:1 1 0%;min-width:100px/);
+assert.match(bannerStyle, /\.hv-info\{order:1;[^}]*max-width:calc\(100% - 104px\)/);
+assert.match(bannerStyle, /\.hv-done\{flex:none/);
