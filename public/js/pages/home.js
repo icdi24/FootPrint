@@ -1,12 +1,12 @@
 // 首页（Tab1）：主体只有真实日程表 + 必要操作；游客为只读日程表 + 登录/注册入口。
 // 红线：时间块只改排程/完成态，不写积分；日常打卡走 goals 既有链路。
 // Phase A：默认紧凑窗口 07:00–24:00（17h × 32px/h 一屏零滚动）+ Dwell-Zoom
-// 拖拽悬停 380ms 局部放大 ±2h 到 112px/h + 手牌真跨区拖拽 + 手机「日↔周」切换。
+// 手牌拖拽悬停 1500ms 局部放大 ±2h 到 112px/h + 手牌真跨区拖拽 + 手机「日↔周」切换。
 // Phase A-2（手机首页瘦身，老板目视审查后拍板）：
 //   ① 删掉手机首页顶部大绿「可用积分」卡，顶部问候与两行木栏合并成一条 ≤56px 像素顶栏；
 //   ② 日历窗口在手机上按首屏剩余高度自适应算 px/h（夹在 30–32），07:00–24:00 一屏零截断；
 //   ③ 周视图去掉底部横排刻度，改最左侧竖排 07/10/13/16/19/22/24 时间轴 + 每小时水平虚线。
-// Phase A-3（老板微调）：默认一整块 07:00–24:00 首屏完整显示，半格细节交给 380ms 悬停放大。
+// Phase A-3（老板微调）：默认一整块 07:00–24:00 首屏完整显示，半格细节交给 1500ms 悬停放大。
 const HomePage = {
   state: {
     date: null,
@@ -19,6 +19,7 @@ const HomePage = {
   },
 
   destroy() {
+    this._loadVersion = (this._loadVersion || 0) + 1;
     this._timeline?.destroy();
     this._handDrag?.destroy();
     this._timeline = null;
@@ -40,7 +41,7 @@ const HomePage = {
       const home = await api.get('/api/home');
       App.state.partner = home.partner;
       this._home = home;
-      await this.loadSchedule();
+      if (await this.loadSchedule() === false) return;
       this.renderFull(root);
     } catch (e) {
       root.innerHTML = `<div class="empty big"><div class="empty-emoji">😿</div><div>${UI.esc(e.message)}</div><button class="btn primary" id="retry">重试</button></div>`;
@@ -83,9 +84,9 @@ const HomePage = {
 
   async loadSchedule() {
     const E = window.SCH_ENGINE;
+    const version = this._loadVersion = (this._loadVersion || 0) + 1;
     const jobs = [
-      api.scheduleGetRange(this.state.date, this.state.date).catch(() => ({ blocks: [] })),
-      api.scheduleGetPool().catch(() => ({ pool: [] })),
+      api.scheduleGetRange(this.state.date, this.state.date),
     ];
     // 周视图：一次拉 7 天（复用 scheduleGetRange，无新接口）
     if (this.state.view === 'week') {
@@ -93,13 +94,15 @@ const HomePage = {
       const to = E.addDaysStr(from, 6);
       jobs.push(api.scheduleGetRange(from, to).catch(() => ({ blocks: [] })));
     }
-    const [rangeRes, poolRes, weekRes] = await Promise.all(jobs);
+    const [rangeRes, weekRes] = await Promise.all(jobs);
+    const pool = rangeRes.pool ?? (await api.scheduleGetPool()).pool;
+    if (version !== this._loadVersion || App.isGuest()) return false;
     this.state.blocks = (rangeRes.blocks || []).map((b) => ({
       id: b.id, sourceType: b.sourceType, sourceId: b.sourceId, activityId: b.activityId,
       title: b.title, note: b.note, startMin: b.startMin, durationMin: b.durationMin,
       done: !!b.done, remind: !!b.remind, revision: b.revision,
     }));
-    this.state.pool = poolRes.pool || [];
+    this.state.pool = pool || [];
     if (weekRes) this.state.weekDays = weekRes.blocks || [];
   },
 
@@ -199,6 +202,8 @@ const HomePage = {
       pxPerHour: pxH,
       onChange: () => this.refresh(),
       onError: (err) => UI.toast(err.message || '保存失败', 'err'),
+      pool: this._root.querySelector('#sch-pool'),
+      onNotice: (msg) => UI.toast(msg, 'ok'),
       onTap: (b) => this.openDetail(b),
       onDrop: (todoId, startMin, dur) => this.placeAt(todoId, startMin, dur),
     });
@@ -227,8 +232,8 @@ const HomePage = {
         handRoot: hand,
         timeline: tl,
         durationOf: (id) => {
-          const t = this.state.pool.find((x) => x.id === id);
-          return Math.max(15, (t && t.estimatedMinutes) || 30);
+          const t = this.state.pool.find((x) => (x.uid ?? x.id) === id);
+          return Math.max(15, t?.remainingMinutes || t?.estimatedMinutes || 30);
         },
         onDrop: (todoId, startMin, dur) => this.placeAt(todoId, startMin, dur),
       });
@@ -346,10 +351,10 @@ const HomePage = {
     list.innerHTML = this.state.pool.map((t) => {
       const isOfficial = Boolean(t.activityId);
       return `
-      <div class="sch-pool-card${isOfficial ? ' is-official' : ''}" data-id="${t.id}" role="button" tabindex="0"
-           aria-label="${t.activityId ? '学院活动' : '待办'} ${UI.esc(t.title)}，点按排入日程，或拖到时间轴落位">
+      <div class="sch-pool-card${isOfficial ? ' is-official' : ''}" data-id="${t.uid ?? t.id}" data-source-type="${t.sourceType || 'todo'}" role="button" tabindex="0"
+           aria-label="${isOfficial ? '学院活动' : (t.groupName || '待办')} ${UI.esc(t.title)}，点按排入日程，或拖到时间轴落位">
         <div class="pc-title">${isOfficial ? '📚 ' : ''}${UI.esc(t.title)}</div>
-        <div class="pc-meta">${isOfficial ? '学院活动 · ' : ''}${t.estimatedMinutes ? `${t.estimatedMinutes}′` : '待办'}${t.dueDate ? ` · ${t.activityId ? '安排' : '截'} ${UI.fmtDateShort(t.dueDate)}` : ''}</div>
+        <div class="pc-meta">${isOfficial ? '学院活动 · ' : (t.groupName ? UI.esc(t.groupName) + ' · ' : '')}${t.estimatedMinutes ? `${t.estimatedMinutes}′` : '待办'}${t.dueDate ? ` · ${isOfficial ? '安排' : '截'} ${UI.fmtDateShort(t.dueDate)}` : ''}</div>
       </div>`;
     }).join('');
     // 点击（含键盘 Enter）→ 快速排入（无障碍兜底，真拖拽由 makeHandDrag 接管）
@@ -363,14 +368,15 @@ const HomePage = {
 
   /* 拖拽落位：按指针分钟创建时间块 */
   async placeAt(todoId, startMin, durMin) {
-    const t = this.state.pool.find((x) => x.id === todoId);
+    const t = this.state.pool.find((x) => (x.uid ?? x.id) === todoId);
     const E = window.SCH_ENGINE;
+    if (!t) return;
     const dur = Math.max(15, durMin || 30);
     const start = Math.max(0, Math.min(1440 - dur, E.snapMin(startMin)));
     try {
       await api.createBlock({
         block_date: this.state.date, start_min: start, duration_min: dur,
-        source_type: 'todo', source_id: todoId, title: (t && t.title) || '待办',
+        source_type: t.sourceType || 'todo', source_id: t.id, title: t.title,
       });
       E.dust(window.innerWidth / 2, window.innerHeight / 2, { count: 8 });
       UI.toast(`已放 ${E.minToHHMM(start)}–${E.minToHHMM(start + dur)}`, 'ok');
@@ -379,13 +385,13 @@ const HomePage = {
   },
 
   async quickPlace(todoId) {
-    const t = this.state.pool.find((x) => x.id === todoId);
+    const t = this.state.pool.find((x) => (x.uid ?? x.id) === todoId);
     if (!t) return;
     const E = window.SCH_ENGINE;
     // 找一个空档：默认当前时间往后，跳过已占区间
     let start = E.snapMin(E.nowMin());
     const occupied = this.state.blocks.slice().sort((a, b) => a.startMin - b.startMin);
-    const dur = Math.max(15, t.estimatedMinutes || 30);
+    const dur = Math.max(15, t.remainingMinutes || t.estimatedMinutes || 30);
     for (const b of occupied) {
       if (start + dur <= b.startMin) break;
       start = Math.max(start, b.startMin + b.durationMin);
@@ -395,7 +401,7 @@ const HomePage = {
     try {
       await api.createBlock({
         block_date: this.state.date, start_min: start, duration_min: dur,
-        source_type: 'todo', source_id: todoId, title: t.title,
+        source_type: t.sourceType || 'todo', source_id: t.id, title: t.title,
       });
       E.dust(window.innerWidth / 2, window.innerHeight / 2, { count: 8 });
       UI.toast(`已排入 ${E.minToHHMM(start)}`, 'ok');
@@ -488,10 +494,10 @@ const HomePage = {
       <div class="sd-title">${UI.esc(block.title)}</div>
       <div class="sd-row"><span class="sd-label">时段</span><span class="sd-val">${E.minToHHMM(block.startMin)}–${E.minToHHMM(block.startMin + block.durationMin)}</span></div>
       <div class="sd-row"><span class="sd-label">时长</span><span class="sd-val">${block.durationMin} 分钟</span></div>
-      <div class="sd-row"><span class="sd-label">类型</span><span class="sd-val">${block.activityId ? '学院活动' : ({ daily: '日常修行', mini: '小目标', todo: '待办', custom: '自定义' })[block.sourceType] || '自定义'}</span></div>
+      <div class="sd-row"><span class="sd-label">类型</span><span class="sd-val">${block.activityId ? '学院活动' : ({ daily: '日常修行', mini: '小目标', big: '大目标', todo: '待办', custom: '自定义' })[block.sourceType] || '自定义'}</span></div>
       <div class="sd-row"><span class="sd-label">状态</span><span class="sd-val">${block.done ? '已完成' : '进行中'}</span></div>
       ${block.note ? `<div class="sd-row"><span class="sd-label">备注</span><span class="sd-val">${UI.esc(block.note)}</span></div>` : ''}
-      <div style="margin-top:10px;font-size:11px;color:var(--ink-3);">${block.activityId ? '日程完成不计分，请在「学院活动」提交打卡。' : ''}拖拽移动改时段，拖上下边缘精准调时长（先停留 0.4 秒会自动放大）。</div>`;
+      <div style="margin-top:10px;font-size:11px;color:var(--ink-3);">${block.activityId ? '日程完成不计分，请在「学院活动」提交打卡。' : ''}拖动改时段，右侧把手调起止。双击只收本段，再双击撤销。</div>`;
     const actions = [];
     if (isDaily && !block.done && block.sourceId) {
       actions.push({ label: '去打卡', kind: 'primary', onClick: async (c) => {
@@ -524,8 +530,12 @@ const HomePage = {
     if (!this._root || App.isGuest()) return;
     const keep = !!(opts && opts.keepZoom) && !!(this._timeline && this._timeline.segstate && this._timeline.segstate.zoomed);
     const zoomCenter = keep ? this._timeline.segstate.zoomCenter : null;
-    await this.loadSchedule();
-    this.renderFull(this._root);
+    const root = this._root;
+    const previous = this._timeline;
+    try { if (await this.loadSchedule() === false) return; }
+    catch (e) { UI.toast(e.message || '日程刷新失败', 'err'); return; }
+    if (this._root !== root || this._timeline !== previous || App.isGuest()) return;
+    this.renderFull(root);
     // 松手放置后保持放大（老板规则 3）：renderFull 会重建时间轴实例，
     // 所以必须在本帧结束后再把放大视野还原到新实例上（立即 zoomAt 会被随后的 paint 覆盖）。
     if (keep && zoomCenter != null && this._timeline) {

@@ -230,6 +230,9 @@
     createBlock: (payload) => api.post('/schedule/blocks', payload),
     updateBlock: (id, patch) => api.patch(`/schedule/blocks/${id}`, patch),
     deleteBlock: (id, revision) => api.del(`/schedule/blocks/${id}?revision=${encodeURIComponent(revision)}`),
+    unscheduleBlock: (id, revision) => api.post(`/schedule/blocks/${id}/unschedule`, { revision }),
+    harvestSegment: (blockId, revision) => api.post('/schedule/harvest/complete', { blockId, revision, mode: 'segment' }),
+    undoHarvest: (token) => api.post('/schedule/harvest/undo', { token }),
     importDaily: (date) => api.post('/schedule/import-daily', date ? { date } : {}),
 
   };

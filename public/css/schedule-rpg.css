@@ -224,7 +224,8 @@
   position: absolute;
   left: var(--sch-axis-w); right: 6px;
   box-sizing: border-box;
-  padding: 2px 26px 2px 8px;
+  --grip: min(32px, 24%);
+  padding: 2px calc(2 * var(--grip) + 20px) 2px 8px;
   background: var(--crd);
   /* 紧凑档只留左侧色条（9px 高的块放 2px 上下边框会只剩 5px 内容） */
   border: 0;
@@ -246,7 +247,8 @@
 .sch-block:active { cursor: grabbing; }
 .sch-block.dragging {
   opacity: .9;
-  transform: rotate(1.5deg) scale(1.015);
+  transform: none;
+  transition: none;
   box-shadow: 0 8px 0 rgba(59,46,34,.35), 0 12px 24px rgba(0,0,0,.15);
   z-index: 100;
   cursor: grabbing;
@@ -278,40 +280,40 @@
 .sch-grid-wrap[data-density="zoom"] .sb-time { display: block; }
 .sch-block.done .sb-title { text-decoration: line-through; opacity: .8; }
 .sb-check {
-  position: absolute; right: 4px; top: 4px;
+  position: absolute; right: calc(2 * var(--grip) + 2px); top: 4px;
   width: 14px; height: 14px; display: grid; place-items: center;
   background: var(--grn); color: var(--crd);
   border: 2px solid var(--ol);
   font-size: 9px; line-height: 1;
 }
-/* 拉伸把手：命中区 22px、视觉条 6px —— 用 ::before 扩大热区不改视觉，
-   手机上 7px 的热区根本抓不住（低于 44px 可点标准）。 */
+/* 上下边界分列，15 分钟块中间仍能点按、横拖。 */
 .sch-block .sch-handle {
-  position: absolute; left: 0; right: 0; height: 22px;
-  cursor: ns-resize; z-index: 3;
+  position: absolute; width: var(--grip); height: min(16px, 100%);
+  cursor: ns-resize; z-index: 3; touch-action: none;
 }
-.sch-block .sch-handle.top { top: -8px; }
-.sch-block .sch-handle.bot { bottom: -8px; }
+.sch-block .sch-handle.top { top: 0; right: var(--grip); }
+.sch-block .sch-handle.bot { bottom: 0; right: 0; }
 .sch-block .sch-handle::before {
-  content: ''; position: absolute; left: 0; right: 0; height: 6px;
-  background: transparent; transition: background .1s linear;
+  content: ''; position: absolute; left: 25%; width: 50%; height: 2px;
+  background: var(--ink-3, #765D43); pointer-events: none;
 }
-.sch-block .sch-handle.top::before { top: 8px; }
-.sch-block .sch-handle.bot::before { bottom: 8px; }
-.sch-block:hover .sch-handle::before { background: rgba(59,46,34,.28); }
-/* 超短块把手收窄，避免两个把手互相重叠吃掉整个块 */
-.sch-block.tiny .sch-handle { height: 12px; }
-.sch-block.tiny .sch-handle.top { top: -4px; }
-.sch-block.tiny .sch-handle.bot { bottom: -4px; }
-.sch-block.tiny .sch-handle::before { display: none; }
+.sch-block .sch-handle.top::before { top: 1px; }
+.sch-block .sch-handle.bot::before { bottom: 1px; }
+.sch-block .sch-handle:hover::before { background: var(--ink); }
+@media (pointer: coarse) {
+  .sch-block { --grip: min(44px, 24%); }
+  .sch-block .sch-handle { height: min(24px, 100%); }
+}
 /* 短块：隐藏时间行，避免拥挤 */
 .sch-block.short { padding-top: 2px; padding-bottom: 2px; }
 .sch-block.short .sb-time { display: none; }
 .sch-block.short .sb-title { font-size: 10px; line-height: 12px; }
-/* 32px/h 的紧凑档也保留卡面：30 分钟块 = 16px，单行标题 12px 行高塞得下，不溢出；
-   只有 15 分钟（≈8px）超短块退化成纯色条，靠 hover 的时间胶囊补全信息 */
-.sch-block.tiny { padding: 0; border-left-width: 6px; }
-.sch-block.tiny .sb-title,
+/* 15 分钟块按一格高度显示，标题不与上下段重叠。 */
+.sch-grid-wrap .sch-block.quarter { min-height: 8px; }
+.sch-grid-wrap .sch-block.tiny.quarter .sb-title { font-size: 8px; line-height: 8px; }
+.sch-block.tiny { padding-block: 0; border-left-width: 6px; }
+.sch-grid-wrap .sch-block.tiny .sb-title { font-size: 10px; line-height: 11px; }
+.sch-block.tiny:not(.done), .sch-block.short:not(.done) { background: #F5E5BF; }
 .sch-block.tiny .sb-time,
 .sch-block.tiny .sb-check { display: none; }
 .sch-block.tiny:hover { filter: brightness(1.05); }
@@ -419,15 +421,25 @@ i.fp-burst {
 .sch-resize-tip {
   position: fixed; z-index: 10000; pointer-events: none;
   padding: 2px 8px;
-  background: var(--ink, #46382B); color: var(--crd);
-  font: 11px var(--fmono);
-  border: 2px solid var(--ol);
+  background: var(--ink, #46382B); color: var(--crd, #FFFDF6);
+  font: 12px/1.4 var(--fmono, monospace);
+  border: 2px solid var(--ol, #3B2E22);
   box-shadow: 0 2px 0 rgba(0,0,0,.25);
   white-space: nowrap;
 }
 
 /* ── 5. 待排入日程手牌区 ────────────────────────────────────── */
+.sch-drop-zone {
+  display: none; pointer-events: none;
+  position: absolute; inset: 0; z-index: 10;
+  align-items: center; justify-content: center;
+  border: 2px dashed var(--grn-d); background: rgba(255,253,246,.90);
+  color: var(--ink); font-size: 13px; font-weight: 700;
+}
+.sch-drop-zone.is-active { display: flex; }
+.sch-drop-zone.is-over { background: var(--grn-s); border-style: solid; }
 .sch-pool {
+  position: relative;
   background: var(--bg-2, #F3E9D2);
   border: 2px solid var(--ol);
   box-shadow: 0 3px 0 var(--ol);
@@ -1285,7 +1297,6 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
   .qb-quick input { padding: 7px 10px; }
   /* 桌面端卡牌更紧凑 */
   .sb-title { font-size: 12px; }
-  .sch-block { padding-right: 30px; }
 }
 
 /* 桌面端 & 平板横屏：四栏 + 双栏在 1180px 以上达到设计宽度 */

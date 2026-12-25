@@ -5,7 +5,7 @@
         日常目标打卡走 goals 既有链路（含积分）。
    本轮（Phase A）新增：
      ① 分段密度时间轴 SEGMENTS：minToY / yToMin 双向映射，默认 07:00–24:00（17h）× 32px/h；
-     ② Dwell-Zoom：拖拽停留在时间轴 380ms → 指针前后 ±2h 平滑放大到 112px/h（15′ 刻度），
+     ② Dwell-Zoom：手牌停留在时间轴 1500ms → 指针前后 ±2h 平滑放大到 112px/h（15′ 刻度），
         锚点补偿保证指针下的时间点零漂移；边缘自动跟滚；松手保持放大、调时长免二次放大；
      ③ 手牌 → 时间轴真跨区拖拽（makeHandDrag），点击快排（quickPlace）保留为无障碍兜底；
      ④ 30 分 / 15 分双档渲染密度。
@@ -46,7 +46,7 @@
   const AXIS_STEP_MIN = 120;
   const PAD_Y = 12;               // 时间轴容器上下内边距（吸附后与 CSS padding 保持一致）
   const ZOOM = {
-    dwellMs: 380,                  // 停留触发时长（老板拍板 0.38s）
+    dwellMs: 1500,                 // 只在手牌拖入时触发
     dwellResetPx: 12,              // 停留期内位移 > 12px 视为「路过」，重置计时器
     halfSpan: 120,                 // 放大窗口 = 指针前后各 2 小时
     inMs: 260,                     // 展开补间
@@ -367,6 +367,7 @@
       readOnly,
       api: opts.api, date: opts.date,
       onChange: opts.onChange, onError: opts.onError, onTap: opts.onTap, onDrop: opts.onDrop,
+      pool: opts.pool, onNotice: opts.onNotice,
       pxCompact,
       segstate: {
         segs: E.compactSegments(win.from, win.to, pxCompact),
@@ -385,6 +386,8 @@
     instance.destroy = () => {
       if (instance.destroyed) return;
       instance.destroyed = true;
+      clearScrollParentRoom(instance);
+      container.style.minHeight = '';
       if (instance._drag) instance._drag.destroy();
       if (instance._hand) instance._hand.destroy();
       clearTimeout(instance.segstate.safetyTimer);
@@ -436,6 +439,11 @@
     inst.els.clear();
     for (const b of laid) {
       const el = blockEl(b, segs);
+      if (!inst.readOnly) {
+        el.tabIndex = 0;
+        el.setAttribute('role', 'button');
+        el.setAttribute('aria-label', el.dataset.tip + (b.done ? '，已完成' : ''));
+      }
       inst.container.appendChild(el);
       inst.els.set(b.id, el);
       els.push(el);
@@ -490,11 +498,11 @@
         axis.appendChild(tick);
       }
       if (zoomed && zoom) {
-        for (let m = s.from; m <= s.to; m += 15) {
+        for (let m = Math.ceil(s.from / SNAP_MIN) * SNAP_MIN; m <= s.to; m += SNAP_MIN) {
           if (m % 60 === 0) continue;
           const tk = document.createElement('div');
           tk.className = 'sch-axis-tick sch-tick-minor';
-          tk.textContent = pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+          tk.textContent = E.minToHHMM(m);
           tk.style.top = E.minToY(m, segs) + 'px';
           axis.appendChild(tk);
         }
@@ -607,7 +615,8 @@
     const height = Math.max(hOf(block, segsUse) - 2, 4);
     el.style.top = top + 'px';
     el.style.height = height + 'px';
-    // 紧凑档 15 分钟块只有 9px：改色条态，靠 hover 时间胶囊补全信息
+    // 短块保留标题与独立把手，完整时段可通过详情查看。
+    if (height < 10) el.classList.add('quarter');
     if (height < 18) el.classList.add('tiny');
     else if (height < 26) el.classList.add('short');
     const cols = block._cols || 1;
@@ -616,7 +625,7 @@
       el.style.width = `calc((100% - var(--sch-axis-w) - ${(cols - 1) * 6}px) / ${cols})`;
       el.style.left = `calc(var(--sch-axis-w) + ${col} * ((100% - var(--sch-axis-w) - ${(cols - 1) * 6}px) / ${cols} + 6px))`;
     }
-    el.dataset.tip = `${minToHHMM(block.startMin)}–${minToHHMM(block.startMin + block.durationMin)} · ${block.activityId ? '学院活动 · ' : ''}${esc(block.title)}`;
+    el.dataset.tip = `${minToHHMM(block.startMin)}–${minToHHMM(block.startMin + block.durationMin)} · ${block.activityId ? '学院活动 · ' : ''}${block.title}`;
     el.innerHTML = `
       <span class="sb-bar"></span>
       <div class="sb-title">${block.activityId ? '学院 · ' : ''}${esc(block.title)}</div>
@@ -627,240 +636,234 @@
     return el;
   }
 
-  /* ── 拖拽引擎：时间轴内的块（移动 / 拉伸）+ Dwell-Zoom + 边缘跟滚 ── */
+  // 撤销凭证只属于当前会话中的这一个时间块。切换身份后不可沿用。
+  const receipts = new Map();
+  window.addEventListener('footprint:auth-change', () => receipts.clear());
+
+  // 表内移动和拉伸固定按下时的密度。视觉按原始位移跟手，只在提示和提交时吸附。
   function makeDrag(inst) {
-    const container = inst.container;
-    const scrollParent = inst.scrollParent;
-    let drag = null;
-    let tipEl = null;
-
-    function yOf(e) { // 指针相对容器内容区（padding box 内的内容坐标）的 y，含滚动与顶部内边距
-      const r = container.getBoundingClientRect();
-      return e.clientY - r.top - PAD_Y + (scrollParent ? scrollParent.scrollTop : 0);
+    const { container, scrollParent, pool, api } = inst;
+    let drag = null, tipEl = null, tap = null;
+    const zone = pool && document.createElement('div');
+    if (zone) {
+      zone.className = 'sch-drop-zone';
+      zone.textContent = '拖到这里移回手牌';
+      pool.appendChild(zone);
     }
-    function inAxis(e) {
-      const r = container.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right) return false;
-      const axisW = parseFloat(getComputedStyle(container).getPropertyValue('--sch-axis-w')) || 46;
-      return e.clientX - r.left >= axisW + 2;      // 左侧刻度栏不算「在时间轴内」
+    function cancelTap() {
+      clearTimeout(tap?.timer);
+      tap = null;
     }
-    function inAxisBand(e) {
-      if (!inAxis(e)) return false;
-      const r = container.getBoundingClientRect();
-      return e.clientY >= r.top && e.clientY <= r.bottom;
-    }
-
     function onPointerDown(e) {
-      if (inst.destroyed || inst.saving || drag || !container.isConnected) return;
+      if (e.isPrimary === false || e.button !== 0 || inst.saving || drag || inst.destroyed || !container.isConnected) return;
       const el = e.target.closest('.sch-block');
-      if (!el) return;
-      const handle = e.target.closest('.sch-handle');
-      const id = Number(el.dataset.id);
-      const block = inst.blocks.find((b) => b.id === id);
-      if (!block) return;
+      const block = el && inst.blocks.find((b) => b.id === Number(el.dataset.id));
+      if (!block) { cancelTap(); return; }
       e.preventDefault();
-      const mode = handle ? (handle.classList.contains('top') ? 'resize-top' : 'resize-bot') : 'move';
-      const pickMin = window.SCH_ENGINE.yToMin(yOf(e), inst.segstate.segs);
-      // 记录「按下时指针所处的分钟」；拖拽按分钟差算，跨密度不累积误差
-      drag = {
-        mode, block, el, pointerId: e.pointerId, moved: false,
-        origStart: block.startMin, origDur: block.durationMin,
-        pickMin, lastClientY: e.clientY, lastClientX: e.clientX,
-        pressX: e.clientX, pressY: e.clientY,
-        // 径向吸附基准：每帧重设，保证指针下的分钟精确跟随
-        grabStart: block.startMin, grabDur: block.durationMin,
-        scrollRAF: null,
-        dwell: makeDwell(inst, () => {
-          // 放大后：指针下的分钟变成新基准（径向吸附），块几何保持不变、零漂移
-          if (!drag) return;
-          const m = window.SCH_ENGINE.yToMin(yOf({ clientY: drag.lastClientY }), inst.segstate.segs);
-          if (m != null) drag.pickMin = m;
-        }),
-      };
-      // 捕获指针：拖到容器/元素外也能收到 pointermove/up。
-      // 捕获后事件 target 恒为该元素，所以监听挂在元素上（只挂一次），
-      // 再在容器上兜底（未捕获成功时从容器冒泡上来）。
-      try { el.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-      if (!el._schBound) {
-        el._schBound = true;
-        el.addEventListener('pointermove', onPointerMove);
-        el.addEventListener('pointerup', onPointerUp);
-        el.addEventListener('pointercancel', onPointerUp);
-      }
-      el.classList.add('dragging');
-      inst.container.classList.add('is-dragging');
-    }
-
-    function onPointerMove(e) {
-      if (!drag || drag.pointerId !== e.pointerId) return;
-      drag.lastClientY = e.clientY; drag.lastClientX = e.clientX;
-      const E = window.SCH_ENGINE;
-      // 移动判定：相对按下位置（不是相对上一次 move，否则每帧只差几像素永远攒不到阈值）
-      if (Math.abs(e.clientY - drag.pressY) > 4 || Math.abs(e.clientX - drag.pressX) > 4) drag.moved = true;
+      const handle = e.target.closest('.sch-handle');
+      const mode = handle ? (handle.classList.contains('top') ? 'top' : 'bot') : 'move';
+      const second = tap && tap.el === el && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 12;
+      cancelTap();
+      const start = block.startMin, end = start + block.durationMin;
+      const edge = mode === 'bot' ? end : start;
       const segs = inst.segstate.segs;
-      const curMin = E.yToMin(yOf(e), segs);   // 每帧重算，跨密度安全
-
-      if (curMin != null) {
-        const deltaMin = curMin - drag.pickMin;  // 相对「本帧指针」的分钟差
-        if (drag.mode === 'move') {
-          let newStart = snapMin(drag.grabStart + deltaMin);
-          newStart = Math.max(0, Math.min(1440 - drag.origDur, newStart));
-          drag.el.style.top = E.minToY(newStart, segs) + 'px';
-          drag.el.querySelector('.sb-time').textContent = `${minToHHMM(newStart)}–${minToHHMM(newStart + drag.origDur)}`;
-          drag._newStart = newStart;
-          showTip(e, `${minToHHMM(newStart)}–${minToHHMM(newStart + drag.origDur)}`);
-          // 关键：每帧把「抓取点」重设到指针位置（径向吸附），
-          // 无论密度怎么变，指针下方的分钟永远精确跟随，绝不累积漂移
-          drag.grabStart = newStart; drag.pickMin = curMin;
-        } else if (drag.mode === 'resize-top') {
-          // 顶边跟着指针走，底边固定
-          const bottom = drag.origStart + drag.origDur;
-          let newStart = snapMin(drag.grabStart + deltaMin);
-          newStart = Math.max(0, Math.min(bottom - MIN_DUR, newStart));
-          const newDur = bottom - newStart;
-          drag.el.style.top = E.minToY(newStart, segs) + 'px';
-          drag.el.style.height = Math.max(hOf({ startMin: newStart, durationMin: newDur }, segs) - 2, 4) + 'px';
-          drag.el.querySelector('.sb-time').textContent = `${minToHHMM(newStart)}–${minToHHMM(newStart + newDur)}`;
-          drag._newStart = newStart; drag._newDur = newDur;
-          showTip(e, `${minToHHMM(newStart)}–${minToHHMM(bottom)} · ${newDur}′`);
-          drag.grabStart = newStart; drag.pickMin = curMin;
-        } else if (drag.mode === 'resize-bot') {
-          let newDur = snapMin(drag.grabDur + deltaMin);
-          newDur = Math.max(MIN_DUR, Math.min(1440 - drag.origStart, newDur));
-          drag.el.style.height = Math.max(hOf({ startMin: drag.origStart, durationMin: newDur }, segs) - 2, 4) + 'px';
-          drag.el.querySelector('.sb-time').textContent = `${minToHHMM(drag.origStart)}–${minToHHMM(drag.origStart + newDur)}`;
-          drag._newDur = newDur;
-          showTip(e, `${minToHHMM(drag.origStart)}–${minToHHMM(drag.origStart + newDur)} · ${newDur}′`);
-          drag.grabDur = newDur; drag.pickMin = curMin;
-        }
-      }
-      // Dwell 只在时间轴内、拖过 4px 后计时
-      if (inAxisBand(e)) drag.dwell.schedule(e.clientY, e.clientX);
-      else drag.dwell.cancel();
-      edgeScroll(e);
+      const visible = segs.find((s) => !s.collapsed && edge >= s.from && edge <= s.to);
+      // 折叠段没有等比例刻度，不能把几像素的移动换算成几个小时。
+      const min = Math.max(visible?.from ?? edge, mode === 'bot' ? start + MIN_DUR : 0);
+      const max = Math.min(visible?.to ?? edge, mode === 'top' ? end - MIN_DUR :
+        mode === 'move' ? 1440 - block.durationMin : 1440);
+      drag = {
+        mode, block, el, second, start, end, edge, segs, min, max, snapped: edge,
+        pxPerHour: visible?.pxPerHour || inst.pxCompact,
+        pointerId: e.pointerId, x: e.clientX, y: e.clientY, scroll: scrollParent.scrollTop,
+        threshold: e.pointerType === 'touch' ? 8 : 4,
+        returnable: ['todo', 'daily', 'mini', 'big'].includes(block.sourceType),
+      };
+      try { el.setPointerCapture(e.pointerId); } catch (_) { /* document 仍能接收 */ }
+      el.addEventListener('lostpointercapture', cancel);
+      document.addEventListener('pointermove', onPointerMove);
+      document.addEventListener('pointerup', onPointerUp);
+      document.addEventListener('pointercancel', cancel);
     }
 
-    function onPointerUp(e) {
-      if (!drag || drag.pointerId !== e.pointerId) return;
-      const d = drag; drag = null;
-      d.el.removeEventListener('pointermove', onPointerMove);
-      d.el.removeEventListener('pointerup', onPointerUp);
-      d.el.removeEventListener('pointercancel', onPointerUp);
-      d.el._schBound = false;
-      d.dwell.cancel();
-      if (d.scrollRAF) cancelAnimationFrame(d.scrollRAF);
-      d.el.classList.remove('dragging');
-      inst.container.classList.remove('is-dragging');
-      try { d.el.releasePointerCapture(d.pointerId); } catch (_) { /* ignore */ }
-      hideTip();
-      if (e.type === 'pointercancel' || inst.destroyed || !container.isConnected) {
-        if (!inst.destroyed && container.isConnected) inst.refresh();
+    function inPool(e) {
+      const r = pool?.getBoundingClientRect();
+      return r && r.width && r.height && e.clientX >= r.left && e.clientX <= r.right &&
+        e.clientY >= r.top && e.clientY <= r.bottom;
+    }
+    function slot(d, edge) {
+      if (d.mode === 'move') return { startMin: edge, durationMin: d.end - d.start };
+      if (d.mode === 'top') return { startMin: edge, durationMin: d.end - edge };
+      return { startMin: d.start, durationMin: edge - d.start };
+    }
+    function onPointerMove(e) {
+      const d = drag;
+      if (!d || d.pointerId !== e.pointerId) return;
+      if (!d.moved) {
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < d.threshold) return;
+        d.moved = true;
+        d.el.classList.add('dragging');
+        container.classList.add('is-dragging');
+        if (d.mode === 'move' && d.returnable) zone?.classList.add('is-active');
+      }
+      const hit = d.mode === 'move' && inPool(e);
+      if (zone) {
+        zone.classList.toggle('is-over', !!hit && d.returnable);
+        zone.textContent = hit ? '松手移回手牌' : '拖到这里移回手牌';
+      }
+      if (d.frame) cancelAnimationFrame(d.frame);
+      if (hit) {
+        hidePreview();
+        showTip(e, d.returnable ? '松手移回手牌' : '独立日程不可移回手牌');
         return;
       }
-      // 调试钩子（仅当 window.__SCH_DEBUG_ON 打开时记录，生产无副作用）
-      if (window.__SCH_DEBUG_ON) {
-        window.__SCH_LAST_DRAG = { mode: d.mode, moved: d.moved, origStart: d.origStart,
-          newStart: d._newStart, origDur: d.origDur, newDur: d._newDur };
-      }
-      if (!d.moved) { if (inst.onTap) inst.onTap(d.block); return; }
-      const patch = {};
-      if (d.mode === 'move') {
-        const ns = d._newStart == null ? d.origStart : d._newStart;
-        if (ns !== d.origStart) patch.start_min = ns;
-      } else if (d.mode === 'resize-top') {
-        const ns = d._newStart == null ? d.origStart : d._newStart;
-        const nd = d._newDur == null ? d.origDur : d._newDur;
-        if (ns !== d.origStart || nd !== d.origDur) { patch.start_min = ns; patch.duration_min = nd; }
-      } else if (d.mode === 'resize-bot') {
-        const nd = d._newDur == null ? d.origDur : d._newDur;
-        if (nd !== d.origDur) patch.duration_min = nd;
-      }
-      if (!Object.keys(patch).length) return;
-      commit(d.block, patch);
-      // 松手后保持放大（老板规则 3）：方便紧接着拖上下边缘微调时长
+      const dy = e.clientY - d.y + scrollParent.scrollTop - d.scroll;
+      const raw = Math.max(d.min, Math.min(d.max, d.edge + dy * 60 / d.pxPerHour));
+      const nearest = Math.max(Math.ceil(d.min / SNAP_MIN) * SNAP_MIN,
+        Math.min(Math.floor(d.max / SNAP_MIN) * SNAP_MIN, snapMin(raw)));
+      // 在两个整刻的中点保留 2 分钟回差。仅横移时保留非整刻的原值。
+      if (!dy) d.snapped = d.edge;
+      else if (nearest <= d.max && Math.abs(raw - d.snapped) - Math.abs(raw - nearest) >= 4) d.snapped = nearest;
+      const visual = slot(d, raw);
+      d.el.style.top = minToY(visual.startMin, d.segs) + 'px';
+      d.el.style.height = Math.max(hOf(visual, d.segs) - 2, 4) + 'px';
+      const { startMin, durationMin } = slot(d, d.snapped);
+      const label = `${minToHHMM(startMin)}–${minToHHMM(startMin + durationMin)}`;
+      d.el.querySelector('.sb-time').textContent = label;
+      showTip(e, d.mode === 'move' ? label : `${label} · ${durationMin}′`);
+      showPreview(inst, startMin, durationMin);
+      // 只滚动可见窗口，不改变分段密度，也不在拖动时重建捕获节点。
+      const r = scrollParent.getBoundingClientRect();
+      const dir = e.clientY < r.top + EDGE_SCROLL_ZONE ? -1 : e.clientY > r.bottom - EDGE_SCROLL_ZONE ? 1 : 0;
+      if (dir) d.frame = requestAnimationFrame(() => {
+        if (drag !== d) return;
+        const old = scrollParent.scrollTop;
+        scrollParent.scrollTop += dir * EDGE_SCROLL_SPEED;
+        if (old !== scrollParent.scrollTop) onPointerMove(e);
+      });
     }
 
-    async function commit(block, patch) {
+    function cleanup() {
+      const d = drag;
+      drag = null;
+      cancelAnimationFrame(d.frame);
+      document.removeEventListener('pointermove', onPointerMove);
+      document.removeEventListener('pointerup', onPointerUp);
+      document.removeEventListener('pointercancel', cancel);
+      d.el.removeEventListener('lostpointercapture', cancel);
+      try { d.el.releasePointerCapture(d.pointerId); } catch (_) { /* 已释放 */ }
+      d.el.classList.remove('dragging');
+      container.classList.remove('is-dragging');
+      zone?.classList.remove('is-active', 'is-over');
+      hideTip();
+      hidePreview();
+      if (d.moved && !inst.destroyed && container.isConnected) inst.refresh();
+    }
+    function cancel(e) {
+      if (e?.pointerId != null && drag && drag.pointerId !== e.pointerId) return;
+      cancelTap();
+      if (drag) cleanup();
+    }
+    function onPointerUp(e) {
+      const d = drag;
+      if (!d || d.pointerId !== e.pointerId) return;
+      onPointerMove(e);
+      cleanup();
+      if (inst.destroyed || !container.isConnected) return;
+      const b = d.block;
+      if (!d.moved) {
+        if (!api?.harvestSegment) { inst.onTap?.(b); return; }
+        if (d.second) {
+          const token = receipts.get(b.id);
+          if (b.done && !token) { inst.onError?.(new Error('本页没有该时段的撤销凭证')); return; }
+          commit(async () => {
+            if (b.done) {
+              await api.undoHarvest(token);
+              receipts.delete(b.id);
+            } else {
+              const res = await api.harvestSegment(b.id, b.revision);
+              if (res.undoToken) receipts.set(b.id, res.undoToken);
+            }
+          }, b.done ? '已撤销收荔' : '已收荔，仅完成本时段');
+        } else {
+          tap = { el: d.el, x: e.clientX, y: e.clientY, timer: setTimeout(() => {
+            cancelTap();
+            if (!inst.destroyed && d.el.isConnected) inst.onTap?.(b);
+          }, 280) };
+        }
+        return;
+      }
+      if (d.mode === 'move' && inPool(e)) {
+        if (!d.returnable) { inst.onError?.(new Error('独立日程不可移回手牌')); return; }
+        commit(() => api.unscheduleBlock(b.id, b.revision), '已移回手牌');
+        return;
+      }
+      if (d.snapped === d.edge) return;
+      const { startMin, durationMin } = slot(d, d.snapped);
+      const patch = { revision: b.revision };
+      if (d.mode !== 'bot') patch.start_min = startMin;
+      if (d.mode !== 'move') patch.duration_min = durationMin;
+      commit(() => api.updateBlock(b.id, patch));
+    }
+
+    async function commit(write, notice) {
       inst.saving = true;
       try {
-        const updated = await inst.api.updateBlock(block.id, { ...patch, revision: block.revision });
+        await write();
         if (inst.destroyed || !container.isConnected) return;
-        Object.assign(block, updated.block || updated);
+        if (notice) inst.onNotice?.(notice);
         dust(window.innerWidth / 2, window.innerHeight / 2, { count: 6 });
       } catch (err) {
-        if (inst.destroyed || !container.isConnected) return;
-        if (inst.onError) inst.onError(err);
+        if (!inst.destroyed && container.isConnected) inst.onError?.(err);
       } finally {
-        // Refresh once on either outcome; never replay a stale write with a newer revision.
+        // 成败都只刷新一次，409 不得用新版本重放。
         try {
-          if (!inst.destroyed && container.isConnected && inst.onChange) await inst.onChange();
+          if (!inst.destroyed && container.isConnected) await inst.onChange?.();
         } catch (err) {
-          if (!inst.destroyed && container.isConnected && inst.onError) inst.onError(err);
+          if (!inst.destroyed && container.isConnected) inst.onError?.(err);
         } finally { inst.saving = false; }
       }
     }
-
-    // 边缘自动跟滚：靠近可视区上下边缘时滚动，并在放大态下平滑移动放大视野
-    function edgeScroll(e) {
-      if (!scrollParent) return;
-      const r = container.getBoundingClientRect();
-      let dir = 0;
-      if (e.clientY < r.top + EDGE_SCROLL_ZONE) dir = -1;
-      else if (e.clientY > r.bottom - EDGE_SCROLL_ZONE) dir = 1;
-      if (!dir) { if (drag && drag.scrollRAF) { cancelAnimationFrame(drag.scrollRAF); drag.scrollRAF = null; } return; }
-      if (!drag) return;
-      drag._edgeDir = dir;
-      if (drag.scrollRAF) return;
-      const step = () => {
-        if (!drag) return;
-        const maxScroll = Math.max(0, scrollParent.scrollHeight - scrollParent.clientHeight);
-        const sp = scrollParent;
-        if (dir > 0) {
-          if (sp.scrollTop >= maxScroll - 0.5) {
-            // 已到滚到底：放大态下把放大视野往下平移（动态延伸），不卡死
-            if (inst.segstate.zoomed) shiftZoom(inst, +SNAP_MIN);
-            else { drag.scrollRAF = null; return; }
-          } else {
-            sp.scrollTop = Math.min(maxScroll, sp.scrollTop + EDGE_SCROLL_SPEED);
-          }
-        } else {
-          if (sp.scrollTop <= 0.5) {
-            if (inst.segstate.zoomed) shiftZoom(inst, -SNAP_MIN);
-            else { drag.scrollRAF = null; return; }
-          } else {
-            sp.scrollTop = Math.max(0, sp.scrollTop - EDGE_SCROLL_SPEED);
-          }
-        }
-        if (drag) drag.scrollRAF = requestAnimationFrame(step);
-      };
-      drag.scrollRAF = requestAnimationFrame(step);
+    function onKey(e) {
+      if (e.key === 'Escape') { cancel(); return; }
+      if (drag || inst.saving || !['Enter', ' '].includes(e.key)) return;
+      const el = e.target.closest?.('.sch-block');
+      if (!el || !container.contains(el)) return;
+      e.preventDefault();
+      cancelTap();
+      inst.onTap?.(inst.blocks.find((b) => b.id === Number(el.dataset.id)));
+    }
+    function outside(e) {
+      if (e.isPrimary === false || !container.contains(e.target)) cancel();
     }
 
     function showTip(e, text) {
       if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'sch-resize-tip'; document.body.appendChild(tipEl); }
       tipEl.textContent = text;
-      tipEl.style.left = Math.min(window.innerWidth - 150, e.clientX + 12) + 'px';
-      tipEl.style.top = (e.clientY - 26) + 'px';
+      tipEl.style.left = Math.max(0, Math.min(window.innerWidth - tipEl.offsetWidth - 4, e.clientX + 12)) + 'px';
+      tipEl.style.top = Math.max(0, e.clientY - 28) + 'px';
     }
     function hideTip() { if (tipEl) { tipEl.remove(); tipEl = null; } }
 
     container.addEventListener('pointerdown', onPointerDown);
-    container.addEventListener('pointermove', onPointerMove);
-    container.addEventListener('pointerup', onPointerUp);
-    container.addEventListener('pointercancel', onPointerUp);
+    window.addEventListener('footprint:auth-change', cancel);
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('blur', cancel);
     return {
       destroy() {
-        if (drag) onPointerUp({ pointerId: drag.pointerId, type: 'pointercancel' });
+        cancel();
+        zone?.remove();
         container.removeEventListener('pointerdown', onPointerDown);
-        container.removeEventListener('pointermove', onPointerMove);
-        container.removeEventListener('pointerup', onPointerUp);
-        container.removeEventListener('pointercancel', onPointerUp);
-        hideTip();
+        window.removeEventListener('footprint:auth-change', cancel);
+        document.removeEventListener('pointerdown', outside, true);
+        document.removeEventListener('keydown', onKey);
+        window.removeEventListener('blur', cancel);
       },
     };
   }
 
-  /* ── Dwell 计时器：380ms 停留（位移 > 12px 重置） ─────────── */
+  /* ── Dwell 计时器：1500ms 停留（位移 > 12px 重置） ─────────── */
   function makeDwell(inst, onFire) {
     let timer = null;
     let lastX = 0; let lastY = 0;
@@ -879,8 +882,8 @@
       if (armedAt && Math.hypot(clientX - lastX, clientY - lastY) > ZOOM.dwellResetPx) {
         cancel();                  // 手在动 → 视为路过，重新计时
       }
-      lastX = clientX; lastY = clientY;
       if (timer) return;
+      lastX = clientX; lastY = clientY;
       armedAt = Date.now();
       timer = setTimeout(() => {
         timer = null;
@@ -1104,7 +1107,7 @@
     let g = null;      // { card, id, ghost, startX, startY, armed, dwell, scrollRAF }
 
     function onDown(e) {
-      if (e.button != null && e.button !== 0) return;
+      if (g || inst.saving || inst.readOnly || inst.destroyed || e.isPrimary === false || e.button !== 0) return;
       const card = e.target.closest('.sch-pool-card');
       if (!card) return;
       if (inst.segstate.zoomed) {
@@ -1166,7 +1169,11 @@
       document.body.classList.remove('sch-dragging');
       cur.card.classList.remove('is-dragging-src');
       if (!cur.armed) { if (cur.ghost) removeGhost(cur.ghost); return; }  // 未起拖 → click 走快排
-      const inside = hitAxis(inst, e);
+      // 触屏隐式捕获会在拖动后向原卡补发 click，不能再触发一次快排。
+      const suppress = (ev) => ev.stopImmediatePropagation();
+      cur.card.addEventListener('click', suppress, { capture: true, once: true });
+      setTimeout(() => cur.card.removeEventListener('click', suppress, true), 400);
+      const inside = e.type === 'pointerup' && !inst.destroyed && hitAxis(inst, e);
       if (!inside || cur.lastMin == null) {
         // 拖到轴外 / 落在折叠条 → 幽灵卡飞回，不创建块
         flyBack(cur.ghost, cur.card);

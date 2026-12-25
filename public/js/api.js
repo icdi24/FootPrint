@@ -74,6 +74,9 @@ const api = {
   createBlock(payload) { return this.post('/api/schedule/blocks', payload); },
   updateBlock(id, patch) { return this.patch(`/api/schedule/blocks/${id}`, patch); },
   deleteBlock(id, revision) { return this.delete(`/api/schedule/blocks/${id}?revision=${encodeURIComponent(revision)}`); },
+  unscheduleBlock(id, revision) { return this.post(`/api/schedule/blocks/${id}/unschedule`, { revision }); },
+  harvestSegment(blockId, revision) { return this.post('/api/schedule/harvest/complete', { blockId, revision, mode: 'segment' }); },
+  undoHarvest(token) { return this.post('/api/schedule/harvest/undo', { token }); },
   importDaily(date) { return this.post('/api/schedule/import-daily', date ? { date } : {}); },
   async upload(file, kind) {
     const generation = this.generation;
