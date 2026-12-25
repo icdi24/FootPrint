@@ -523,11 +523,16 @@ module.exports = function scheduleRoutes(db) {
       `UPDATE schedule_reminders SET cancelled_at = ?, cancellation_reason = 'schedule', revision = revision + 1
         WHERE user_id = ? AND source_type = 'block' AND source_id = ? AND cancelled_at IS NULL`, [now, req.user.id, block.id]
     );
-    let remainingMinutes = null;
-    let activeBlockCount = null;
-    if (row.source_type === 'todo' && row.source_id != null) {
+    // 仅移除这一段，不反转来源完成态。与日程列表使用同一套入池规则，按类型和 ID 区分同号来源。
+    const pool = await buildPool(c, req.user.id, row.block_date);
+    const card = pool.find((p) => p.sourceType === row.source_type && p.id === row.source_id);
+    let sourceDone = false;
+    let remainingMinutes = row.source_type === 'todo' ? card?.remainingMinutes ?? null : null;
+    let activeBlockCount = row.source_type === 'todo' ? card?.activeBlockCount ?? null : null;
+    if (!card && row.source_type === 'todo' && row.source_id != null) {
       const stats = await todoScheduleStats(c, req.user.id, row.source_id);
-      const todo = await c.get('SELECT estimated_minutes FROM todos WHERE id = ? AND user_id = ?', [row.source_id, req.user.id]);
+      const todo = await c.get('SELECT done, estimated_minutes FROM todos WHERE id = ? AND user_id = ?', [row.source_id, req.user.id]);
+      sourceDone = !!Number(todo?.done);
       remainingMinutes = remainingMinutesOf(todo, stats.scheduledMinutes);
       activeBlockCount = stats.activeBlockCount;
     }
@@ -536,9 +541,10 @@ module.exports = function scheduleRoutes(db) {
       block: blockRow({ ...row, activity_id: block.activity_id, todo_title: block.todo_title }),
       source_type: row.source_type,
       source_id: row.source_id,
-      returned_to_pool: ['todo', 'daily', 'mini', 'big'].includes(row.source_type),
-      return_group: (POOL_GROUPS.find((g) => g.sourceType === row.source_type) || {}).key || null,
-      return_group_name: GROUP_NAME[(POOL_GROUPS.find((g) => g.sourceType === row.source_type) || {}).key] || null,
+      source_done: sourceDone,
+      returned_to_pool: !!card,
+      return_group: card?.group ?? null,
+      return_group_name: card?.groupName ?? null,
       remaining_minutes: remainingMinutes,
       active_block_count: activeBlockCount,
     };

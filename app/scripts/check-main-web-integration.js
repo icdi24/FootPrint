@@ -9,6 +9,8 @@ const vm = require('node:vm');
 const { once } = require('node:events');
 const express = require('express');
 const { openDb } = require('../src/db');
+const { createSession, COOKIE_NAME } = require('../src/auth');
+const { makeMiddleware } = require('../src/middleware');
 
 const ROOT = path.resolve(__dirname, '../..');
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -83,15 +85,16 @@ async function main() {
       "INSERT INTO users(id,login_name,nickname,password_hash,role,is_admin,created_at) VALUES (3,'adm_syn','管理员','disabled','admin',1,?)",
       [now]
     );
-    const users = Object.fromEntries((await db.all('SELECT * FROM users')).map((u) => [u.login_name, u]));
+    const cookies = {};
+    for (const u of await db.all('SELECT id, login_name FROM users')) {
+      const { token } = await createSession(db, u.id);
+      cookies[u.login_name] = `${COOKIE_NAME}=${token}`;
+    }
 
     const app = express();
     app.use(express.json({ limit: '2mb' }));
-    app.use((req, res, next) => {
-      const who = req.headers['x-syn-user'] || 'stu_syn';
-      req.user = users[who] || users.stu_syn;
-      next();
-    });
+    process.env.LOCAL_NO_LOGIN = '0';
+    app.use(makeMiddleware(db).attachUser);
     for (const name of ['todos', 'schedule', 'harvest', 'goals', 'ops', 'activities', 'campus']) {
       app.use('/api', require('../src/routes/' + name)(db, tmpDataDir));
     }
@@ -114,7 +117,7 @@ async function main() {
       const res = await fetch(`${base}/api/${route}`, {
         method,
         headers: {
-          'x-syn-user': user,
+          Cookie: cookies[user],
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -227,7 +230,12 @@ async function main() {
     // 重复报名：事务回滚后仍应保留 400（而非 500）
     await call(`activities/${activityId}/join`, { method: 'POST', body: {}, expect: 400 });
 
-    const poolAfterJoin = await call('schedule/pool');
+    const today = '2026-12-25';
+    const schedulePath = `schedule?from=${today}&to=${today}`;
+    assert.equal((await fetch(`${base}/api/${schedulePath}`)).status, 401);
+    await db.get('SELECT activity_id FROM todos LIMIT 0');
+    const poolAfterJoin = await call(schedulePath);
+    assert.ok(Array.isArray(poolAfterJoin.blocks) && Array.isArray(poolAfterJoin.pool));
     const officialCard = poolAfterJoin.pool.find((p) => p.id === joined.todoId && p.sourceType === 'todo');
     assert.ok(officialCard, '官方活动卡必须出现在手牌池');
     assert.equal(officialCard.activityId, activityId);
@@ -241,7 +249,6 @@ async function main() {
       body: { title: '合成15分短块', estimated_minutes: 15 },
     })).todo;
 
-    const today = '2026-12-25';
     const shortBlock = (await call('schedule/blocks', {
       method: 'POST',
       body: {
@@ -353,6 +360,49 @@ async function main() {
     assert.equal(unschedOfficial.block.title, '合成晨读打卡活动', 'unschedule 响应必须保留官方活动标题');
     assert.ok((await call('schedule/pool')).pool.some((p) => p.activityId === activityId));
 
+    // 已完成段仍可入池，整项完成则只移除时间块，不能由 block.done 推断待办状态。
+    async function returnOfficial(mode) {
+      const { block } = await call('schedule/blocks', {
+        method: 'POST', body: { block_date: today, start_min: 600, duration_min: 30,
+          source_type: 'todo', source_id: joined.todoId, title: officialCard.title },
+      });
+      const scheduled = (await call(schedulePath)).blocks.find((b) => b.id === block.id);
+      assert.equal(scheduled.activityId, activityId);
+      const complete = await call('schedule/harvest/complete', {
+        method: 'POST', body: { blockId: block.id, revision: scheduled.revision, mode },
+      });
+      const done = complete.data.done.find((b) => b.id === block.id);
+      assert.equal(done.sourceDone, mode === 'whole');
+      assert.equal(done.activityId, activityId);
+      assert.equal(done.label, '学院活动');
+      assert.match(done.hint, /不计分.*学院活动.*打卡/);
+      const result = await call(`schedule/blocks/${block.id}/unschedule`, {
+        method: 'POST', body: { revision: done.revision },
+      });
+      const range = await call(schedulePath);
+      const card = range.pool.find((p) => p.sourceType === 'todo' && p.id === joined.todoId);
+      assert.equal(result.returned_to_pool, !!card);
+      assert.equal(result.returned_to_pool, mode === 'segment');
+      assert.equal(result.source_done, mode === 'whole');
+      assert.equal(result.return_group, card?.group ?? null);
+      assert.equal(result.return_group_name, card?.groupName ?? null);
+      assert.equal(result.block.activityId, activityId);
+      assert.ok(!range.blocks.some((b) => b.id === block.id));
+      const todo = (await call('todos?include_done=1')).todos.find((t) => t.id === joined.todoId);
+      assert.equal(todo.done, mode === 'whole');
+      const harvest = await call(`schedule/harvest?date=${today}`);
+      assert.equal(harvest.returnedInPool.some((p) => p.activityId === activityId), !!card);
+      if (mode === 'whole') {
+        assert.ok(harvest.returnedHistory.some((p) => p.id === block.id && p.historyState === 'completed'));
+        await call('schedule/harvest/undo', { method: 'POST', body: { token: complete.undoToken }, expect: 409 });
+      }
+      return { mode, activityId, todoDone: todo.done, returnedToPool: result.returned_to_pool, inPool: !!card };
+    }
+    const returns = [await returnOfficial('segment'), await returnOfficial('whole')];
+    for (const table of ['activity_checkins', 'point_ledger', 'campus_point_ledger']) {
+      assert.equal((await db.all(`SELECT id FROM ${table}`)).length, 0, `日程操作不应写入 ${table}`);
+    }
+
     // custom 独立块禁止 unschedule
     await call(`schedule/blocks/${customBlock.id}/unschedule`, {
       method: 'POST',
@@ -366,13 +416,15 @@ async function main() {
       officialBlockId: officialBlock.id,
       undoToken: harvested.undoToken,
       unscheduleOfficialActivityId: unschedOfficial.block.activityId,
+      authenticatedSchedule: { anonymous: 401, signedIn: 200, activityId: officialCard.activityId },
+      returns,
     };
 
     // ── 5. 图片上传幂等 + 学院活动打卡/驳回/重交/审核/重复打卡 409/冲销 ───
     const idemKey = 'syn_idem_key_20261225_0001';
     const up1Res = await fetch(`${base}/api/uploads?ext=png&kind=evidence`, {
       method: 'PUT',
-      headers: { 'x-syn-user': 'stu_syn', 'Idempotency-Key': idemKey, 'Content-Type': 'application/octet-stream' },
+      headers: { Cookie: cookies.stu_syn, 'Idempotency-Key': idemKey, 'Content-Type': 'application/octet-stream' },
       body: PNG_1X1,
     });
     assert.equal(up1Res.status, 200);
@@ -380,7 +432,7 @@ async function main() {
 
     const upRetryRes = await fetch(`${base}/api/uploads?ext=png&kind=evidence`, {
       method: 'PUT',
-      headers: { 'x-syn-user': 'stu_syn', 'Idempotency-Key': idemKey, 'Content-Type': 'application/octet-stream' },
+      headers: { Cookie: cookies.stu_syn, 'Idempotency-Key': idemKey, 'Content-Type': 'application/octet-stream' },
       body: PNG_1X1,
     });
     assert.equal(upRetryRes.status, 200);
@@ -389,7 +441,7 @@ async function main() {
 
     const upConflictRes = await fetch(`${base}/api/uploads?ext=png&kind=evidence`, {
       method: 'PUT',
-      headers: { 'x-syn-user': 'stu_syn', 'Idempotency-Key': idemKey, 'Content-Type': 'application/octet-stream' },
+      headers: { Cookie: cookies.stu_syn, 'Idempotency-Key': idemKey, 'Content-Type': 'application/octet-stream' },
       body: PNG_ALT,
     });
     assert.equal(upConflictRes.status, 409, '同幂等键异内容必须返回 409');
@@ -411,7 +463,7 @@ async function main() {
     assert.match(dupPending.error, /待审或通过/);
 
     // 审核员可读图片并驳回
-    const revFile = await fetch(`${base}/api/file/${up1.id}`, { headers: { 'x-syn-user': 'rev_syn' } });
+    const revFile = await fetch(`${base}/api/file/${up1.id}`, { headers: { Cookie: cookies.rev_syn } });
     assert.equal(revFile.status, 200);
     assert.deepEqual(Buffer.from(await revFile.arrayBuffer()), PNG_1X1);
 

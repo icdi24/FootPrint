@@ -640,6 +640,17 @@
   const receipts = new Map();
   window.addEventListener('footprint:auth-change', () => receipts.clear());
 
+  function scheduleNotice(message, block) {
+    return block.activityId ? message + '。活动打卡请另到「学院活动」提交' : message;
+  }
+
+  function unscheduleNotice(result, block) {
+    const message = result?.returned_to_pool === true ? '已移回手牌'
+      : result?.source_done ? '待办已完成，仅移除日程'
+      : result?.returned_to_pool === false ? '已移除日程，未回到手牌' : '已移除日程';
+    return scheduleNotice(message, result?.block || block);
+  }
+
   // 表内移动和拉伸固定按下时的密度。视觉按原始位移跟手，只在提示和提交时吸附。
   function makeDrag(inst) {
     const { container, scrollParent, pool, api } = inst;
@@ -647,7 +658,7 @@
     const zone = pool && document.createElement('div');
     if (zone) {
       zone.className = 'sch-drop-zone';
-      zone.textContent = '拖到这里移回手牌';
+      zone.textContent = '拖到这里移除日程';
       pool.appendChild(zone);
     }
     function cancelTap() {
@@ -709,12 +720,12 @@
       const hit = d.mode === 'move' && inPool(e);
       if (zone) {
         zone.classList.toggle('is-over', !!hit && d.returnable);
-        zone.textContent = hit ? '松手移回手牌' : '拖到这里移回手牌';
+        zone.textContent = hit ? '松手移除日程' : '拖到这里移除日程';
       }
       if (d.frame) cancelAnimationFrame(d.frame);
       if (hit) {
         hidePreview();
-        showTip(e, d.returnable ? '松手移回手牌' : '独立日程不可移回手牌');
+        showTip(e, d.returnable ? '松手移除日程' : '独立日程不可移回手牌');
         return;
       }
       const dy = e.clientY - d.y + scrollParent.scrollTop - d.scroll;
@@ -784,7 +795,7 @@
               const res = await api.harvestSegment(b.id, b.revision);
               if (res.undoToken) receipts.set(b.id, res.undoToken);
             }
-          }, b.done ? '已撤销收荔' : '已收荔，仅完成本时段');
+          }, b.done ? '已撤销收荔' : scheduleNotice('已收荔，仅完成本时段', b));
         } else {
           tap = { el: d.el, x: e.clientX, y: e.clientY, timer: setTimeout(() => {
             cancelTap();
@@ -795,7 +806,7 @@
       }
       if (d.mode === 'move' && inPool(e)) {
         if (!d.returnable) { inst.onError?.(new Error('独立日程不可移回手牌')); return; }
-        commit(() => api.unscheduleBlock(b.id, b.revision), '已移回手牌');
+        commit(() => api.unscheduleBlock(b.id, b.revision), (result) => unscheduleNotice(result, b));
         return;
       }
       if (d.snapped === d.edge) return;
@@ -809,9 +820,9 @@
     async function commit(write, notice) {
       inst.saving = true;
       try {
-        await write();
+        const result = await write();
         if (inst.destroyed || !container.isConnected) return;
-        if (notice) inst.onNotice?.(notice);
+        if (notice) inst.onNotice?.(typeof notice === 'function' ? notice(result) : notice);
         dust(window.innerWidth / 2, window.innerHeight / 2, { count: 6 });
       } catch (err) {
         if (!inst.destroyed && container.isConnected) inst.onError?.(err);
