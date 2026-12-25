@@ -25,10 +25,14 @@ module.exports = async function run(root, add, db) {
     context.container={isConnected:true};
     context.inst={api,onChange(){},onError:err=>errors.push(err.message)};
     const engine=read('js/schedule-engine.js');
-    const commit=engine.slice(engine.indexOf('    async function commit(block, patch)'),engine.indexOf('    // 边缘自动跟滚'));
+    assert.ok(engine.includes('const patch = { revision: b.revision };'), 'shipped drag patch must carry block revision');
+    assert.ok(engine.includes('api.unscheduleBlock(b.id, b.revision)'), 'shipped unschedule must carry block revision');
+    assert.ok(engine.includes('api.harvestSegment(b.id, b.revision)'), 'shipped harvest must carry block revision');
+    const commit=engine.slice(engine.indexOf('    async function commit(write, notice)'),engine.indexOf('    function onKey(e)'));
+    assert.ok(commit.includes('async function commit(write, notice)'), 'shipped schedule-engine commit helper');
     vm.runInContext(commit+'\nglobalThis.commit=commit;',context);
-    await context.commit(b,{start_min:b.startMin+5});assert.equal(b.revision,1);
-    await context.commit(b,{duration_min:20});assert.equal(b.revision,2);
+    await context.commit(async()=>{ const r=await api.updateBlock(b.id,{start_min:b.startMin+5,revision:b.revision}); b.revision=r.block.revision; });assert.equal(b.revision,1);
+    await context.commit(async()=>{ const r=await api.updateBlock(b.id,{duration_min:20,revision:b.revision}); b.revision=r.block.revision; });assert.equal(b.revision,2);
     if(desktop){
       let panel=read('web/schedule-panel.js');
       panel=panel.replace('  let toastTimer = null;', '  window.testDetail = openDetail;\n  refresh = async () => {};\n  let toastTimer = null;');
@@ -42,7 +46,7 @@ module.exports = async function run(root, add, db) {
     }
     let row=await db.get('SELECT * FROM schedule_blocks WHERE id=?',[b.id]);assert.equal(row.done,1);assert.equal(row.revision,3);
     // The stale view is not silently retried after another save.
-    const count=requests.length;await context.commit(b,{title:'stale overwrite'});
+    const count=requests.length;await context.commit(()=>api.updateBlock(b.id,{title:'stale overwrite',revision:b.revision}));
     assert.equal(requests.length,count+1);assert.ok(errors.length);assert.equal((await db.get('SELECT title FROM schedule_blocks WHERE id=?',[b.id])).title,row.title);
     b={...b,revision:row.revision,done:true};
     if(desktop){context.window.testDetail(b);await handlers['[data-del]']();}

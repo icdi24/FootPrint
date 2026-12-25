@@ -251,6 +251,7 @@ npm start
 | Docker 起全套 | docker compose up -d |
 | 健康检查 | curl localhost:3000/healthz |
 | 学院打卡回归 | 另建全新本地空库，设置 CAMPUS_TEST_DATABASE_URL（127.0.0.1，库名 campus_test_ 加数字），运行 node app/scripts/check-activity-evidence.js。加 --browser 可用外部 Playwright 和本机 Chrome 验证两种 Web 布局 |
+| 主线 Web 整合回归 | 另建全新本地空库，设置 INTEGRATION_TEST_DATABASE_URL（127.0.0.1，库名 main_prep_test_ 加数字），运行 node app/scripts/check-main-web-integration.js（可选 `--evidence-dir` 输出 JSON 报告）；覆盖备案七文件、日程六文件、harvest/unschedule 与学院事务/重复打卡 409 |
 | 学院审计回归 | 仅限独立本机空库，设置 CAMPUS_TEST_DATABASE_URL（127.0.0.1，库名 campus_test_ 加数字），运行 node app/scripts/check-campus-audit.js。脚本初始化测试数据并注入失败约束，每次使用新库 |
 | 库表与文档校验 | cd app && npm run check:schema-doc |
 | Agent 文档校验 | node app/scripts/check-agent-doc.js |
