@@ -846,6 +846,9 @@ img { max-width: 100%; }
 .gd-item span:first-child { color: var(--ink-2); }
 .gd-empty { color: var(--ink-2); font-size: 12px; padding: 8px 0; }
 .ok-txt { color: var(--green-deep); }
+.gd-item.is-revoked, .gd-item.is-rejected { opacity: .78; }
+.gd-status-muted { color: var(--ink-2); font-weight: normal; }
+.gd-status-rejected { color: var(--red, #93342B); font-weight: normal; }
 
 /* ---------------- 愿望单 ---------------- */
 .wish-head { align-items: center; }

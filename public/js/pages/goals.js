@@ -155,44 +155,45 @@ const GoalsPage = {
       </section>
     `;
 
+    const reloadGrid = () => (this.pane === 'daily' ? this._fillGrid() : this._refresh());
     root.querySelector('#seg').addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
       this.viewMode = b.dataset.v;
-      this.draw(root);
+      reloadGrid();
     });
     root.querySelector('#prev').addEventListener('click', () => {
       if (this.viewMode === 'week') this.weekStart = this._shift(this.weekStart, -7);
       else this.monthAnchor = this._shiftMonth(this.monthAnchor, -1);
-      this.draw(root);
+      reloadGrid();
     });
     root.querySelector('#next').addEventListener('click', () => {
       if (this.viewMode === 'week') this.weekStart = this._shift(this.weekStart, 7);
       else this.monthAnchor = this._shiftMonth(this.monthAnchor, 1);
-      this.draw(root);
+      reloadGrid();
     });
     // 日历：折叠、翻月、回今天、点日期弹层（B6–B8）
     root.querySelector('#cal-toggle')?.addEventListener('click', () => {
       this.calOpen = !this.calOpen;
-      this.draw(root);
+      reloadGrid();
     });
     root.querySelector('#cal-prev')?.addEventListener('click', () => {
       this.calMonth = this._shiftMonth(calMonth, -1);
-      this.draw(root);
+      reloadGrid();
     });
     root.querySelector('#cal-next')?.addEventListener('click', () => {
       this.calMonth = this._shiftMonth(calMonth, 1);
-      this.draw(root);
+      reloadGrid();
     });
     root.querySelector('#cal-today')?.addEventListener('click', () => {
       this.calMonth = today.slice(0, 7);
-      this.draw(root);
+      reloadGrid();
     });
     root.querySelectorAll('.cal-cell').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (btn.dataset.out) {           // 补位的上下月日期：只切月，不弹层
           this.calMonth = btn.dataset.date.slice(0, 7);
-          this.draw(root);
+          reloadGrid();
           return;
         }
         this.daySheet(root, btn.dataset.date, calData, goalDefs, today);
@@ -285,7 +286,7 @@ const GoalsPage = {
       </header>
       <div class="qb-wrap">
         <div class="qb-bunting" aria-hidden="true"></div>
-        ${Q.statsBar(Q.summarize({ daily: data.daily, stage: data.stage, big: data.big, todos: data.todos, checks: data.checks }))}
+        ${Q.statsBar(Q.summarize({ daily: data.daily, stage: data.stage, big: data.big, todos: data.todos, checks: data.checks, week: data.week, today: data.today }))}
         <div class="qb-cols">
           ${Q.zoneColumn('commission', tList, { limit: 4 })}
           ${Q.zoneColumn('daily', dList, { limit: 4 })}
@@ -298,21 +299,53 @@ const GoalsPage = {
     if (window.SCH_ENGINE) SCH_ENGINE.staggerIn(Array.from(root.querySelectorAll('.qb-card')), { step: 0.03 });
   },
 
-  /* 四份数据统一加载（总览板与详情层共用） */
+  /* 五份数据统一加载（总览板与详情层共用；以 /api/goals/week 为本周与今日真实打卡口径） */
   async _loadAll(root) {
     try {
-      const [todos, dailyGoals, stageGoals, bigGoals] = await Promise.all([
+      const [todos, dailyGoals, stageGoals, bigGoals, weekRes] = await Promise.all([
         api.todos(true),
         api.get('/api/goals?type=daily').catch(() => ({ goals: [] })),
         api.get('/api/goals?type=stage').catch(() => ({ goals: [] })),
         api.get('/api/biggoals').catch(() => ({ bigGoals: [] })),
+        api.get('/api/goals/week').catch(() => null),
       ]);
+      const validWeek = weekRes && typeof weekRes.weekStart === 'string' && Array.isArray(weekRes.goals) ? weekRes : null;
+      const today = (validWeek && validWeek.today) || (window.SCH_QB && SCH_QB.todayStr()) || '';
+      const weekByGoal = new Map();
+      const weekChecks = [];
+      if (validWeek) {
+        for (const wg of validWeek.goals) {
+          weekByGoal.set(Number(wg.id), wg);
+          for (const cell of (wg.cells || [])) {
+            if (cell.state === 'done' && cell.date) {
+              weekChecks.push({
+                goal_id: Number(wg.id),
+                date: cell.date,
+                check_date: cell.date,
+                status: 'credited',
+                points: Number(cell.points) || 0,
+              });
+            }
+          }
+        }
+      }
+      const daily = ((dailyGoals && dailyGoals.goals) || []).map((g) => {
+        const wg = weekByGoal.get(Number(g.id));
+        const todayCell = wg && Array.isArray(wg.cells) ? wg.cells.find((c) => c.date === today) : null;
+        return {
+          ...g,
+          checkedToday: !!(todayCell && todayCell.state === 'done'),
+          weeklyProgress: (wg && wg.weeklyProgress) || null,
+        };
+      });
       return {
         todos: (todos && todos.todos) || [],
-        daily: (dailyGoals && dailyGoals.goals) || [],
+        daily,
         stage: (stageGoals && stageGoals.goals) || [],
         big: (bigGoals && bigGoals.bigGoals) || [],
-        checks: (dailyGoals && dailyGoals.monthCheckins) || [],
+        checks: weekChecks,
+        week: validWeek,
+        today,
       };
     } catch (e) {
       if (root) {
@@ -361,6 +394,7 @@ const GoalsPage = {
         if (a === 'done') return this._toggleTodo(id, true);
         if (a === 'schedule') return this._schedule(kind, id, cardEl.dataset.title);
         if (a === 'checkin') return this._checkin(id);
+        if (a === 'checked') return;
         if (a === 'submit') return this._submit(id);
         if (a === 'start') return this._start(id);
         if (a === 'open') return this._openDetail(kind, id);
@@ -434,6 +468,7 @@ const GoalsPage = {
     const c = this._cache || {};
     const g = (c.daily || []).find((x) => x.id === id);
     if (!g) return UI.toast('目标不存在', 'err');
+    if (g.checkedToday) return UI.toast('今天已经打过卡了', 'ok');
     return CheckinSheet.open(g, { onSuccess: () => this._refresh() });
   },
 
@@ -688,11 +723,13 @@ const GoalsPage = {
     const c = this._cache || { daily: [] };
     const list = (c.daily || []).map((x) => Q.normItem(x, 'daily'));
     const rows = list.length ? list.map((it, i) => {
-      const raw = (c.daily || []).find((x) => Number(x.id) === it.id) || it;
+      const ciBtn = it.checkedToday
+        ? '<button type="button" class="qc-mini-btn ok" data-act="checked-pane" disabled>✓ 今日已打</button>'
+        : '<button type="button" class="qc-mini-btn primary" data-act="checkin-pane">打卡</button>';
       return Q.card({ ...it, kind: 'daily' }, i + 1).replace('data-act="checkin"', 'data-act="checkin-pane"')
         .replace('data-act="schedule"', 'data-act="schedule-pane"')
         .replace('data-act="detail"', 'data-act="detail-pane"')
-        .replace(/<div class="qc-actions">[\s\S]*?<\/div>\s*<\/article>/, `<div class="qc-actions"><button type="button" class="qc-mini-btn primary" data-act="checkin-pane">打卡</button><button type="button" class="qc-mini-btn" data-act="edit-pane">编辑</button><button type="button" class="qc-mini-btn" data-act="schedule-pane">排入日程</button></div></article>`);
+        .replace(/<div class="qc-actions">[\s\S]*?<\/div>\s*<\/article>/, `<div class="qc-actions">${ciBtn}<button type="button" class="qc-mini-btn" data-act="edit-pane">编辑</button><button type="button" class="qc-mini-btn" data-act="schedule-pane">排入日程</button></div></article>`);
     }).join('') : Q.emptyBox('还没有日常修行', '点右上角「＋ 新修行」，先定一个每天能做的');
 
     const grid = document.createElement('div');
@@ -717,10 +754,12 @@ const GoalsPage = {
 
   // 网格懒加载：详情页首屏先出，周/月网格稍后补（B1–B10 全在同一位置）
   async _fillGrid() {
+    if (this.pane !== 'daily') return;
     const host = document.getElementById('gp-grid-body');
     if (!host) return;
     host.innerHTML = '';
     const cfg = await this._dailyGridData().catch(() => null);
+    if (this.pane !== 'daily') return;
     if (!cfg) { host.innerHTML = '<div class="qb-empty">打卡记录加载失败</div>'; return; }
     this._mountDailyGrid(host, cfg);
   },
@@ -737,7 +776,11 @@ const GoalsPage = {
         if (!btn) return;
         e.stopPropagation();
         const a = btn.dataset.act;
-        if (a === 'checkin-pane') return CheckinSheet.open(raw, { onSuccess: () => this._refresh() });
+        if (a === 'checked-pane') return;
+        if (a === 'checkin-pane') {
+          if (raw.checkedToday) return UI.toast('今天已经打过卡了', 'ok');
+          return CheckinSheet.open(raw, { onSuccess: () => this._refresh() });
+        }
         if (a === 'schedule-pane') return this._schedule('daily', id, raw.title);
         if (a === 'edit-pane' || a === 'detail-pane') return GoalForm.openDetail(raw, { onChanged: () => this._refresh() });
       };
@@ -1349,7 +1392,7 @@ const GoalsPage = {
                 await api.post(`/api/checkins/${ci.id}/revoke`);
                 close();
                 UI.toast('已撤销，分数扣回', 'warn');
-                GoalsPage.draw(root);
+                GoalsPage._refresh();
               } catch (e) {
                 UI.toast(e.message, 'err');
               }
@@ -1665,6 +1708,21 @@ const GoalForm = {
       const body = document.createElement('div');
       body.className = 'goal-detail';
       const ms = data.monthCheckins || [];
+      const credited = ms.filter((c) => c && c.status === 'credited');
+      const isOwner = !(window.App && App.user && g.owner_id != null && Number(g.owner_id) !== Number(App.user.id));
+      const renderRecord = (c) => {
+        const st = c.status || 'credited';
+        const isCred = st === 'credited';
+        const label = st === 'revoked' ? '已撤销（未计分）' : st === 'rejected' ? '已驳回（未计分）' : `${UI.esc(st)}（未计分）`;
+        const cls = st === 'rejected' ? 'gd-status-rejected' : 'gd-status-muted';
+        const reason = c.reason ? ` · ${UI.esc(c.reason)}` : '';
+        return `
+            <div class="gd-item is-${UI.esc(st)}" data-status="${UI.esc(st)}">
+              <span>${UI.fmtDate(c.check_date)}</span>
+              <span>${c.duration_min} 分钟${reason}</span>
+              ${isCred ? `<b class="ok-txt">+${UI.fmtNum(c.points)}</b>` : `<b class="${cls}">${label}</b>`}
+            </div>`;
+      };
       body.innerHTML = `
         <div class="gd-top">
           <div class="gd-emoji">${g.emoji}</div>
@@ -1681,29 +1739,24 @@ const GoalForm = {
           <div class="mil-bar"><i style="width:${Math.min(100, (g.streak_count / g.nextMilestone.n) * 100)}%"></i></div>
         </div>` : ''}
         <div class="gd-stats">
-          <div><b>${ms.length}</b><span>本月打卡</span></div>
+          <div><b>${credited.length}</b><span>本月打卡</span></div>
           <div><b>${g.streak_best}</b><span>最长连续</span></div>
           <div><b>${g.customPoints != null ? '自定义' : g.ratio}</b><span>性价比</span></div>
         </div>
-        <div class="gd-list-title">本月记录</div>
+        <div class="gd-list-title">本月记录${ms.length > credited.length ? `（有效 ${credited.length} / 共 ${ms.length}）` : ''}</div>
         <div class="gd-list">
-          ${ms.length ? ms.map((c) => `
-            <div class="gd-item">
-              <span>${UI.fmtDate(c.check_date)}</span>
-              <span>${c.duration_min} 分钟</span>
-              <b class="ok-txt">+${UI.fmtNum(c.points)}</b>
-            </div>`).join('') : '<div class="gd-empty">这个月还没有记录</div>'}
+          ${ms.length ? ms.map(renderRecord).join('') : '<div class="gd-empty">这个月还没有记录</div>'}
         </div>
       `;
       const actions = [];
-      if (g.status === 'active' || g.status === 'draft') {
+      if (isOwner && (g.status === 'active' || g.status === 'draft')) {
         actions.push({ label: '编辑', onClick: (close) => { close(); GoalForm.open({ goal: g, onSaved: onChanged }); } });
       }
       actions.push({
-        label: g.status === 'active' || g.status === 'draft' ? '放弃目标' : '知道了',
-        kind: g.status === 'active' || g.status === 'draft' ? 'danger' : '',
+        label: isOwner && (g.status === 'active' || g.status === 'draft') ? '放弃目标' : '知道了',
+        kind: isOwner && (g.status === 'active' || g.status === 'draft') ? 'danger' : '',
         async onClick(close) {
-          if (g.status !== 'active' && g.status !== 'draft') return close();
+          if (!isOwner || (g.status !== 'active' && g.status !== 'draft')) return close();
           const yes = await UI.confirm(`确定放弃「${UI.esc(g.title)}」吗？<br/>已得的积分保留，记录还在，30 天内不能重建同名目标。`, { danger: true, okLabel: '放弃' });
           close();
           if (!yes) return;

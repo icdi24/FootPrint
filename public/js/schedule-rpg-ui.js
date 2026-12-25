@@ -38,8 +38,14 @@
   /* ── 二、小工具 ───────────────────────────────────────────── */
   const pad = (n) => String(n).padStart(2, '0');
   function todayStr() {
-    const d = new Date();
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const d = new Date(Date.now() + 8 * 3600000);
+    return d.toISOString().slice(0, 10);
+  }
+  function mondayOfIso(iso) {
+    const d = new Date(iso + 'T12:00:00Z');
+    const w = d.getUTCDay();
+    d.setUTCDate(d.getUTCDate() - (w === 0 ? 6 : w - 1));
+    return d.toISOString().slice(0, 10);
   }
   function fmtMD(dateStr) {
     if (!dateStr) return '';
@@ -82,6 +88,8 @@
       g.durationMin = num(it.duration_min != null ? it.duration_min : it.durationMin, 30);
       g.perPoints = num(it.perCheckinPoints != null ? it.perCheckinPoints : it.pointsPer, 0);
       g.streak = num(it.streak_count != null ? it.streak_count : it.streak, 0);
+      g.checkedToday = !!(it.checkedToday || it.checked_today);
+      g.weeklyProgress = it.weeklyProgress || null;
     } else if (kind === 'mini') {
       g.acceptCriteria = it.accept_criteria || it.criteria || '';
       g.description = it.description || it.desc || '';
@@ -152,6 +160,7 @@
         item.windowStart ? `${item.windowStart}–${item.windowEnd || ''}` : '全天',
         `难度 ${item.difficulty}`,
         item.perPoints ? `+${item.perPoints}` : '',
+        item.weeklyProgress ? `本周 ${item.weeklyProgress.done}/${item.weeklyProgress.need}` : '',
       ].filter(Boolean).join(' · ');
     }
     if (item.kind === 'mini') {
@@ -171,7 +180,10 @@
       return `<button type="button" class="qc-mini-btn primary" data-act="done">✓ 完成</button>${sched}${look}`;
     }
     if (item.kind === 'daily') {
-      return `<button type="button" class="qc-mini-btn primary" data-act="checkin">打卡</button>${sched}${look}`;
+      const ciBtn = item.checkedToday
+        ? '<button type="button" class="qc-mini-btn ok" data-act="checked" disabled>✓ 今日已打</button>'
+        : '<button type="button" class="qc-mini-btn primary" data-act="checkin">打卡</button>';
+      return `${ciBtn}${sched}${look}`;
     }
     if (item.kind === 'mini') {
       if (item.status === 'draft') return `<button type="button" class="qc-mini-btn primary" data-act="start">开始</button>${look}`;
@@ -308,22 +320,28 @@
     const daily = (data.daily || []).filter((g) => (g.status || 'active') === 'active');
     const stage = data.stage || [];
     const big = data.big || [];
-    const today = todayStr();
+    const week = data.week && typeof data.week.weekStart === 'string' ? data.week : null;
+    const today = (week && week.today) || data.today || todayStr();
     const running = daily.length + stage.filter((g) => g.status === 'active').length + big.length;
     const reviewing = stage.filter((g) => g.status === 'reviewing').length;
     let weekDone = 0;
-    const monday = E() && E().mondayOf ? E().mondayOf(today) : today;
-    const start = new Date(monday.replace(/-/g, '/') + ' 00:00:00').getTime();
+    const monday = (week && week.weekStart) || (E() && E().mondayOf ? E().mondayOf(today) : mondayOfIso(today));
+    const start = Date.parse(`${monday}T00:00:00+08:00`);
     const end = start + 7 * 86400000;
-    (data.checks || []).forEach((c) => {
-      if (!c || c.status !== 'credited' || !c.date) return;
-      const t = new Date(String(c.date).replace(/-/g, '/') + ' 00:00:00').getTime();
-      if (t >= start && t < end) weekDone += 1;
-    });
+    if (week && Number.isFinite(Number(week.weekDone))) {
+      weekDone += Number(week.weekDone);
+    } else {
+      (data.checks || []).forEach((c) => {
+        const d = c && (c.date || c.check_date);
+        if (!c || c.status !== 'credited' || !d) return;
+        const t = Date.parse(`${d}T00:00:00+08:00`);
+        if (Number.isFinite(t) && t >= start && t < end) weekDone += 1;
+      });
+    }
     (data.todos || []).forEach((t) => {
       if (!t || !t.done || !t.doneAt) return;
-      const tt = new Date(t.doneAt).getTime();
-      if (tt >= start && tt < end) weekDone += 1;
+      const tt = Date.parse(t.doneAt);
+      if (Number.isFinite(tt) && tt >= start && tt < end) weekDone += 1;
     });
     return { running, reviewing, weekDone };
   }
