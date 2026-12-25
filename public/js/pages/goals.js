@@ -247,14 +247,9 @@ const GoalsPage = {
   },
 
   _weekIndex(d) {
-    const first = new Date(d.getFullYear(), d.getMonth(), 1);
-    const firstMondayOffset = first.getDay() === 0 ? -6 : 1 - first.getDay();
-    const dayOfYear = Math.floor((d - new Date(d.getFullYear(), 0, 1)) / 86400000) + 1;
-    const firstMonday = Math.floor((first - new Date(d.getFullYear(), 0, 1)) / 86400000) + 1 + firstMondayOffset;
-    if (firstMonday <= 1) {
-      return Math.ceil((dayOfYear - (1 - firstMondayOffset)) / 7) || 1;
-    }
-    return Math.ceil((dayOfYear - firstMonday) / 7) + 1;
+    // 月历以周一开头，月初不足一周也占一行。直接按月内日序计算，跨年不重号。
+    const offset = (new Date(d.getFullYear(), d.getMonth(), 1).getDay() + 6) % 7;
+    return Math.floor((offset + d.getDate() - 1) / 7) + 1;
   },
 
   /* ═══════════════════════════════════════════════════════════

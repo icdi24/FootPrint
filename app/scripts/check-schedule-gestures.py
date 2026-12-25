@@ -25,12 +25,15 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--output', required=True)
 parser.add_argument('--baseline')
 parser.add_argument('--driver')
+parser.add_argument('--extra-cycles', type=int, default=0, help='additional back-and-forth drags per layout')
 args = parser.parse_args()
 out = Path(args.output).resolve()
 out.mkdir(parents=True, exist_ok=True)
 requests = []
 block = {}
 failure = None
+release_patch = threading.Event()
+release_patch.set()
 
 
 def source(path):
@@ -93,6 +96,8 @@ class Handler(BaseHTTPRequestHandler):
         payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         status = failure or (200 if payload.get('revision') == block['revision'] else 409)
         requests.append({'method': 'PATCH', 'payload': payload, 'status': status})
+        if not release_patch.wait(10):
+            return self.reply(503, {'error': 'Fixture timeout'})
         if status != 200:
             return self.reply(status, {'error': '该日程已被更新，请刷新后重试' if status == 409 else '本地模拟保存失败'})
         for key, target in [('start_min', 'startMin'), ('duration_min', 'durationMin')]:
@@ -164,6 +169,32 @@ try:
             if args.baseline:
                 driver.save_screenshot(str(out / 'desktop-baseline.png'))
                 continue
+            # Deliberately hold the second write. The third gesture must not silently
+            # disappear or be replayed later with a different revision.
+            check('rapid-first')
+            start = len(requests)
+            release_patch.clear()
+            try:
+                gesture(dy=-18)
+                assert any(r['method'] == 'PATCH' for r in requests[start:])
+                gesture()
+                busy = driver.execute_script("return document.querySelector(arguments[0]).innerText",
+                                             '#toast-root' if mobile else '#toast')
+                results.append({'mode': mode, 'case': 'rapid-third-during-save',
+                                'requests': copy.deepcopy(requests[start:]), 'notice': busy})
+                assert '正在保存' in busy, (mode, busy)
+                driver.save_screenshot(str(out / f'{mode}-busy.png'))
+            finally:
+                release_patch.set()
+            WebDriverWait(driver, 5).until(lambda _: any(r['method'] == 'GET' and r['path'] == '/api/schedule'
+                                                        for r in requests[start:]))
+            time.sleep(.25)
+            assert sum(r['method'] == 'PATCH' for r in requests[start:]) == 1
+            check('explicit-retry-after-save')
+            # Keep the block in the viewport and record every request, including missing PATCHes.
+            for cycle in range(args.extra_cycles):
+                check(f'cycle-{cycle + 1}-up', dy=-18)
+                check(f'cycle-{cycle + 1}-down')
             check('resize-bottom', 'bot')
             check('resize-top', 'top', dy=-12)
             driver.execute_async_script('Promise.resolve(' + refresh + ').then(arguments[0])')

@@ -376,6 +376,9 @@ function loadMobileWeb(srv, nowMs = null) {
   const crossEnv = loadMobileWeb(crossSrv, Date.parse('2027-01-01T04:00:00.000Z'));
   const crossRoot = makeEl('page');
   await crossEnv.GoalsPage.render(crossRoot);
+  for (const [day, index] of [[1, 1], [4, 2], [11, 3], [18, 4], [25, 5]]) {
+    assert.equal(crossEnv.GoalsPage._weekIndex(new Date(2027, 0, day)), index);
+  }
   assert.match(crossRoot.innerHTML, /data-k="week"[\s\S]*?<b>3<\/b>/, 'cross-month weekDone counts Dec 29 + Jan 1 checkins + Dec 30 todo');
   assert.match(crossRoot.innerHTML, /本周 2\/3/);
   // Cross-month calendar navigation (#cal-prev 2027-01 -> 2026-12) lights 2026-12-29 and keeps page root intact.

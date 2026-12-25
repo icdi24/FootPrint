@@ -158,13 +158,9 @@
   async function quickPlace(todoId) {
     const E = window.SCH_ENGINE; const A = window.FP_API;
     const t = state.pool.find((x) => (x.uid ?? x.id) === todoId); if (!t) return;
-    let start = E.snapMin(E.nowMin());
     const dur = Math.max(15, t.remainingMinutes || t.estimatedMinutes || 30);
-    for (const b of state.blocks.slice().sort((a, b2) => a.startMin - b2.startMin)) {
-      if (start + dur <= b.startMin) break;
-      start = E.snapMin(Math.max(start, b.startMin + b.durationMin));
-    }
-    if (start + dur > 1440) start = E.snapMin(Math.max(0, 1440 - dur));
+    const start = E.quickSlot(state.blocks, dur);
+    if (start === null) { toast('当天没有足够的连续空档', true); return; }
     try {
       await A.createBlock({ block_date: state.date, start_min: start, duration_min: dur, source_type: t.sourceType || 'todo', source_id: t.id, title: t.title });
       E.dust(window.innerWidth / 2, window.innerHeight / 2, { count: 8 });

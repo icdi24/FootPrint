@@ -1252,6 +1252,12 @@ body.sch-dragging .sch-pool-card { cursor: grabbing; }
   flex-wrap: wrap;
   padding: 8px 0 4px;
 }
+@media (max-width: 559px) {
+  /* 每日修行周/月翻页给右侧贴边浮标留位，保持翻页按钮的触控尺寸。 */
+  #gp-grid-body .gp-grid-bar { padding-right: 44px; }
+  #gp-grid-body .seg button { padding-inline: 12px; }
+  #gp-grid-body .week-nav { gap: 6px; }
+}
 .gp-grid-host .grid-card,
 .gp-grid-host .cal-card { margin-top: 8px; }
 .qb-select {

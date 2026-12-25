@@ -68,9 +68,13 @@ async function decorate(c, userId, row, now, date) {
   let action = '完成本块';
   let wholeAllowed = false;
   let sourceDone = false;
+  let activityId = null;
+  let title = row.title;
   let remainingMinutes = 0;
   if (row.source_type === 'todo' && row.source_id != null) {
-    const todo = await c.get('SELECT id, done, due_date, estimated_minutes, deleted_at FROM todos WHERE id = ? AND user_id = ?', [row.source_id, userId]);
+    const todo = await c.get('SELECT id, done, due_date, estimated_minutes, activity_id, title FROM todos WHERE id = ? AND user_id = ?', [row.source_id, userId]);
+    activityId = todo?.activity_id ?? null;
+    if (activityId) title = todo.title;
     const stats = await c.get(
       `SELECT COALESCE(SUM(duration_min),0)::integer AS scheduled, COUNT(*)::integer AS cnt
          FROM schedule_blocks WHERE user_id = ? AND source_type = 'todo' AND source_id = ? AND deleted_at IS NULL`,
@@ -114,9 +118,10 @@ async function decorate(c, userId, row, now, date) {
     durationMin: Number(row.duration_min), endMin: Number(row.start_min) + Number(row.duration_min),
     time: `${fmt(row.start_min)}–${fmt(Number(row.start_min) + Number(row.duration_min))}`,
     sourceType: row.source_type, sourceId: row.source_id != null ? Number(row.source_id) : null,
-    title: row.title, note: row.note || '', done: !!Number(row.done),
+    title, activityId, note: row.note || '', done: !!Number(row.done),
     revision: Number(row.revision) || 0, remind: !!Number(row.remind),
-    tone: tone.color, label: tone.label,
+    tone: tone.color, label: activityId ? '学院活动' : tone.label,
+    ...(activityId ? { hint: '日程完成不计分，仍需在「学院活动」提交打卡。' } : {}),
     pastEnd, sourceOverdue, sourceDone, action, wholeAllowed, remainingMinutes,
     returnedAt: row.returned_at || null,
     canReturn: ['todo', 'daily', 'mini', 'big'].includes(row.source_type),

@@ -388,16 +388,9 @@ const HomePage = {
     const t = this.state.pool.find((x) => (x.uid ?? x.id) === todoId);
     if (!t) return;
     const E = window.SCH_ENGINE;
-    // 找一个空档：默认当前时间往后，跳过已占区间
-    let start = E.snapMin(E.nowMin());
-    const occupied = this.state.blocks.slice().sort((a, b) => a.startMin - b.startMin);
     const dur = Math.max(15, t.remainingMinutes || t.estimatedMinutes || 30);
-    for (const b of occupied) {
-      if (start + dur <= b.startMin) break;
-      start = Math.max(start, b.startMin + b.durationMin);
-      start = E.snapMin(start);
-    }
-    if (start + dur > 1440) start = E.snapMin(Math.max(0, 1440 - dur));
+    const start = E.quickSlot(this.state.blocks, dur);
+    if (start === null) { UI.toast('当天没有足够的连续空档', 'err'); return; }
     try {
       await api.createBlock({
         block_date: this.state.date, start_min: start, duration_min: dur,
