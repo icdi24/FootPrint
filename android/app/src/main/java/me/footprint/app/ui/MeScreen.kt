@@ -190,6 +190,16 @@ fun MeScreen(vm: AppViewModel) {
   val scope = rememberCoroutineScope()
   val mePrefs = remember { context.getSharedPreferences("footprint_me", Context.MODE_PRIVATE) }
 
+  val sessionGeneration by Session.generationFlow.collectAsState()
+  var showCampus by remember(sessionGeneration) { mutableStateOf(false) }
+  if (showCampus) {
+    val token = Session.token(context)
+    if (token != null) {
+      CampusScreen(token, sessionGeneration) { showCampus = false }
+      return
+    }
+  }
+
   var showZoovy by remember { mutableStateOf(false) }
   if (showZoovy) {
     ZoovyScreen(onBack = { showZoovy = false })
@@ -423,6 +433,8 @@ fun MeScreen(vm: AppViewModel) {
       // ===== 积分流水 =====
       LedgerSection(ledger)
 
+      Spacer(Modifier.height(16.dp))
+      PixelButton("学院活动 · 校园积分", onClick = { showCampus = true }, modifier = Modifier.fillMaxWidth())
       Spacer(Modifier.height(16.dp))
 
       // ===== zoowy：聊聊 / 我的画像 =====

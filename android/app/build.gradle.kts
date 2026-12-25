@@ -32,6 +32,9 @@ android {
     namespace = "me.footprint.app"
     // 对齐本机 SDK：只有 android-37.0，没有 35
     compileSdk = 37
+    if (providers.gradleProperty("handoffDebug").orNull == "true") {
+        providers.gradleProperty("handoffBuildTools").orNull?.let { buildToolsVersion = it }
+    }
 
     defaultConfig {
         applicationId = "me.footprint.app"
@@ -120,4 +123,13 @@ val regressionTasks = regressionRunners.map { runner ->
 tasks.register("checkHandoff") {
     group = "verification"
     dependsOn(regressionTasks)
+}
+
+// 仅由 check-main-web-integration.js --android 在独立库上调用，凭证通过 stdin 传递。
+tasks.register<JavaExec>("runCampusContract") {
+    val unit = tasks.named<Test>("testDebugUnitTest").get()
+    dependsOn("compileDebugUnitTestKotlin")
+    classpath(unit.testClassesDirs, unit.classpath)
+    mainClass.set("me.footprint.app.ui.CampusContractRunner")
+    standardInput = System.`in`
 }

@@ -109,7 +109,8 @@ async function main() {
       res.status(err.status || 500).json({ error: err.status ? err.message : '服务器开小差了' });
     });
 
-    server = app.listen(0, '127.0.0.1');
+    const android = process.argv.includes('--android');
+    server = app.listen(android ? 34871 : 0, '127.0.0.1');
     await once(server, 'listening');
     const base = 'http://127.0.0.1:' + server.address().port;
 
@@ -218,8 +219,6 @@ async function main() {
         title: '合成晨读打卡活动',
         description: '本地回环合成验证活动',
         pointsReward: 15,
-        startDate: '2026-12-01',
-        endDate: '2026-12-31',
       },
     });
     const activityId = actCreate.activity && actCreate.activity.id;
@@ -573,6 +572,32 @@ async function main() {
       campusBalanceAfterVoid: 0,
     };
 
+    if (android) {
+      const { activity: { id: nativeId } } = await call('activities', {
+        method: 'POST', user: 'adm_syn', expect: 201,
+        body: { title: 'Android 合成活动', pointsReward: 12 },
+      });
+      assert.ok(nativeId > 0);
+      const args = ['-classpath', 'gradle/wrapper/gradle-wrapper.jar', 'org.gradle.wrapper.GradleWrapperMain',
+        '--offline', '--no-daemon', '-PhandoffDebug=true', ':app:runCampusContract'];
+      const tools = process.env.HANDOFF_BUILD_TOOLS;
+      if (tools) {
+        assert.match(tools, /^\d+\.\d+\.\d+$/);
+        args.push('-PhandoffBuildTools=' + tools);
+      }
+      const runner = require('node:child_process').spawn('java', args, {
+        cwd: path.join(ROOT, 'android'), windowsHide: true, stdio: ['pipe', 'inherit', 'inherit'],
+      });
+      runner.stdin.end([cookies.stu_syn.slice(COOKIE_NAME.length + 1), String(nativeId), PNG_1X1.toString('base64')].join('\n') + '\n');
+      const [code] = await once(runner, 'exit');
+      assert.equal(code, 0, 'Android 学院 HTTP 联测失败');
+      const pending = await db.all('SELECT status, evidence_ids FROM activity_checkins WHERE activity_id = ?', [nativeId]);
+      assert.equal(pending.length, 1);
+      assert.equal(pending[0].status, 'pending');
+      assert.match(pending[0].evidence_ids, /^\d+$/);
+      assert.equal((await db.all('SELECT * FROM campus_point_ledger')).length, 2);
+      report.sections.android = { joined: true, pending: 1, duplicate: 409, campusBalance: 0 };
+    }
     if (evidenceDir) {
       fs.mkdirSync(evidenceDir, { recursive: true });
       fs.writeFileSync(path.join(evidenceDir, 'main-web-integration-report.json'), JSON.stringify(report, null, 2));

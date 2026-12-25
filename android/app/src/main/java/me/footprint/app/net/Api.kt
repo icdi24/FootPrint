@@ -231,12 +231,14 @@ object Api {
         bytes: ByteArray,
         contentType: String,
         token: String,
+        operationKey: String? = null,
     ): String = withContext(Dispatchers.IO) {
         val builder = Request.Builder()
             .url(url(path))
             .header("Cookie", "$COOKIE_NAME=$token")
             .header("Accept", "application/json")
             .put(bytes.toRequestBody(contentType.toMediaType()))
+        if (operationKey != null) builder.header("Idempotency-Key", operationKey)
         val response = try {
             client.newCall(builder.build()).execute()
         } catch (e: IOException) {
@@ -879,11 +881,35 @@ object Api {
     }
 
     /** PUT /api/uploads?ext=&kind=evidence —— 上传图片证据，返回 {id,url} */
-    suspend fun uploadEvidence(token: String, bytes: ByteArray, ext: String): UploadResult {
+    suspend fun uploadEvidence(token: String, bytes: ByteArray, ext: String, operationKey: String? = null): UploadResult {
         val safeExt = ext.trim().lowercase().removePrefix(".")
-        val text = sendRaw("api/uploads?ext=$safeExt&kind=evidence", bytes, "image/$safeExt", token)
+        val text = sendRaw("api/uploads?ext=$safeExt&kind=evidence", bytes, "image/$safeExt", token, operationKey)
         return json.decodeFromString(UploadResult.serializer(), text)
     }
+
+    suspend fun campusActivities(token: String) = json.decodeFromString(
+        CampusActivities.serializer(), send("GET", "api/activities", token = token)
+    ).activities
+
+    suspend fun joinActivity(token: String, id: Long) {
+        send("POST", "api/activities/$id/join", "{}", token)
+    }
+
+    suspend fun submitActivity(token: String, id: Long, evidence: CampusEvidence) {
+        send("POST", "api/activities/$id/checkin", json.encodeToString(CampusEvidence.serializer(), evidence), token)
+    }
+
+    suspend fun campusLedger(token: String) = json.decodeFromString(
+        CampusLedger.serializer(), send("GET", "api/campus/me/records", token = token)
+    )
+
+    suspend fun campusGifts(token: String) = json.decodeFromString(
+        CampusGifts.serializer(), send("GET", "api/campus/gifts", token = token)
+    ).gifts
+
+    suspend fun campusOrders(token: String) = json.decodeFromString(
+        CampusOrders.serializer(), send("GET", "api/campus/me", token = token)
+    ).redemptions
 
     /** GET /api/goals/{id} —— 目标详情 + 本月打卡记录（详情弹层 / 撤销定位） */
     suspend fun getGoal(token: String, goalId: Long): GoalDetailResponse {
