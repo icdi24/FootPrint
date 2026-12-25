@@ -271,6 +271,7 @@ npm start
 | 重置口令 | node app/scripts/reset-password.js 栗子 |
 | 从 JSON 恢复 | node app/scripts/restore.js data.json |
 | 创建管理员 | node app/scripts/create-admin.js 用户名 |
+| Android 交接离线回归 | 在 android 下执行 `./gradlew --offline -PhandoffDebug=true :app:assembleDebug :app:checkHandoff`。独立包名后缀 .handoff，调试服务使用 adb reverse tcp:34871 tcp:34871 到隔离后端。核对三个 run…Runner 的实际输出，不能把空的 JUnit 发现当作通过。 |
 | 打 APK | cd android && ./gradlew assembleDebug |
 | 生成 Sites 静态包 | node sites/build.mjs |
 | 本机一键部署 | .\deploy\deploy-local.ps1 -Server 服务器IP |

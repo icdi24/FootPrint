@@ -46,6 +46,11 @@ android {
 
     buildTypes {
         debug {
+            if (providers.gradleProperty("handoffDebug").orNull == "true") {
+                applicationIdSuffix = ".handoff"
+                // 仅供 adb reverse 到本机隔离实例。忽略开发者 local.properties 中的常规后端。
+                buildConfigField("String", "BASE_URL", "\"http://127.0.0.1:34871/\"")
+            }
             // debug 包允许明文 HTTP（配 src/debug/AndroidManifest.xml 里的 usesCleartextTraffic）
         }
         release {
@@ -99,4 +104,20 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+}
+
+
+// 交接回归是三个带 main 的 JVM 程序。直接执行，避免空的 JUnit 发现结果被误读为通过。
+val regressionRunners = listOf("ParityRegressionRunner", "SessionRegressionRunner", "ChatImeRegressionRunner")
+val regressionTasks = regressionRunners.map { runner ->
+    tasks.register<JavaExec>("run" + runner) {
+        val unit = tasks.named<Test>("testDebugUnitTest").get()
+        dependsOn("compileDebugUnitTestKotlin")
+        classpath(unit.testClassesDirs, unit.classpath)
+        mainClass.set("me.footprint.app.ui." + runner)
+    }
+}
+tasks.register("checkHandoff") {
+    group = "verification"
+    dependsOn(regressionTasks)
 }
