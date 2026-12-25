@@ -1,0 +1,26 @@
+@import "../../assets/mobile-paper.wxss";
+page{height:100%;overflow:hidden}
+.chat-page{display:flex;flex-direction:column;height:100vh;height:100%;box-sizing:border-box;overflow:hidden}
+.chat-head{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:3px solid #6b452c;background:#fff8e7;flex:none}
+.chat-who{display:flex;align-items:center;gap:8px;min-width:0}
+.chat-avatar{font-size:24px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;background:#f8e6d8;border:2px solid #6b452c;flex:none}
+.chat-name{font-size:15px;line-height:20px}
+.chat-sub{font-size:10px;color:#6e5c46;line-height:14px}
+.chat-err{background:#fbe3e0;color:#93342b;font-size:11px;padding:6px 12px;flex:none}
+.chat-list{flex:1;min-height:0;padding:10px 12px;box-sizing:border-box}
+.older-wrap{text-align:center;margin-bottom:10px}
+.time-divider{text-align:center;font-size:10px;color:#8a7b68;margin:10px 0 6px}
+.msg-row{display:flex;align-items:flex-start;gap:8px;margin-bottom:10px}
+.msg-row.me{justify-content:flex-end}
+.msg-avatar{font-size:18px;width:30px;height:30px;display:flex;align-items:center;justify-content:center;background:#fffdf6;border:2px solid #6b452c;flex:none}
+.bubble-wrap{max-width:74%;display:flex;flex-direction:column}
+.msg-row.me .bubble-wrap{align-items:flex-end}
+.bubble{padding:8px 10px;border:2px solid #6b452c;line-height:20px;word-break:break-word}
+.bubble--them{background:#fffdf6;box-shadow:0 3px rgba(59,46,34,.2)}
+.bubble--me{background:#d9edd1;box-shadow:0 3px rgba(46,98,40,.22)}
+.msg-state{font-size:10px;color:#8a7b68;margin-top:2px}
+.msg-state.err{color:#93342b;text-decoration:underline}
+.chat-bottom-anchor{height:2px;width:100%}
+.composer{display:flex;align-items:flex-end;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));border-top:3px solid #6b452c;background:#fff8e7;flex:none;box-sizing:border-box;position:relative;z-index:10}
+.composer-input{flex:1;min-width:0;min-height:36px;max-height:100px;border:2px solid #c9b790;background:#fffdf6;padding:6px 8px;box-sizing:border-box;font:inherit;line-height:20px}
+button.send-btn{width:62px;flex:none;height:38px;line-height:24px;padding:4px 0}

@@ -1,43 +1,103 @@
 <view class="page">
   <view class="tabs">
-    <view class="tab {{tab === 'submit' ? 'tab--on' : ''}}" bindtap="switchTab" data-tab="submit">提交验收</view>
-    <view class="tab {{tab === 'pending' ? 'tab--on' : ''}}" bindtap="switchTab" data-tab="pending">待我验收</view>
+    <button class="{{tab === 'submit' ? 'on' : ''}}" bindtap="switchTab" data-tab="submit">提交验收</button>
+    <button class="{{tab === 'pending' ? 'on' : ''}}" bindtap="switchTab" data-tab="pending">待我验收（{{pendings.length}}）</button>
   </view>
 
   <!-- 提交验收 -->
   <block wx:if="{{tab === 'submit'}}">
     <view wx:if="{{loading}}" class="empty">加载中…</view>
     <block wx:elif="{{goal}}">
-      <view class="card">
+      <view class="paper-card mb">
         <view class="g-title">{{goal.emoji}} {{goal.title}}</view>
         <view class="g-desc" wx:if="{{goal.accept_criteria}}">验收标准：{{goal.accept_criteria}}</view>
-        <view class="g-meta"><text class="chip">总 {{goal.total_points || 0}} 分</text></view>
+        <view class="g-meta"><text class="chip chip--orange">总 {{goal.total_points || 0}} 分</text><text class="chip">需对方验收后入账</text></view>
       </view>
-      <view class="card">
+      <view class="paper-card mb">
         <view class="field-label">完成情况自述（必填）</view>
         <textarea class="field field--area" value="{{selfStatement}}" bindinput="onStatement"
                   placeholder="对照验收标准，说明做到了什么" maxlength="1000" />
-        <view class="field-label">证据（可选，文字）</view>
+        <view class="field-label">证据说明（可选）</view>
         <textarea class="field field--area" value="{{evidenceText}}" bindinput="onEvidence"
                   placeholder="补充证据说明" maxlength="1000" />
+        <view class="photo-row">
+          <button bindtap="addPhoto" disabled="{{uploading || submitting}}">{{uploading ? '上传中…' : '＋ 附证据图片'}}</button>
+          <view wx:if="{{photo}}" class="thumb-wrap">
+            <image class="thumb" src="{{photo.path}}" mode="aspectFill"/>
+            <text class="thumb-del" bindtap="removePhoto">移除</text>
+          </view>
+        </view>
+        <view wx:if="{{error}}" class="error">{{error}}</view>
       </view>
-      <button class="btn submit" bindtap="submit" disabled="{{submitting}}">提交验收</button>
+      <button class="primary submit" bindtap="submit" disabled="{{submitting || uploading}}">{{submitting ? '提交中…' : '提交验收'}}</button>
     </block>
-    <view wx:else class="empty">从「目标」页的阶段目标进入，或在下方处理待验收</view>
+    <view wx:else class="paper-card empty">从「目标」页的阶段目标进入，或在上方切到「待我验收」</view>
   </block>
 
   <!-- 待我验收 -->
   <block wx:else>
-    <view wx:if="{{pendings.length === 0}}" class="empty">没有待你验收的提交</view>
-    <view wx:for="{{pendings}}" wx:key="id" class="card v" bindtap="openVerify" data-id="{{item.id}}">
+    <view wx:if="{{loading}}" class="empty">加载中…</view>
+    <view wx:elif="{{pendings.length === 0}}" class="paper-card empty">没有待你验收的提交</view>
+    <view wx:for="{{pendings}}" wx:key="id" class="paper-card v" bindtap="openVerify" data-id="{{item.id}}">
       <view class="v__top">
-        <text class="v__emoji">{{item.goal_emoji}}</text>
+        <text class="v__emoji">{{item.goal_emoji || '🎯'}}</text>
         <text class="v__title">{{item.goal_title}}</text>
+        <text class="chip chip--orange">+{{item.total_points || 0}} 分</text>
       </view>
+      <view wx:if="{{item.self_statement}}" class="v__stmt">{{item.self_statement}}</view>
       <view class="v__meta">
         <text class="chip">来自 {{item.submitter_username}}</text>
-        <text class="chip chip--orange">总 {{item.total_points || 0}} 分</text>
+        <text class="v__act">点开验收 ›</text>
       </view>
     </view>
   </block>
+
+  <!-- 页内验收与驳回面板 -->
+  <view wx:if="{{activeVerify}}" class="mask" bindtap="closeVerify">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet__title">{{activeVerify.goal_emoji || '🎯'}} {{activeVerify.goal_title}}</view>
+      <view class="g-meta">
+        <text class="chip">提交人：{{activeVerify.submitter_username}}</text>
+        <text class="chip chip--orange">通过入账 +{{activeVerify.total_points || 0}} 分</text>
+      </view>
+      <view wx:if="{{activeVerify.accept_criteria}}" class="v-box">
+        <view class="v-box__lbl">原定验收标准</view>
+        <view>{{activeVerify.accept_criteria}}</view>
+      </view>
+      <view class="v-box">
+        <view class="v-box__lbl">完成情况自述</view>
+        <view>{{activeVerify.self_statement || '（未填写自述）'}}</view>
+      </view>
+      <view wx:if="{{activeVerify.evidence_text}}" class="v-box">
+        <view class="v-box__lbl">补充证据</view>
+        <view>{{activeVerify.evidence_text}}</view>
+      </view>
+      <view wx:if="{{activeImages.length}}" class="v-box">
+        <view class="v-box__lbl">证据缩略图（点图预览）</view>
+        <view class="thumb-list">
+          <image wx:for="{{activeImages}}" wx:key="*this" class="thumb" src="{{item}}" mode="aspectFill" data-url="{{item}}" bindtap="previewImg"/>
+        </view>
+      </view>
+
+      <block wx:if="{{rejectMode}}">
+        <view class="field-label">驳回理由（1–200 字，对方可见）</view>
+        <textarea class="field field--area" value="{{rejectReason}}" bindinput="onRejectReason" maxlength="200" placeholder="写清哪一项未达标"/>
+        <view wx:if="{{error}}" class="error">{{error}}</view>
+        <view class="sheet__actions">
+          <button bindtap="cancelReject" disabled="{{busy}}">返回</button>
+          <button class="danger-btn" bindtap="submitReject" disabled="{{busy}}">确认驳回</button>
+        </view>
+      </block>
+      <block wx:else>
+        <view wx:if="{{error}}" class="error">{{error}}</view>
+        <view class="sheet__actions">
+          <button bindtap="closeVerify" disabled="{{busy}}">取消</button>
+          <button class="danger-btn" bindtap="startReject" disabled="{{busy}}">驳回</button>
+          <button class="primary" bindtap="approveActive" disabled="{{busy}}">通过验收</button>
+        </view>
+      </block>
+    </view>
+  </view>
 </view>
+<lizi-float />
+<modal-guard wx:if="{{activeVerify}}"/>

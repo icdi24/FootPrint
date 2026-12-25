@@ -1,30 +1,24 @@
-<view class="login-wrap">
-  <view class="brand">
-    <view class="brand__mark">荔</view>
-    <view class="brand__name">荔程碑</view>
-    <view class="brand__sub">两个人的监督打卡与积分</view>
+<view class="auth-wrap">
+  <view class="auth-logo">
+    <view class="logo-paw"><image src="/assets/lichengbei_rounded_180.png" /></view>
+    <view class="brand-title">荔程碑</view>
+    <view class="auth-sub">两个人互相看得见的打卡与目标</view>
   </view>
-
-  <view class="card form">
-    <view class="form__title">{{mode === 'login' ? '登录' : '注册'}}</view>
-
-    <input class="field" placeholder="用户名" value="{{username}}"
-           data-field="username" bindinput="onInput" maxlength="30" />
-    <input class="field" placeholder="密码（至少 8 位）" password value="{{password}}"
-           data-field="password" bindinput="onInput" maxlength="100" />
-    <input wx:if="{{mode === 'register'}}" class="field" placeholder="再输一遍密码" password value="{{password2}}"
-           data-field="password2" bindinput="onInput" maxlength="100" />
-
-    <view wx:if="{{error}}" class="form__error">{{error}}</view>
-
-    <button class="btn form__submit" bindtap="submit" disabled="{{submitting}}">
-      {{submitting ? '提交中…' : (mode === 'login' ? '登录' : '注册并登录')}}
-    </button>
-
-    <view class="form__switch" bindtap="switchMode">
-      {{mode === 'login' ? '没有账号？注册一个' : '已有账号？去登录'}}
+  <view class="auth-card">
+    <view class="auth-title">{{mode==='login'?'登录':'注册'}}</view>
+    <view wx:if="{{mode==='register'}}" class="auth-hint">注册后到『我的 → 我的搭档』看自己的邀请码，或输入对方的码完成配对</view>
+    <view class="field"><text class="field-label">用户名</text><input value="{{username}}" data-field="username" bindinput="onInput" placeholder="{{mode==='login'?'你的用户名':'2–30 字，登录用'}}" maxlength="30" /></view>
+    <view class="field"><text class="field-label">密码</text><input password value="{{password}}" data-field="password" bindinput="onInput" placeholder="{{mode==='login'?'密码':'至少 8 位'}}" maxlength="100" bindconfirm="submit" /></view>
+    <view wx:if="{{mode==='register'}}" class="field"><text class="field-label">再输一遍</text><input password value="{{password2}}" data-field="password2" bindinput="onInput" placeholder="确认密码" maxlength="100" bindconfirm="submit" /></view>
+    <view wx:if="{{mode==='register'}}" class="avatar-pick"><button wx:for="{{avatars}}" wx:key="*this" class="{{avatar===item?'on':''}}" data-avatar="{{item}}" bindtap="chooseAvatar">{{item}}</button></view>
+    <button class="submit" bindtap="submit" disabled="{{submitting}}">{{submitting?'提交中…':(mode==='login'?'进入荔程碑':'注册')}}</button>
+    <view wx:if="{{mode==='login'}}" class="auth-demo">
+      <text class="demo-label">演示账号，点一下直接进</text>
+      <view class="demo-row"><button data-slot="lizi" bindtap="demo" disabled="{{submitting}}">🐱 栗子</button><button data-slot="abai" bindtap="demo" disabled="{{submitting}}">🐻 阿白</button></view>
+      <view class="demo-note">两个人的数据是通的，换个账号就能看到对方的待办和验收。</view>
     </view>
+    <button class="link-btn" bindtap="switchMode" disabled="{{submitting}}">{{mode==='login'?'还没有账号？注册':'已有账号？去登录'}}</button>
+    <button class="link-btn" bindtap="browse" disabled="{{submitting}}">← 返回逛逛</button>
+    <view class="auth-hint">{{error}}</view>
   </view>
-
-  <view class="hint">荔程碑 · 双人共享监督打卡与积分系统</view>
 </view>

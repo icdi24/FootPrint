@@ -1,0 +1,162 @@
+<view wx:if="{{loading}}" class="loading">加载中…</view>
+<view wx:if="{{error}}" class="error">{{error}}</view>
+<view wx:if="{{notice}}" class="notice">{{notice}}</view>
+<block wx:if="{{!loading}}">
+  <!-- AI 日报 -->
+  <block wx:if="{{mode==='diary'}}">
+    <block wx:if="{{diary}}">
+      <view class="meta">{{diary.diary_date}}{{diary.edited?' · 已改过':''}}</view>
+      <text wx:if="{{!editing}}" class="full">{{diary.content}}</text>
+      <textarea wx:else class="editor" maxlength="-1" value="{{content}}" bindinput="diaryInput"/>
+      <view class="hint">改过的版本会盖在 AI 原文上（原文保留）；明天生成新日报不会回改这篇。想写「每日反思」就直接补在后面。</view>
+      <view class="actions">
+        <button bindtap="editDiary" disabled="{{busy}}">{{diary.edited?'再改改':'修改'}}</button>
+        <button bindtap="shareDiary" disabled="{{busy}}">{{diary.shared?'取消分享':'分享给对方'}}</button>
+        <button class="primary" bindtap="saveDiary" disabled="{{busy || !editing}}">保存</button>
+      </view>
+    </block>
+    <view wx:else class="hint">今天的日报 23:30 由 zoowy 生成，到时候来看。</view>
+  </block>
+
+  <!-- AI 设置 -->
+  <block wx:elif="{{mode==='settings'}}">
+    <view class="toggle-row">
+      <view><view>改完汇报</view><view class="hint">开 = AI 每次改完告诉你改了什么；关 = 静默改。不管开不开，改动都留痕，随时能翻</view></view>
+      <button class="switch {{settings.reportChanges?'on':''}}" aria-role="switch" aria-checked="{{settings.reportChanges}}" data-key="reportChanges" bindtap="toggle"><view/></button>
+    </view>
+    <view class="toggle-row">
+      <view><view>AI 日报</view><view class="hint">开 = 每晚 23:30 给你生成一份日报（会调用 AI）；默认关，不开就不烧额度</view></view>
+      <button class="switch {{settings.dailyEnabled?'on':''}}" aria-role="switch" aria-checked="{{settings.dailyEnabled}}" data-key="dailyEnabled" bindtap="toggle"><view/></button>
+    </view>
+    <view class="hint">每人一份，两边互不影响。白名单不受开关影响：AI 永远碰不到验收、积分和对方的数据。</view>
+    <button class="primary" bindtap="saveSettings" disabled="{{busy}}">保存</button>
+  </block>
+
+  <!-- 我的状态 -->
+  <block wx:elif="{{mode==='status'}}">
+    <view class="status-prev">
+      <text class="status-ico">{{statusSel ? statusSel.emoji : '💭'}}</text>
+      <text>{{statusSel ? statusSel.label : '从下面挑一个状态'}}</text>
+    </view>
+    <input maxlength="40" value="{{statusText}}" bindinput="onStatusText" placeholder="写一句状态留言（可选）"/>
+    <view wx:for="{{statusGroups}}" wx:key="key" wx:for-index="gi" class="st-group">
+      <view class="meta">{{item.name}}</view>
+      <view class="st-grid">
+        <button wx:for="{{item.items}}" wx:for-item="pair" wx:for-index="ii" wx:key="*this"
+                class="st-btn {{statusSel && statusSel.label===pair[0] && statusSel.group===item.key?'primary':''}}"
+                data-gi="{{gi}}" data-ii="{{ii}}" bindtap="pickStatus">{{pair[1]}} {{pair[0]}}</button>
+      </view>
+    </view>
+    <view class="hint">状态只给搭档看，随时可改或清除。</view>
+    <view class="actions">
+      <button bindtap="clearStatus" disabled="{{busy}}">清除状态</button>
+      <button class="primary" bindtap="saveStatus" disabled="{{busy}}">保存状态</button>
+    </view>
+  </block>
+
+  <!-- 画像历史与回滚 -->
+  <block wx:elif="{{mode==='history'}}">
+    <view wx:if="{{changes.length}}" class="profile-block">
+      <view class="profile-head">
+        <text>最近变更记录（{{changes.length}}）</text>
+        <button bindtap="markChangesRead" disabled="{{busy}}">全部标已读</button>
+      </view>
+      <view wx:for="{{changes}}" wx:key="id" class="hist-row">
+        <view class="meta">{{item.workflowLabel}} · {{item.createdAtText}}{{item.readText ? ' · ' + item.readText : ''}}</view>
+        <view>{{item.summary || '（无摘要）'}}</view>
+        <view wx:if="{{item.reasonText}}" class="hint">理由：{{item.reasonText}}</view>
+      </view>
+    </view>
+    <view class="profile-head"><text>历史版本（可回滚）</text></view>
+    <view wx:if="{{!versions.length}}" class="hint">还没有可回滚的历史版本。</view>
+    <view wx:for="{{versions}}" wx:key="id" class="profile-block">
+      <view class="profile-head">
+        <text>#{{item.id}} · {{item.changedByLabel}} · {{item.blockCount}} 块</text>
+        <text class="meta">{{item.createdAtText}}</text>
+      </view>
+      <text class="full">{{item.reasonText}}</text>
+      <button data-id="{{item.id}}" bindtap="rollbackVersion" disabled="{{busy}}">回滚到此版本</button>
+    </view>
+  </block>
+
+  <!-- 积分系数 -->
+  <block wx:elif="{{mode==='points' && pointsCfg}}">
+    <view class="hint">公式：单次分 = min(时长, 上限) × 单位分 × 难度系数 × 频率系数 × 窗口系数，封顶单次上限。最终入账始终由服务端计算。</view>
+    <view class="cfg-row"><text>单位分（分/分钟）</text><input type="digit" value="{{pointsCfg.unit}}" data-field="unit" bindinput="pointsField"/></view>
+    <view class="cfg-row"><text>单次计分时长上限（分）</text><input type="number" value="{{pointsCfg.cap}}" data-field="cap" bindinput="pointsField"/></view>
+    <view class="cfg-row"><text>单次积分封顶</text><input type="number" value="{{pointsCfg.maxPer}}" data-field="maxPer" bindinput="pointsField"/></view>
+    <view class="meta">难度系数（1–5 星）</view>
+    <view class="cfg-grid">
+      <view class="cfg-cell"><text>1星</text><input type="digit" value="{{pointsCfg.d1}}" data-field="d1" bindinput="pointsField"/></view>
+      <view class="cfg-cell"><text>2星</text><input type="digit" value="{{pointsCfg.d2}}" data-field="d2" bindinput="pointsField"/></view>
+      <view class="cfg-cell"><text>3星</text><input type="digit" value="{{pointsCfg.d3}}" data-field="d3" bindinput="pointsField"/></view>
+      <view class="cfg-cell"><text>4星</text><input type="digit" value="{{pointsCfg.d4}}" data-field="d4" bindinput="pointsField"/></view>
+      <view class="cfg-cell"><text>5星</text><input type="digit" value="{{pointsCfg.d5}}" data-field="d5" bindinput="pointsField"/></view>
+    </view>
+    <view class="meta">频率与时间窗口系数</view>
+    <view class="cfg-grid">
+      <view class="cfg-cell"><text>每日</text><input type="digit" value="{{pointsCfg.fDaily}}" data-field="fDaily" bindinput="pointsField"/></view>
+      <view class="cfg-cell"><text>周3-4</text><input type="digit" value="{{pointsCfg.fW34}}" data-field="fW34" bindinput="pointsField"/></view>
+      <view class="cfg-cell"><text>周1-2</text><input type="digit" value="{{pointsCfg.fW12}}" data-field="fW12" bindinput="pointsField"/></view>
+      <view class="cfg-cell"><text>窗口内</text><input type="digit" value="{{pointsCfg.wIn}}" data-field="wIn" bindinput="pointsField"/></view>
+      <view class="cfg-cell"><text>窗口外</text><input type="digit" value="{{pointsCfg.wOut}}" data-field="wOut" bindinput="pointsField"/></view>
+    </view>
+    <view class="actions">
+      <button bindtap="resetPoints" disabled="{{busy}}">恢复默认</button>
+      <button class="primary" bindtap="savePoints" disabled="{{busy}}">保存系数</button>
+    </view>
+  </block>
+
+  <!-- 个人导出与备份 -->
+  <block wx:elif="{{mode==='backup'}}">
+    <view class="profile-block">
+      <view class="profile-head"><text>导出本人数据</text></view>
+      <view class="hint">仅导出本人目标、打卡、积分与愿望记录（ZIP 压缩包），严格不含他人数据。</view>
+      <button class="primary" bindtap="exportMine" disabled="{{busy}}">下载本人数据压缩包（ZIP）</button>
+      <view wx:if="{{exportSummary}}" class="notice">{{exportSummary}}</view>
+      <view wx:if="{{exportFallbackHint}}" class="export-tip">{{exportFallbackHint}}</view>
+      <view wx:if="{{exportFilePath}}" class="actions export-actions">
+        <button class="primary" bindtap="shareExport" disabled="{{busy}}">转发到微信保存</button>
+        <button bindtap="openExport" disabled="{{busy}}">尝试打开 ZIP</button>
+        <button bindtap="copyExportGuide" disabled="{{busy}}">复制说明</button>
+      </view>
+    </view>
+    <block wx:if="{{isAdmin}}">
+      <view class="profile-block">
+        <view class="profile-head"><text>服务端快照备份（管理员）</text><button bindtap="createBackup" disabled="{{busy}}">立即备份</button></view>
+        <view wx:if="{{!backups.length}}" class="hint">暂无备份快照</view>
+        <view wx:for="{{backups}}" wx:key="name" class="hist-row">
+          <view>{{item.name}}</view>
+          <view class="meta">{{item.size || ''}} · {{item.mtime || ''}}</view>
+        </view>
+      </view>
+    </block>
+  </block>
+
+  <!-- 我的画像 -->
+  <block wx:else>
+    <block wx:if="{{!editor}}">
+      <view wx:for="{{blocks}}" wx:key="block" class="profile-block">
+        <view class="profile-head">{{item.title}}<text class="meta">{{item.source==='user'?'你改的':'zoowy 记的'}}</text></view>
+        <text class="full">{{item.content}}</text>
+        <view class="actions">
+          <button data-block="{{item.block}}" bindtap="editBlock" disabled="{{busy}}">改</button>
+          <button data-block="{{item.block}}" bindtap="removeBlock" disabled="{{busy}}">删</button>
+        </view>
+      </view>
+      <view wx:if="{{!blocks.length}}" class="hint">画像还是空的。聊几天、打几天卡，zoowy 会慢慢记住你。</view>
+      <button bindtap="editBlock" disabled="{{busy}}">＋ 补一块</button>
+      <view class="hint">画像默认只有你自己看得到；AI 每次分析都会带着它，也会更新它。你手改过的，zoowy 会更尊重。</view>
+    </block>
+    <block wx:else>
+      <view>块名（basic 基本情况 / resume 简历 / skills 能力 / goal_progress 目标进展 / important 重要信息）</view>
+      <input maxlength="32" disabled="{{editor.existing}}" value="{{editor.block}}" data-field="block" bindinput="field"/>
+      <view>内容</view>
+      <textarea class="editor" maxlength="4000" value="{{editor.content}}" data-field="content" bindinput="field"/>
+      <view class="actions">
+        <button bindtap="closeEditor" disabled="{{busy}}">取消</button>
+        <button class="primary" bindtap="saveBlock" disabled="{{busy}}">保存</button>
+      </view>
+    </block>
+  </block>
+</block>

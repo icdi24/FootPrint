@@ -9,12 +9,15 @@ Page({
     password2: '',
     submitting: false,
     error: '',
+    avatar: '🐱',
+    avatars: ['🐱', '🐻', '🐰', '🦊', '🐶', '🐼', '🐨', '🦁'],
   },
 
-  onLoad() {
+  onLoad(options) {
+    if (options && options.mode === 'register') this.setData({mode:'register'});
     // 已有会话直接进首页
     if (auth.getToken()) {
-      wx.switchTab({ url: '/pages/home/home' });
+      wx.switchTab({ url: '/pages/schedule/schedule' });
     }
   },
 
@@ -24,6 +27,23 @@ Page({
 
   switchMode() {
     this.setData({ mode: this.data.mode === 'login' ? 'register' : 'login', error: '' });
+  },
+  browse() { if (!this.data.submitting) wx.switchTab({url:'/pages/schedule/schedule'}); },
+  chooseAvatar(e) { this.setData({avatar:e.currentTarget.dataset.avatar}); },
+  acceptSession(res) {
+    auth.setSession(res.token, res.expiresAt, res.user);
+    const app = getApp();
+    if (app && app.setUser) app.setUser(res.user);
+    wx.switchTab({url:'/pages/schedule/schedule'});
+  },
+  async demo(e) {
+    if (this.data.submitting) return;
+    const slot = e.currentTarget.dataset.slot;
+    if (slot !== 'lizi' && slot !== 'abai') return;
+    this.setData({submitting:true,error:''});
+    try { this.acceptSession(await api.post('/api/demo-login',{slot})); }
+    catch (e) { this.setData({error:e.message || '操作失败'}); }
+    finally { this.setData({submitting:false}); }
   },
 
   async submit() {
@@ -38,13 +58,10 @@ Page({
     try {
       const path = mode === 'register' ? '/api/register' : '/api/login';
       const data = mode === 'register'
-        ? { username: username.trim(), password, avatar: '🐾' }
+        ? { username: username.trim(), password, avatar: this.data.avatar }
         : { username: username.trim(), password };
       const res = await api.post(path, data);
-      auth.setSession(res.token, res.expiresAt, res.user);
-      const app = getApp();
-      if (app && app.setUser) app.setUser(res.user);
-      wx.switchTab({ url: '/pages/home/home' });
+      this.acceptSession(res);
     } catch (e) {
       this.setData({ error: e.message || '操作失败' });
     } finally {

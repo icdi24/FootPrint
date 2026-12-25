@@ -62,6 +62,36 @@ data class PartnerResponse(
     val staleMinutes: Long? = null,
 )
 
+@Serializable
+data class ScheduleBlockDto(
+    val id: Long,
+    val blockDate: String = "",
+    val startMin: Int = 0,
+    val durationMin: Int = 30,
+    val sourceType: String = "custom",
+    val sourceId: Long? = null,
+    val title: String = "",
+    val note: String = "",
+    val remind: Boolean = false,
+    val done: Boolean = false,
+    val revision: Int = 0,
+)
+
+@Serializable
+data class SchedulePoolItemDto(
+    val uid: Long = 0,
+    val id: Long = 0,
+    val sourceType: String = "custom",
+    val title: String = "",
+    val remainingMinutes: Int = 30,
+)
+
+@Serializable
+data class ScheduleResponse(
+    val blocks: List<ScheduleBlockDto> = emptyList(),
+    val pool: List<SchedulePoolItemDto> = emptyList(),
+)
+
 /** 后端统一用 { error: "...", code: "..." } 返回错误信息 */
 @Serializable
 data class ApiErrorBody(val error: String? = null, val code: String? = null)
@@ -352,6 +382,87 @@ object Api {
         val text = send("GET", "api/home", null, token)
         return json.decodeFromString(HomeResponse.serializer(), text)
     }
+
+    /** GET /api/schedule —— 与网页端相同的日程块及待排手牌。 */
+    suspend fun getSchedule(token: String, date: String): ScheduleResponse {
+        val text = send("GET", "api/schedule?from=$date&to=$date", null, token)
+        return json.decodeFromString(ScheduleResponse.serializer(), text)
+    }
+
+    /** GET /api/schedule/harvest —— 今日收成：统计、昨日待处理、退回待排与历史。 */
+    suspend fun getHarvest(token: String, date: String): HarvestResponse {
+        val text = send("GET", "api/schedule/harvest?date=$date", null, token)
+        return json.decodeFromString(HarvestResponse.serializer(), text)
+    }
+
+    suspend fun completeHarvest(token: String, blockId: Long, revision: Int, mode: String = "segment"): HarvestReceipt {
+        val safeMode = if (mode == "whole") "whole" else "segment"
+        return json.decodeFromString(
+            HarvestReceipt.serializer(),
+            send(
+                "POST",
+                "api/schedule/harvest/complete",
+                "{\"blockId\":$blockId,\"revision\":$revision,\"mode\":\"$safeMode\"}",
+                token,
+            ),
+        )
+    }
+
+    suspend fun completeSchedule(token: String, block: ScheduleBlockDto): HarvestReceipt =
+        completeHarvest(token, block.id, block.revision, "segment")
+
+    suspend fun returnHarvest(token: String, blockId: Long, revision: Int): HarvestReceipt =
+        json.decodeFromString(
+            HarvestReceipt.serializer(),
+            send(
+                "POST",
+                "api/schedule/harvest/return",
+                "{\"blockId\":$blockId,\"revision\":$revision}",
+                token,
+            ),
+        )
+
+    suspend fun undoSchedule(token: String, receipt: Long) {
+        send("POST", "api/schedule/harvest/undo", "{\"token\":$receipt}", token)
+    }
+
+    suspend fun saveSchedule(token: String, payload: SchedulePayload, id: Long? = null) {
+        send(if (id == null) "POST" else "PATCH", if (id == null) "api/schedule/blocks" else "api/schedule/blocks/$id",
+            json.encodeToString(SchedulePayload.serializer(), payload), token)
+    }
+
+    suspend fun removeSchedule(token: String, block: ScheduleBlockDto) {
+        if (block.sourceType == "custom") send("DELETE", "api/schedule/blocks/${block.id}?revision=${block.revision}", null, token)
+        else send("POST", "api/schedule/blocks/${block.id}/unschedule", "{\"revision\":${block.revision}}", token)
+    }
+
+    suspend fun getPersonalTodos(token: String): PersonalTodos =
+        json.decodeFromString(PersonalTodos.serializer(), send("GET", "api/todos?include_done=1", null, token))
+
+    suspend fun savePersonalTodo(token: String, payload: PersonalTodoPayload, id: Long? = null) {
+        send(if (id == null) "POST" else "PATCH", if (id == null) "api/todos" else "api/todos/$id",
+            json.encodeToString(PersonalTodoPayload.serializer(), payload), token)
+    }
+
+    suspend fun togglePersonalTodo(token: String, todo: PersonalTodo) {
+        send("PATCH", "api/todos/${todo.id}", "{\"done\":${!todo.done}}", token)
+    }
+
+    suspend fun removePersonalTodo(token: String, id: Long) { send("DELETE", "api/todos/$id", null, token) }
+
+    suspend fun getJourney(token: String): JourneyResponse =
+        json.decodeFromString(JourneyResponse.serializer(), send("GET", "api/me/journey", null, token))
+
+    suspend fun getScheduleReminders(token: String): ScheduleReminders =
+        json.decodeFromString(ScheduleReminders.serializer(), send("GET", "api/schedule/reminders", null, token))
+
+    suspend fun enableScheduleReminders(token: String, enabled: Boolean): ScheduleReminders =
+        json.decodeFromString(ScheduleReminders.serializer(), send("PUT", "api/schedule/reminders", "{\"enabled\":$enabled}", token))
+
+    suspend fun changeScheduleReminder(token: String, reminder: ScheduleReminder, minutes: Int?): ScheduleReminders =
+        json.decodeFromString(ScheduleReminders.serializer(), send("PATCH", "api/schedule/reminders/${reminder.id}",
+            if (minutes == null) "{\"action\":\"cancel\",\"revision\":${reminder.revision}}"
+            else "{\"action\":\"snooze\",\"revision\":${reminder.revision},\"minutes\":$minutes}", token))
 
     /** POST /api/goals/{id}/checkin —— 打卡；duration 不传就用目标的默认时长 */
     suspend fun checkin(

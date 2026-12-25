@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+let page,token='a',joined=false,status=null,pendingGet=null;const writes=[];
+const api={get:async()=>pendingGet?pendingGet():{activities:[{id:1,title:'阅读分享',joined,pointsReward:8,myCheckin:status?{status,reason:'补充证据'}:null}]},post:async(path,body)=>{writes.push({path,body});if(path.endsWith('/join'))joined=true;if(path.endsWith('/checkin'))status='pending';return {};}};
+vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/utils/activities-controller.js'),'utf8'),{module:{set exports(factory){page=factory();}},require:n=>({'./api':api,'./auth':{getToken:()=>token},'./page':{signedIn:()=>true,confirm:async()=>true}}[n])});
+page.setData=x=>Object.assign(page.data,x);const event={currentTarget:{dataset:{id:1}}};
+(async()=>{await page.load();assert.equal(page.data.activities[0].dateText,'长期进行');page.open(event);assert.equal(page.data.editor,null,'must join before checkin');
+await page.join(event);assert.equal(page.data.activities[0].statusText,'已参加 · 待打卡');page.open(event);await page.submit();assert.match(page.data.error,/证据不能为空/);assert.equal(writes.length,1);
+page.data.evidenceText='完成阅读笔记';await page.submit();assert.equal(status,'pending');assert.equal(page.data.editor,null);assert.equal(page.data.activities[0].statusText,'审核中');page.open(event);assert.equal(page.data.editor,null,'pending cannot resubmit');
+status='rejected';await page.load();page.open(event);assert.ok(page.data.editor);page.data.evidenceText='补交';token='b';await page.submit();assert.equal(writes.length,2,'account change cannot submit old activity');
+token='a';status='approved';await page.load();assert.equal(page.data.activities[0].statusText,'已通过 +8 积分');page.open(event);assert.equal(page.data.editor,null);
+let release;pendingGet=()=>new Promise(r=>release=r);const load=page.load();token='b';release({activities:[{id:99}]});await load;assert.notEqual(page.data.activities[0].id,99,'stale account response ignored');
+assert.ok(writes.every(w=>/\/activities\/1\/(join|checkin)$/.test(w.path)),'no points or approval calls');
+console.log('PASS activity join/checkin state gates, evidence validation, pending/approved/rejected mapping, stale account and no client points writes');})().catch(e=>{console.error(e);process.exitCode=1;});

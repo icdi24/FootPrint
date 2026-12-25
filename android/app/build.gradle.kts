@@ -15,7 +15,7 @@ plugins {
  * 走 local.properties 而不是 build.gradle.kts 里的硬编码字符串，好处是改地址不用动受版本控制的文件。
  *
  * local.properties（不进 git，机器相关）里可以写：
- *   backendUrl=http://192.168.1.8:3201/
+ *   backendUrl=http://LAN_IP:3201/
  * ⚠ 末尾必须带 "/"，OkHttp 拼相对路径靠它。
  */
 fun readBackendUrl(): String {

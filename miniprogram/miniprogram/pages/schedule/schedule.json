@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "首页",
+  "usingComponents": {
+    "reminders-panel": "/components/reminders-panel/index",
+    "orchard-banner": "/components/orchard-banner/index"
+  }
+}

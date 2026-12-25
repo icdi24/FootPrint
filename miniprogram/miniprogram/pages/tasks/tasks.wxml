@@ -1,0 +1,116 @@
+<view class="page">
+  <view class="tabs">
+    <button class="{{entryKind==='todo'?'on':''}}" data-kind="todo" bindtap="switchKind">自由委托</button>
+    <button class="{{entryKind==='big'?'on':''}}" data-kind="big" bindtap="switchKind">长期主线</button>
+  </view>
+
+  <view class="toolbar">
+    <button class="primary" data-kind="todo" bindtap="create">＋ 自由委托</button>
+    <button data-kind="big" bindtap="create">＋ 长期主线</button>
+    <button bindtap="schedule">排日程</button>
+  </view>
+
+  <view wx:if="{{entryKind==='todo'}}" class="filter-row">
+    <button class="{{todoFilter==='open'?'primary':''}}" data-filter="open" bindtap="setTodoFilter">未完成</button>
+    <button class="{{todoFilter==='all'?'primary':''}}" data-filter="all" bindtap="setTodoFilter">全部</button>
+    <button class="{{todoFilter==='done'?'primary':''}}" data-filter="done" bindtap="setTodoFilter">已完成</button>
+  </view>
+
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <view wx:if="{{error}}" class="error">{{error}} <button size="mini" bindtap="load">重试</button></view>
+
+  <!-- 长期主线列表 -->
+  <block wx:if="{{entryKind==='big'}}">
+    <view wx:if="{{!loading && !bigGoals.length}}" class="paper-card empty">还没有长期主线，点上方「＋ 长期主线」立一个</view>
+    <view wx:for="{{bigGoals}}" wx:key="id" class="paper-card item-card" data-id="{{item.id}}" bindtap="openBig">
+      <view class="item-top">
+        <text class="item-title">{{item.emoji || '🏔️'}} {{item.title}}</text>
+        <text class="chip">{{item.pct}}%</text>
+      </view>
+      <view class="prog-track"><view class="prog-fill" style="width:{{item.pct}}%"/></view>
+      <view class="meta">{{item.statusText}} · 已达成 {{item.done || 0}}/{{item.total || 0}} 个小目标</view>
+    </view>
+  </block>
+
+  <!-- 自由委托列表 -->
+  <block wx:if="{{entryKind==='todo'}}">
+    <view wx:if="{{!loading && !todos.length}}" class="paper-card empty">当前筛选下没有委托</view>
+    <view wx:for="{{todos}}" wx:key="id" class="paper-card item-card">
+      <view class="item-top">
+        <text class="item-title {{item.done?'done-text':''}}">{{item.done ? '✓' : '○'}} {{item.title}}</text>
+        <text class="chip">{{item.estimatedMinutes || 30}}′</text>
+      </view>
+      <view class="meta">{{item.dueDate || '随时'}}{{item.note ? ' · ' + item.note : ''}}</view>
+      <view class="item-actions">
+        <button class="{{item.done?'':'primary'}}" data-id="{{item.id}}" bindtap="toggle" disabled="{{busy}}">{{item.done ? '恢复' : '完成'}}</button>
+        <button data-id="{{item.id}}" bindtap="edit">编辑</button>
+        <button data-id="{{item.id}}" bindtap="remove" disabled="{{busy}}">删除</button>
+      </view>
+    </view>
+  </block>
+
+  <!-- 页内长期主线完整路线/拆解弹层 -->
+  <view wx:if="{{detail}}" class="mask" bindtap="all">
+    <view class="sheet" catchtap="noop">
+      <view class="item-top">
+        <view class="sheet__title">{{detail.bigGoal.emoji || '🏔️'}} {{detail.bigGoal.title}}</view>
+        <button bindtap="all">关闭</button>
+      </view>
+      <view class="meta">{{detail.bigGoal.statusText}} · 客观达成 {{detail.done || 0}}/{{detail.total || 0}} · 估测进度 {{detail.bigGoal.pct}}%</view>
+      <view class="prog-track"><view class="prog-fill" style="width:{{detail.bigGoal.pct}}%"/></view>
+      <view wx:if="{{detail.bigGoal.description}}" class="desc-box">{{detail.bigGoal.description}}</view>
+      <view class="item-actions">
+        <button bindtap="editBig">编辑主线</button>
+        <button class="primary" data-kind="todo" bindtap="create">＋ 关联待办</button>
+      </view>
+
+      <view class="sub-head">整条路线（含未启动，共 {{detail.chain.length}} 站）</view>
+      <view wx:if="{{!detail.chain.length}}" class="meta">还没有挂接阶段目标，可让荔子帮忙拆解</view>
+      <view wx:for="{{detail.chain}}" wx:key="id" class="chain-row">
+        <view class="chain-main" data-id="{{item.id}}" bindtap="openGoal">
+          <view class="item-title">{{index + 1}}. {{item.emoji || '🎯'}} {{item.title}}</view>
+          <view class="meta">{{item.planLabel}}{{item.planned_date ? ' · 计划 ' + item.planned_date : ''}}</view>
+        </view>
+        <button data-id="{{item.id}}" bindtap="unbindStep" disabled="{{busy}}">移出</button>
+      </view>
+
+      <block wx:if="{{todos.length}}">
+        <view class="sub-head">关联委托（{{todos.length}}）</view>
+        <view wx:for="{{todos}}" wx:key="id" class="chain-row">
+          <view class="chain-main">
+            <view class="{{item.done?'done-text':''}}">{{item.done ? '✓' : '○'}} {{item.title}}</view>
+            <view class="meta">{{item.estimatedMinutes || 30}} 分钟 · {{item.dueDate || '随时'}}</view>
+          </view>
+          <button data-id="{{item.id}}" bindtap="toggle" disabled="{{busy}}">{{item.done ? '恢复' : '完成'}}</button>
+        </view>
+      </block>
+    </view>
+  </view>
+
+  <!-- 页内新建/编辑弹层 -->
+  <view wx:if="{{editor}}" class="mask" bindtap="close">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet__title">{{editor.id ? '编辑' : '新建'}}{{editor.kind === 'big' ? '长期主线' : '自由委托'}}</view>
+      <input class="field" value="{{editor.title}}" placeholder="名称" data-field="title" bindinput="field"/>
+      <block wx:if="{{editor.kind==='big'}}">
+        <input class="field" value="{{editor.emoji}}" placeholder="图标 emoji（如 🏔️）" data-field="emoji" bindinput="field"/>
+        <textarea class="field field--area" value="{{editor.description}}" placeholder="描述（会作为背景给荔子参考）" data-field="description" bindinput="field"/>
+      </block>
+      <block wx:else>
+        <textarea class="field field--area" value="{{editor.note}}" placeholder="说明（可选）" data-field="note" bindinput="field"/>
+        <input class="field" type="number" value="{{editor.estimated_minutes}}" placeholder="预计分钟" data-field="estimated_minutes" bindinput="field"/>
+        <input class="field" type="number" value="{{editor.big_goal_id}}" placeholder="关联主线编号（可空）" data-field="big_goal_id" bindinput="field"/>
+        <picker mode="date" value="{{editor.due_date}}" data-field="due_date" bindchange="field">
+          <view class="field">到期日：{{editor.due_date || '留空为随时'}}</view>
+        </picker>
+      </block>
+      <view wx:if="{{error}}" class="error">{{error}}</view>
+      <view class="sheet__actions">
+        <button bindtap="close" disabled="{{busy}}">取消</button>
+        <button class="primary" bindtap="save" disabled="{{busy}}">保存</button>
+      </view>
+    </view>
+  </view>
+</view>
+<lizi-float />
+<modal-guard wx:if="{{detail || editor}}"/>

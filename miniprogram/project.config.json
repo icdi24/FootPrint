@@ -1,7 +1,7 @@
 {
-  "description": "荔程碑 · 双人监督打卡与积分小程序（appid wxab0c395006a0f578）",
+  "description": "荔程碑 · 双人监督打卡与积分小程序",
   "compileType": "miniprogram",
-  "appid": "wxab0c395006a0f578",
+  "appid": "touristappid",
   "projectname": "荔程碑",
   "miniprogramRoot": "miniprogram/",
   "setting": {

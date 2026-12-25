@@ -1,0 +1,8 @@
+const api=require('./api'),auth=require('./auth'),ui=require('./page');
+module.exports=()=>({
+ data:{loading:true,busy:false,error:'',balance:0,gifts:[],redemptions:[],redeemEnabled:false},
+ onShow(){const token=auth.getToken();if(token!==this.pageToken){this.pageToken=token;this.setData({busy:false,error:'',balance:0,gifts:[],redemptions:[],redeemEnabled:false});}if(ui.signedIn())this.load();},
+ onUnload(){this.seq=(this.seq||0)+1;},
+ async load(){const token=auth.getToken(),seq=this.seq=(this.seq||0)+1;this.setData({loading:true,error:''});try{const [me,gifts]=await Promise.all([api.get('/api/campus/me'),api.get('/api/campus/gifts')]);if(seq!==this.seq||token!==auth.getToken())return;this.setData({balance:me.balance,gifts:gifts.gifts||[],redeemEnabled:gifts.redeemEnabled===true,redemptions:(me.redemptions||[]).map(r=>({...r,statusText:r.status==='applied'?'待学校确认':r.status==='done'?'已发放':'已取消'}))});}catch(e){if(seq===this.seq&&token===auth.getToken())this.setData({error:e.message});}finally{if(seq===this.seq&&token===auth.getToken())this.setData({loading:false});}},
+ async redeem(e){if(this.data.busy||!this.data.redeemEnabled)return;const gift=this.data.gifts.find(g=>g.id===Number(e.currentTarget.dataset.id));if(!gift||gift.pointsCost>this.data.balance||gift.stock===0)return;const token=auth.getToken();this.setData({busy:true,error:''});try{if(!await ui.confirm('兑换礼品','确认用校园积分兑换这件礼品？')||token!==auth.getToken())return;await api.post('/api/campus/gifts/'+gift.id+'/redeem',{});if(token===auth.getToken())await this.load();}catch(e){if(token===auth.getToken())this.setData({error:e.message});}finally{if(token===auth.getToken())this.setData({busy:false});}}
+});

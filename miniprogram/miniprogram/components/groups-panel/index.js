@@ -1,0 +1,1 @@
+const {data,onShow,onUnload,...methods}=require('../../utils/groups-controller')({embedded:true});Component({options:{styleIsolation:'isolated'},data,methods,lifetimes:{attached(){onShow?.call(this);},detached(){onUnload?.call(this);}},pageLifetimes:{show(){onShow?.call(this);}}});

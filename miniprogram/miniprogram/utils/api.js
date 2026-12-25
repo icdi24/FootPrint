@@ -2,18 +2,25 @@
 const auth = require('./auth');
 const { BASE_URL } = require('../config');
 
-function request(method, path, data) {
+function request(method, path, data, timeout = 15000) {
   return new Promise((resolve, reject) => {
     const token = auth.getToken();
     wx.request({
       url: BASE_URL + path,
       method,
       data: data || {},
+      timeout,
       header: Object.assign(
         { 'Content-Type': 'application/json' },
         token ? { Authorization: 'Bearer ' + token } : {}
       ),
       success(res) {
+        if (token !== auth.getToken()) {
+          const err = new Error('登录状态已变化，请刷新');
+          err.code = 'session_changed';
+          reject(err);
+          return;
+        }
         if (res.statusCode >= 200 && res.statusCode < 300) {
           resolve(res.data);
           return;
@@ -40,7 +47,7 @@ function request(method, path, data) {
 
 module.exports = {
   get: (path) => request('GET', path),
-  post: (path, data) => request('POST', path, data),
+  post: (path, data, timeout) => request('POST', path, data, timeout),
   put: (path, data) => request('PUT', path, data),
   patch: (path, data) => request('PATCH', path, data),
   del: (path) => request('DELETE', path),

@@ -1,50 +1,186 @@
 <view class="page">
-  <view class="toolbar">
-    <view class="toolbar__btn" bindtap="openForm" data-type="daily">＋ 日常目标</view>
-    <view class="toolbar__btn toolbar__btn--stage" bindtap="openForm" data-type="stage">＋ 阶段目标</view>
-  </view>
+  <block wx:if="{{!pane}}">
+    <view class="board-head">
+      <text class="hello">冒险公告板</text>
+      <text>四块木板，装下你所有的打算</text>
+    </view>
+    <view class="board-stats">
+      <view>
+        <view class="stat-top"><image class="stat-ico" src="/assets/badge-flame.png" mode="aspectFit"/><text class="stat-number">{{running}}</text></view>
+        <text>进行中</text>
+      </view>
+      <view>
+        <view class="stat-top"><image class="stat-ico" src="/assets/badge-bullseye.png" mode="aspectFit"/><text class="stat-number">{{reviewing}}</text></view>
+        <text>待对方验收</text>
+      </view>
+      <view>
+        <view class="stat-top"><image class="stat-ico" src="/assets/badge-calendar.png" mode="aspectFit"/><text class="stat-number">{{weekDone}}</text></view>
+        <text>本周完成</text>
+      </view>
+    </view>
 
-  <view wx:if="{{loading}}" class="empty">加载中…</view>
+    <view wx:for="{{zones}}" wx:key="key" class="zone zone--{{item.key}}">
+      <view class="zone-head" data-zone="{{item.key}}" bindtap="enterZone">
+        <image class="zone-icon" src="/assets/ui-{{item.key==='commission'?'edit':item.key==='daily'?'flame':item.key==='bounty'?'target':'flag'}}.png"/>
+        <text>{{item.title}}</text>
+        <text class="count">{{item.total}}</text>
+        <text class="enter">查看全部 ›</text>
+      </view>
+      <view class="zone-body">
+        <view wx:if="{{!item.items.length}}" class="board-empty">
+          <text>✦</text>
+          <view>{{guest ? '登录后这里会出现你的条目' : item.empty}}</view>
+        </view>
+        <view wx:for="{{item.items}}" wx:for-item="entry" wx:key="id" class="quest" data-zone="{{item.key}}" data-id="{{entry.id}}" bindtap="entry">
+          <view class="quest-main">
+            <view class="quest-title">{{entry.emoji || ''}} {{entry.title}}</view>
+            <view class="quest-meta">
+              <text wx:if="{{item.key==='mainline'}}">进度 {{entry.pct || 0}}% · {{entry.done || 0}}/{{entry.total || 0}}</text>
+              <text wx:elif="{{item.key==='daily'}}">+{{entry.perCheckinPoints || 0}} 分 · 🔥{{entry.streak || 0}}{{entry.weeklyProgress ? ' · 本周 ' + entry.weeklyProgress.done + '/' + entry.weeklyProgress.need : ''}}</text>
+              <text wx:elif="{{item.key==='bounty'}}">总 {{entry.total_points || 0}} 分 · {{entry.statusLabel || entry.status}}</text>
+              <text wx:else>{{entry.estimatedMinutes || 30}} 分钟 · {{entry.dueDate || '随时'}}</text>
+            </view>
+          </view>
+          <view wx:if="{{!guest}}" class="quest-actions">
+            <button wx:if="{{item.key==='commission'}}" class="qbtn primary" data-id="{{entry.id}}" catchtap="quickDoneTodo" disabled="{{saving}}">✓</button>
+            <button wx:if="{{item.key==='commission' || item.key==='daily'}}" class="qbtn" data-zone="{{item.key}}" data-id="{{entry.id}}" data-title="{{entry.title}}" data-minutes="{{entry.duration_min || entry.estimatedMinutes || 30}}" catchtap="quickSchedule" disabled="{{saving}}">排</button>
+            <button wx:if="{{item.key==='daily'}}" class="qbtn {{entry.checkedToday?'':'primary'}}" data-id="{{entry.id}}" catchtap="openQuickCheckin" disabled="{{saving || entry.checkedToday}}">{{entry.checkedToday ? '已打卡' : '打卡'}}</button>
+            <button wx:if="{{item.key==='bounty' && entry.status==='active'}}" class="qbtn primary" data-id="{{entry.id}}" catchtap="goStage">交验</button>
+          </view>
+        </view>
+      </view>
+      <view class="zone-foot">
+        <text>{{item.note}}</text>
+        <button data-zone="{{item.key}}" data-create="true" bindtap="enterZone">＋ {{item.add}}</button>
+      </view>
+    </view>
+  </block>
 
   <block wx:else>
-    <view class="section-title">日常目标</view>
-    <view wx:if="{{daily.length === 0}}" class="empty">还没有日常目标</view>
-    <view wx:for="{{daily}}" wx:key="id" class="card goal" bindtap="goDetail" data-id="{{item.id}}">
-      <view class="goal__top">
-        <text class="goal__emoji">{{item.emoji}}</text>
-        <text class="goal__title">{{item.title}}</text>
+    <view class="pane-top">
+      <button bindtap="backBoard">‹ 返回总览</button>
+      <view class="filter-pills">
+        <button class="{{statusFilter==='all'?'primary':''}}" data-filter="all" bindtap="setStatusFilter">全部</button>
+        <button class="{{statusFilter==='active'?'primary':''}}" data-filter="active" bindtap="setStatusFilter">进行中</button>
+        <button class="{{statusFilter==='ended'?'primary':''}}" data-filter="ended" bindtap="setStatusFilter">已结束</button>
       </view>
-      <view class="goal__meta">
-        <text class="chip">{{freqLabel[item.freq_mode]}}</text>
-        <text class="chip chip--orange">+{{item.perCheckinPoints}} 分/次</text>
-        <text wx:if="{{item.streak > 0}}" class="chip chip--red">🔥 {{item.streak}} 连</text>
-        <text class="chip chip--blue">{{statusLabel}}</text>
-      </view>
+    </view>
+    <view class="toolbar">
+      <view class="toolbar__btn" bindtap="openForm" data-type="daily">＋ 日常目标</view>
+      <view class="toolbar__btn toolbar__btn--stage" bindtap="openForm" data-type="stage">＋ 阶段目标</view>
     </view>
 
-    <view class="section-title">阶段目标</view>
-    <view wx:if="{{stage.length === 0}}" class="empty">还没有阶段目标</view>
-    <view wx:for="{{stage}}" wx:key="id" class="card goal" bindtap="goDetail" data-id="{{item.id}}">
-      <view class="goal__top">
-        <text class="goal__emoji">{{item.emoji}}</text>
-        <text class="goal__title">{{item.title}}</text>
-      </view>
-      <view class="goal__meta">
-        <text class="chip">总 {{item.total_points || 0}} 分</text>
-        <text class="chip chip--blue">{{item.status}}</text>
-      </view>
-    </view>
+    <view wx:if="{{loading}}" class="empty">加载中…</view>
+
+    <block wx:else>
+      <block wx:if="{{pane==='daily'}}">
+        <!-- 日 / 周 / 月 分层日历 -->
+        <view class="paper-card cal-card">
+          <view class="cal-head">
+            <view class="tabs cal-mode-tabs">
+              <button class="{{calMode==='day'?'on':''}}" data-mode="day" bindtap="setCalMode">日</button>
+              <button class="{{calMode==='week'?'on':''}}" data-mode="week" bindtap="setCalMode">周</button>
+              <button class="{{calMode==='month'?'on':''}}" data-mode="month" bindtap="setCalMode">月</button>
+            </view>
+            <view class="cal-nav">
+              <button data-step="-1" bindtap="stepCal">‹</button>
+              <text class="cal-label">{{calLabel}}</text>
+              <button data-step="1" bindtap="stepCal">›</button>
+              <button bindtap="goTodayCal">今</button>
+            </view>
+          </view>
+
+          <!-- 日视图 -->
+          <block wx:if="{{calMode==='day'}}">
+            <view class="cal-sub">选中日期 {{selectedDay}} · 已打卡 {{selectedDayRecords.length}} 次</view>
+            <view wx:for="{{filteredDaily}}" wx:key="id" class="day-goal-row">
+              <text class="dg-title">{{item.emoji}} {{item.title}}</text>
+              <button wx:if="{{item.status==='active'}}" class="qbtn {{item.checkedToday?'':'primary'}}" data-id="{{item.id}}" bindtap="openQuickCheckin" disabled="{{saving || item.checkedToday}}">{{item.checkedToday ? '已打卡' : '打卡'}}</button>
+            </view>
+          </block>
+
+          <!-- 周视图网格 -->
+          <block wx:elif="{{calMode==='week'}}">
+            <view class="wk-grid-head">
+              <text class="wk-name">目标</text>
+              <view wx:for="{{weekHeaders}}" wx:key="date" class="wk-col {{item.isToday?'today':''}}" data-date="{{item.date}}" bindtap="selectCalDay">
+                <text>{{item.label}}</text>
+                <text class="wk-num">{{item.day}}</text>
+              </view>
+            </view>
+            <view wx:if="{{!weekRows.length}}" class="cal-sub">暂无匹配目标</view>
+            <view wx:for="{{weekRows}}" wx:key="id" class="wk-row" data-id="{{item.id}}" bindtap="openInlineDetail">
+              <text class="wk-name">{{item.emoji}} {{item.title}}</text>
+              <view wx:for="{{item.cells}}" wx:for-item="cell" wx:key="date" class="wk-cell {{cell.done?'done':''}} {{cell.isToday?'today':''}}">
+                {{cell.done ? '✓' : '·'}}
+              </view>
+            </view>
+          </block>
+
+          <!-- 月视图完整月历 -->
+          <block wx:else>
+            <view class="mo-week">
+              <text>一</text><text>二</text><text>三</text><text>四</text><text>五</text><text>六</text><text>日</text>
+            </view>
+            <view class="mo-grid">
+              <view wx:for="{{monthCells}}" wx:key="key"
+                    class="mo-cell {{item.empty?'empty-cell':''}} {{item.checked?'checked':''}} {{item.isToday?'today':''}} {{item.date===selectedDay?'selected':''}}"
+                    data-date="{{item.date}}" bindtap="selectCalDay">
+                <text wx:if="{{!item.empty}}">{{item.day}}</text>
+                <text wx:if="{{item.count}}" class="mo-dot">{{item.count}}</text>
+              </view>
+            </view>
+            <view class="cal-sub">{{selectedDay}} 打卡记录（{{selectedDayRecords.length}}）</view>
+            <view wx:for="{{selectedDayRecords}}" wx:key="id" class="cal-rec">
+              <text>{{item.goalEmoji}} {{item.goalTitle}}</text>
+              <text>+{{item.points}} 分{{item.duration_min ? ' · ' + item.duration_min + '′' : ''}}</text>
+            </view>
+          </block>
+        </view>
+
+        <view class="section-title">每日修行</view>
+        <view wx:if="{{filteredDaily.length === 0}}" class="empty">还没有日常目标</view>
+        <view wx:for="{{filteredDaily}}" wx:key="id" class="card goal" bindtap="openInlineDetail" data-id="{{item.id}}">
+          <view class="goal__top">
+            <text class="goal__emoji">{{item.emoji}}</text>
+            <text class="goal__title">{{item.title}}</text>
+            <button wx:if="{{item.status==='active'}}" class="qbtn {{item.checkedToday?'':'primary'}}" data-id="{{item.id}}" catchtap="openQuickCheckin" disabled="{{saving || item.checkedToday}}">{{item.checkedToday ? '已打卡' : '打卡'}}</button>
+          </view>
+          <view class="goal__meta">
+            <text class="chip">{{freqLabel[item.freq_mode]}}</text>
+            <text wx:if="{{item.weeklyProgress}}" class="chip">本周 {{item.weeklyProgress.done}}/{{item.weeklyProgress.need}}</text>
+            <text class="chip chip--orange">+{{item.perCheckinPoints}} 分/次</text>
+            <text wx:if="{{item.streak > 0}}" class="chip chip--red">🔥 {{item.streak}} 连</text>
+            <text class="chip chip--blue">{{item.statusLabel}}</text>
+          </view>
+        </view>
+      </block>
+
+      <block wx:if="{{pane==='bounty'}}">
+        <view class="section-title">阶段悬赏</view>
+        <view wx:if="{{filteredStage.length === 0}}" class="empty">还没有阶段目标</view>
+        <view wx:for="{{filteredStage}}" wx:key="id" class="card goal" bindtap="openInlineDetail" data-id="{{item.id}}">
+          <view class="goal__top">
+            <text class="goal__emoji">{{item.emoji}}</text>
+            <text class="goal__title">{{item.title}}</text>
+            <button wx:if="{{item.status==='active'}}" class="qbtn primary" data-id="{{item.id}}" catchtap="goStage">交验收</button>
+          </view>
+          <view class="goal__meta">
+            <text class="chip">总 {{item.total_points || 0}} 分</text>
+            <text class="chip chip--blue">{{item.statusLabel}}</text>
+          </view>
+        </view>
+      </block>
+    </block>
   </block>
 
   <!-- 新建目标弹层 -->
   <view wx:if="{{showForm}}" class="mask" bindtap="closeForm">
     <view class="sheet" catchtap="noop">
       <view class="sheet__title">新建{{formType === 'stage' ? '阶段' : '日常'}}目标</view>
-
       <input class="field" placeholder="名称（1–30 字）" value="{{form.title}}" data-field="title" bindinput="onField" />
       <input class="field" placeholder="图标 emoji（如 🎯）" value="{{form.emoji}}" data-field="emoji" bindinput="onField" />
       <textarea class="field field--area" placeholder="描述：写清“做到什么算数”" value="{{form.description}}" data-field="description" bindinput="onField" maxlength="200" />
-
       <block wx:if="{{formType === 'daily'}}">
         <view class="field-label">频率</view>
         <view class="seg">
@@ -67,15 +203,12 @@
           <text class="field-label">难度（1–5）</text>
           <input class="field field--inline" type="number" value="{{form.difficulty}}" data-field="difficulty" bindinput="onField" />
         </view>
-        <view class="field-row">
-          <text class="field-label">窗口起止（HH:MM，可空）</text>
-        </view>
+        <view class="field-row"><text class="field-label">窗口起止（HH:MM，可空）</text></view>
         <view class="field-row">
           <input class="field field--inline" placeholder="开始 06:00" value="{{form.window_start}}" data-field="window_start" bindinput="onField" />
           <input class="field field--inline" placeholder="结束 08:00" value="{{form.window_end}}" data-field="window_end" bindinput="onField" />
         </view>
       </block>
-
       <block wx:else>
         <view class="field-row">
           <text class="field-label">预估总时长（分钟）</text>
@@ -87,13 +220,95 @@
         </view>
         <textarea class="field field--area" placeholder="验收标准：必须能被“是/否”回答" value="{{form.accept_criteria}}" data-field="accept_criteria" bindinput="onField" maxlength="500" />
       </block>
-
       <view wx:if="{{error}}" class="form__error">{{error}}</view>
-
       <view class="sheet__actions">
         <button class="btn btn--ghost" bindtap="closeForm">取消</button>
-        <button class="btn" bindtap="save" disabled="{{saving}}">创建</button>
+        <button class="btn primary" bindtap="save" disabled="{{saving}}">创建</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 页内快捷打卡弹层 -->
+  <view wx:if="{{checkinModal}}" class="mask" bindtap="closeQuickCheckin">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet__title">{{checkinModal.goal.emoji}} {{checkinModal.goal.title}} · 打卡</view>
+      <view class="field-label">实际时长（分钟）</view>
+      <view class="dur-chips">
+        <button wx:for="{{[15,30,45,60]}}" wx:key="*this"
+                class="{{checkinModal.duration===item?'primary':''}}"
+                data-minutes="{{item}}" bindtap="setCheckinDuration">{{item}}′</button>
+      </view>
+      <view class="dur-step">
+        <button data-step="-5" bindtap="setCheckinDuration">−</button>
+        <input type="number" value="{{checkinModal.duration}}" bindinput="setCheckinDuration"/>
+        <button data-step="5" bindtap="setCheckinDuration">＋</button>
+        <text>分钟</text>
+      </view>
+      <view wx:if="{{checkinModal.durationNote}}" class="cal-sub">{{checkinModal.durationNote}}</view>
+      <textarea class="field field--area" value="{{checkinModal.evidenceText}}" bindinput="onCheckinEvidence" placeholder="留句话（可选）" maxlength="200"/>
+      <view class="preview-line">本次预计 <text class="preview-pts">+{{checkinModal.previewPoints}}</text> 分</view>
+      <view wx:if="{{checkinModal.error}}" class="form__error">{{checkinModal.error}}</view>
+      <view class="sheet__actions">
+        <button bindtap="closeQuickCheckin" disabled="{{checkinModal.submitting}}">取消</button>
+        <button class="primary" bindtap="submitQuickCheckin" disabled="{{checkinModal.submitting}}">{{checkinModal.submitting?'提交中…':'打卡'}}</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 页内目标详情弹层 -->
+  <view wx:if="{{detailModal}}" class="mask" bindtap="closeInlineDetail">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet__title">{{detailModal.goal.emoji}} {{detailModal.goal.title}}</view>
+      <view wx:if="{{detailModal.goal.description}}" class="cal-sub">{{detailModal.goal.description}}</view>
+      <view class="goal__meta">
+        <text class="chip">{{detailModal.goal.statusLabel}}</text>
+        <text class="chip chip--orange" wx:if="{{detailModal.goal.type!=='stage'}}">+{{detailModal.goal.perCheckinPoints}} 分/次</text>
+        <text class="chip chip--blue" wx:else>总 {{detailModal.goal.total_points || 0}} 分</text>
+        <text class="chip chip--red" wx:if="{{detailModal.goal.streak > 0}}">🔥 {{detailModal.goal.streak}} 连</text>
+      </view>
+      <view wx:if="{{detailModal.goal.type!=='stage'}}" class="detail-cal">
+        <view class="cal-sub">{{detailModal.calMonth}} 打卡月历（有效 {{detailModal.creditedCount}} 次）</view>
+        <view class="mo-week"><text>一</text><text>二</text><text>三</text><text>四</text><text>五</text><text>六</text><text>日</text></view>
+        <view class="mo-grid">
+          <view wx:for="{{detailModal.calCells}}" wx:key="key" class="mo-cell {{item.empty?'empty-cell':''}} {{item.checked?'checked':''}} {{item.isToday?'today':''}}">
+            <text wx:if="{{!item.empty}}">{{item.day}}</text>
+          </view>
+        </view>
+        <view wx:if="{{detailModal.monthCheckins.length}}" class="cal-sub">本月记录（{{detailModal.monthCheckins.length}} 条）</view>
+        <view wx:for="{{detailModal.monthCheckins}}" wx:for-item="rec" wx:key="id" class="cal-rec">
+          <text>{{rec.check_date}} · {{rec.statusLabel}}{{rec.reason ? '（' + rec.reason + '）' : ''}}</text>
+          <text>{{rec.pointsText}}{{rec.duration_min ? ' · ' + rec.duration_min + '′' : ''}}</text>
+        </view>
+      </view>
+      <view class="sheet__actions">
+        <button wx:if="{{detailModal.goal.type!=='stage' && detailModal.goal.status==='active'}}" class="{{detailModal.checkedToday?'':'primary'}}" data-id="{{detailModal.goal.id}}" bindtap="openQuickCheckin" disabled="{{detailModal.checkedToday}}">{{detailModal.checkedToday ? '今日已打卡' : '打卡'}}</button>
+        <button wx:if="{{detailModal.goal.type==='stage' && detailModal.goal.status==='active'}}" class="primary" data-id="{{detailModal.goal.id}}" bindtap="goStage">提交验收</button>
+        <button data-id="{{detailModal.goal.id}}" bindtap="goDetail">完整编辑页</button>
+        <button bindtap="closeInlineDetail">关闭</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 页内长期主线详情弹层 -->
+  <view wx:if="{{bigModal}}" class="mask" bindtap="closeBigModal">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet__title">{{bigModal.bigGoal.emoji || '🏔️'}} {{bigModal.bigGoal.title}}</view>
+      <view class="cal-sub">客观达成 {{bigModal.done || 0}}/{{bigModal.total || 0}} · 估测进度 {{bigModal.bigGoal.pct}}%</view>
+      <view class="prog-track"><view class="prog-fill" style="width:{{bigModal.bigGoal.pct}}%"/></view>
+      <view wx:if="{{bigModal.bigGoal.description}}" class="cal-sub">{{bigModal.bigGoal.description}}</view>
+      <view class="cal-sub">整条路线</view>
+      <view wx:if="{{!bigModal.chain || !bigModal.chain.length}}" class="cal-sub">还没有挂接阶段目标，点下方进入主线页拆解</view>
+      <view wx:for="{{bigModal.chain}}" wx:key="id" class="day-goal-row" data-id="{{item.id}}" bindtap="goDetail">
+        <text class="dg-title">{{item.emoji || '🎯'}} {{item.title}}</text>
+        <text class="chip">{{item.plan_status === 'done' ? '已达成' : item.plan_status === 'released' ? '进行中' : '未启动'}}</text>
+      </view>
+      <view class="sheet__actions">
+        <button data-zone="mainline" bindtap="enterZone">去主线拆解</button>
+        <button bindtap="closeBigModal">关闭</button>
       </view>
     </view>
   </view>
 </view>
+<lizi-float id="lizi"/>
+<modal-guard wx:if="{{showForm}}"/>
+<modal-guard wx:if="{{checkinModal || detailModal || bigModal}}"/>

@@ -1,5 +1,5 @@
 <view class="page" wx:if="{{goal}}">
-  <view class="card">
+  <view class="paper-card mb">
     <view class="g-title">{{goal.emoji}} {{goal.title}}</view>
     <view class="g-desc" wx:if="{{goal.description}}">{{goal.description}}</view>
     <view class="g-meta">
@@ -14,23 +14,70 @@
     </view>
   </view>
 
-  <!-- 操作区 -->
   <view class="actions">
-    <button wx:if="{{goal.type !== 'stage' && goal.status === 'active'}}" class="btn" bindtap="goCheckin">打卡</button>
-    <button wx:if="{{goal.status === 'draft'}}" class="btn" bindtap="start">开始</button>
-    <button wx:if="{{goal.type === 'stage' && goal.status === 'active'}}" class="btn" bindtap="goStage">提交验收</button>
-    <button wx:if="{{goal.status === 'active' || goal.status === 'draft'}}" class="btn btn--danger" bindtap="abandon">放弃</button>
-    <button wx:if="{{goal.status === 'active' || goal.status === 'draft' || goal.status === 'reviewing'}}" class="btn btn--ghost" bindtap="openEdit">编辑</button>
+    <button wx:if="{{goal.type !== 'stage' && goal.status === 'active'}}" class="{{checkedToday ? '' : 'primary'}}" bindtap="openCheckin" disabled="{{checkedToday}}">{{checkedToday ? '今日已打卡' : '打卡'}}</button>
+    <button wx:if="{{goal.type !== 'stage' && goal.status === 'active' && !checkedToday}}" bindtap="goCheckin">带图打卡</button>
+    <button wx:if="{{goal.status === 'draft'}}" class="primary" bindtap="start">开始</button>
+    <button wx:if="{{goal.type === 'stage' && goal.status === 'active'}}" class="primary" bindtap="goStage">提交验收</button>
+    <button wx:if="{{goal.status === 'active' || goal.status === 'draft'}}" bindtap="openEdit">编辑</button>
+    <button wx:if="{{goal.status === 'active' || goal.status === 'draft'}}" class="danger-btn" bindtap="abandon">放弃</button>
   </view>
 
-  <!-- 本月打卡 -->
-  <view class="section-title">本月打卡（{{monthCheckins.length}}）</view>
+  <!-- 完整月历 -->
+  <view wx:if="{{goal.type !== 'stage'}}" class="paper-card cal-card">
+    <view class="cal-nav">
+      <button data-step="-1" bindtap="stepMonth">‹</button>
+      <text class="cal-label">{{calLabel}}</text>
+      <button data-step="1" bindtap="stepMonth">›</button>
+    </view>
+    <view class="mo-week"><text>一</text><text>二</text><text>三</text><text>四</text><text>五</text><text>六</text><text>日</text></view>
+    <view class="mo-grid">
+      <view wx:for="{{calCells}}" wx:key="key"
+            class="mo-cell {{item.empty?'empty-cell':''}} {{item.credited?'checked':''}} {{item.rejected?'rejected':''}} {{item.isToday?'today':''}} {{item.date===selectedDay?'selected':''}}"
+            data-date="{{item.date}}" bindtap="selectDay">
+        <text wx:if="{{!item.empty}}">{{item.day}}</text>
+        <text wx:if="{{item.count}}" class="mo-mark">{{item.credited ? '✓' : (item.rejected ? '×' : '↺')}}</text>
+      </view>
+    </view>
+    <view class="g-desc">{{selectedDay}} 记录（{{selectedItems.length}}）</view>
+    <view wx:for="{{selectedItems}}" wx:key="id" class="ci-row">
+      <text>{{item.pointsText}}{{item.duration_min ? ' · ' + item.duration_min + ' 分钟' : ''}}</text>
+      <text wx:if="{{item.reason}}" class="g-desc">理由：{{item.reason}}</text>
+      <text wx:if="{{item.evidence_text}}" class="g-desc">{{item.evidence_text}}</text>
+    </view>
+  </view>
+
+  <view class="section-title">本月有效打卡（{{creditedCount}}{{monthCheckins.length > creditedCount ? ' · 历史 ' + monthCheckins.length : ''}}）</view>
   <view wx:if="{{monthCheckins.length === 0}}" class="empty">本月还没有打卡记录</view>
-  <view wx:for="{{monthCheckins}}" wx:key="id" class="card ci">
-    <view class="ci__date">{{item.check_date}}</view>
+  <view wx:for="{{monthCheckins}}" wx:key="id" class="paper-card ci">
+    <view class="ci__date">{{item.check_date}} · {{item.statusLabel}}{{item.reason ? '（' + item.reason + '）' : ''}}</view>
     <view class="ci__right">
-      <text class="ci__points">+{{item.points}} 分</text>
+      <text class="{{item.isCredited ? 'ci__points' : 'ci__dur'}}">{{item.isCredited ? '+' + item.points + ' 分' : '未计分'}}</text>
       <text class="ci__dur">{{item.duration_min}} 分钟</text>
+    </view>
+  </view>
+
+  <!-- 页内打卡弹层 -->
+  <view wx:if="{{checkinModal}}" class="mask" bindtap="closeCheckin">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet__title">{{goal.emoji}} {{goal.title}} · 打卡</view>
+      <view class="dur-chips">
+        <button wx:for="{{[15,30,45,60]}}" wx:key="*this" class="{{checkinModal.duration===item?'primary':''}}" data-minutes="{{item}}" bindtap="setDuration">{{item}}′</button>
+      </view>
+      <view class="dur-step">
+        <button data-step="-5" bindtap="setDuration">−</button>
+        <input type="number" value="{{checkinModal.duration}}" bindinput="setDuration"/>
+        <button data-step="5" bindtap="setDuration">＋</button>
+        <text>分钟</text>
+      </view>
+      <view wx:if="{{checkinModal.durationNote}}" class="g-desc">{{checkinModal.durationNote}}</view>
+      <textarea class="field field--area" value="{{checkinModal.evidenceText}}" bindinput="onCheckinEvidence" placeholder="留句话（可选）" maxlength="200"/>
+      <view class="preview-line">本次预计 <text class="preview-pts">+{{checkinModal.previewPoints}}</text> 分</view>
+      <view wx:if="{{checkinModal.error}}" class="error">{{checkinModal.error}}</view>
+      <view class="sheet__actions">
+        <button bindtap="closeCheckin" disabled="{{checkinModal.submitting}}">取消</button>
+        <button class="primary" bindtap="submitCheckin" disabled="{{checkinModal.submitting}}">{{checkinModal.submitting?'提交中…':'打卡'}}</button>
+      </view>
     </view>
   </view>
 
@@ -47,12 +94,14 @@
         <input class="field" type="number" value="{{form.est_total_min}}" data-field="est_total_min" bindinput="onField" placeholder="预估总时长（分钟）" />
         <textarea class="field field--area" value="{{form.accept_criteria}}" data-field="accept_criteria" bindinput="onField" placeholder="验收标准" maxlength="500" />
       </block>
-      <view wx:if="{{error}}" class="form__error">{{error}}</view>
+      <view wx:if="{{error}}" class="error">{{error}}</view>
       <view class="sheet__actions">
-        <button class="btn btn--ghost" bindtap="closeEdit">取消</button>
-        <button class="btn" bindtap="saveEdit" disabled="{{saving}}">保存</button>
+        <button bindtap="closeEdit">取消</button>
+        <button class="primary" bindtap="saveEdit" disabled="{{saving}}">保存</button>
       </view>
     </view>
   </view>
 </view>
 <view wx:elif="{{loading}}" class="empty">加载中…</view>
+<lizi-float />
+<modal-guard wx:if="{{showEdit || checkinModal}}"/>

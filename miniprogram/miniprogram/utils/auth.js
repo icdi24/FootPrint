@@ -16,10 +16,19 @@ function getUser() {
   return wx.getStorageSync(USER_KEY) || null;
 }
 
+// 仅更新用户资料；会话 token 由 setSession / clear 管理。
+function setUser(user) {
+  wx.setStorageSync(USER_KEY, user);
+}
+
+function clearUser() {
+  wx.removeStorageSync(USER_KEY);
+}
+
 function clear() {
   wx.removeStorageSync(TOKEN_KEY);
   wx.removeStorageSync('lcb_expires');
   wx.removeStorageSync(USER_KEY);
 }
 
-module.exports = { setSession, getToken, getUser, clear };
+module.exports = { setSession, getToken, getUser, setUser, clearUser, clear };

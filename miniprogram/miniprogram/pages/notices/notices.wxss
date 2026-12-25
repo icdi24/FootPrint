@@ -1,9 +1,8 @@
-.page { padding: 32rpx; padding-bottom: 60rpx; }
-.section-title { font-size: 30rpx; font-weight: 700; margin: 28rpx 0 16rpx; }
-.notice {
-  display: flex; justify-content: space-between; align-items: center;
-  margin-bottom: 16rpx;
-}
-.notice__title { font-size: 30rpx; font-weight: 600; }
-.notice__sub { color: #8A7B68; font-size: 24rpx; margin-top: 6rpx; }
-.notice__arrow { font-size: 44rpx; color: #B9AC96; }
+@import "../../assets/mobile-paper.wxss";
+.notice{margin-bottom:10px}
+.notice__top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.notice__title{font-size:14px;line-height:22px}
+.notice__sub{font-size:11px;color:#6e5c46;margin-top:4px}
+.notice__actions{display:flex;gap:8px;margin-top:10px}
+.notice__actions button{flex:1;font-size:11px;padding:4px 6px}
+button.danger-btn{background:#b44a40;color:#fffdf6}

@@ -1,6 +1,5 @@
 package me.footprint.app.ui
 
-import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -12,10 +11,11 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,14 +42,14 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.footprint.app.net.ChatMessage
 import me.footprint.app.ui.theme.PixelColors
@@ -76,16 +75,6 @@ fun ChatScreen(vm: AppViewModel, onClose: () -> Unit) {
     val loadingMore = remember { mutableStateOf(false) }
     val noMore = remember { mutableStateOf(false) }
     val pendingAnchor = remember { mutableStateOf<Long?>(null) }
-
-    // Dialog 是独立 window，不继承 Activity 的 adjustResize；这里手动设置，
-    // 否则软键盘弹出时 imePadding 拿不到 insets，输入框会被键盘盖住
-    val view = LocalView.current
-    if (!view.isInEditMode) {
-        SideEffect {
-            val dialogWindow = (view.parent as? DialogWindowProvider)?.window
-            dialogWindow?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
-    }
 
     // 打开即标记「聊天页开着」（推送直达不亮红点）并刷新历史。
     // loadChat() 在 chatOpen=true 时会自动向服务端标记已读、并把本地红点清成 0，
@@ -160,14 +149,19 @@ fun ChatScreen(vm: AppViewModel, onClose: () -> Unit) {
         }
     }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        // 在私聊窗口内统一处理系统栏、刘海和键盘，重叠的底部区域只避让一次。
+        val ime = WindowInsets.ime
+        val bars = WindowInsets.systemBars
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(PixelColors.Bg)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .imePadding()
-                .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 56.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(start = 16.dp, end = 16.dp, top = 24.dp),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // 顶栏：返回 + 标题
@@ -231,7 +225,13 @@ fun ChatScreen(vm: AppViewModel, onClose: () -> Unit) {
 
                 // 输入行：多行（最多 2000 字），Enter 发送 / Shift+Enter 换行，按钮「发」
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().layout { measurable, constraints ->
+                        val row = measurable.measure(constraints)
+                        val gap = chatComposerGapPx(
+                            ime.getBottom(this), bars.getBottom(this), constraints.maxHeight - row.height,
+                        )
+                        layout(row.width, row.height + gap) { row.placeRelative(0, 0) }
+                    },
                     verticalAlignment = Alignment.Bottom,
                 ) {
                     BasicTextField(
@@ -282,6 +282,13 @@ fun ChatScreen(vm: AppViewModel, onClose: () -> Unit) {
             }
         }
     }
+}
+
+// 拼音浮条可能伸到 IME 上方，且此时输入框仍为空。随停靠键盘展开最多一行，
+// 收起后只留按钮阴影和边距。先测量输入行，窄屏横放时不为留白挤掉输入内容。
+internal fun Density.chatComposerGapPx(imeBottom: Int, barsBottom: Int, remainingHeight: Int): Int {
+    val extra = (imeBottom - barsBottom).coerceIn(0, PixelType.Body.lineHeight.roundToPx())
+    return minOf(8.dp.roundToPx() + extra, remainingHeight)
 }
 
 /** 一条气泡：自己的右对齐绿底，对方的左对齐白底且带对方头像（对齐 Web chatBubble） */

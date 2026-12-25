@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -156,6 +158,12 @@ fun GoalsScreen(vm: AppViewModel) {
     GuestEmpty(vm = vm, emoji = "🎯", title = "登录后一起定目标", sub = "两个人的打卡目标，从登录开始")
     return
   }
+  val generation by vm.sessionGeneration.collectAsStateWithLifecycle()
+  key(generation) { LoggedInGoals(vm, generation) }
+}
+
+@Composable
+private fun LoggedInGoals(vm: AppViewModel, generation: Long) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
 
@@ -224,43 +232,43 @@ fun GoalsScreen(vm: AppViewModel) {
 
   // ---------------- 加载数据 ----------------
 
-  fun reload() {
-    val token = Session.token(context) ?: return
-    scope.launch {
-      loading = true
-      error = null
-      try {
-        if (mode == 1) {
-          // 小目标：走 /api/goals?type=stage
-          stageGoals = Api.listGoals(token, "stage")
-        } else if (mode == 2) {
-          // 大目标：整条路线在详情里看，列表只要概览
-          bigGoals = Api.listBigGoals(token)
-        } else if (tab == 0) {
-          week = Api.getWeek(token, weekAnchor.format(DateTimeFormatter.ISO_LOCAL_DATE))
-        } else {
-          month = Api.getMonth(token, monthAnchor.format(DateTimeFormatter.ofPattern("yyyy-MM")))
-        }
-        // 日历用的目标定义（日常目标，推算未来日期）
-        if (mode == 0) {
-          try {
-            goalDefs = Api.listGoals(token, "daily")
-          } catch (e: Exception) {
-            goalDefs = emptyList()
-          }
-        }
-      } catch (e: ApiException) {
-        error = e.message ?: "加载失败"
-      } catch (e: Exception) {
-        error = e.message ?: "加载失败"
-      } finally {
-        loading = false
-      }
-    }
-  }
+  var reloadVersion by remember { mutableStateOf(0) }
+  fun reload() { reloadVersion++ }
 
-  LaunchedEffect(mode, tab, weekAnchor, monthAnchor) {
-    reload()
+  LaunchedEffect(mode, tab, weekAnchor, monthAnchor, reloadVersion) {
+    if (Session.generation != generation) return@LaunchedEffect
+    val token = Session.token(context) ?: return@LaunchedEffect
+    loading = true
+    error = null
+    try {
+      if (mode == 1) {
+        // 小目标：走 /api/goals?type=stage
+        stageGoals = Api.listGoals(token, "stage")
+      } else if (mode == 2) {
+        // 大目标：整条路线在详情里看，列表只要概览
+        bigGoals = Api.listBigGoals(token)
+      } else if (tab == 0) {
+        week = Api.getWeek(token, weekAnchor.format(DateTimeFormatter.ISO_LOCAL_DATE))
+      } else {
+        month = Api.getMonth(token, monthAnchor.format(DateTimeFormatter.ofPattern("yyyy-MM")))
+      }
+      // 日历用的目标定义（日常目标，推算未来日期）
+      if (mode == 0) {
+        try {
+          goalDefs = Api.listGoals(token, "daily")
+        } catch (e: CancellationException) {
+          throw e
+        } catch (e: Exception) {
+          goalDefs = emptyList()
+        }
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      error = e.message ?: "加载失败"
+    } finally {
+      loading = false
+    }
   }
 
   // ---------------- 动作 ----------------
@@ -270,6 +278,7 @@ fun GoalsScreen(vm: AppViewModel) {
     scope.launch {
       try {
         val r: CheckinResult = Api.checkin(token, goalId, durationMin, evidenceText, evidenceId)
+        vm.reloadHome(generation)
         // 保留骨架层改用的 r.bonusText()（别改回去）
         val bonus = if (r.bonuses.isNotEmpty()) "（${r.bonusText()}）" else ""
         toast = "打卡成功，+${r.points} 分已入账$bonus"
@@ -327,6 +336,7 @@ fun GoalsScreen(vm: AppViewModel) {
     scope.launch {
       try {
         val r: CheckinResult = Api.checkin(token, goalId, defDur, null)
+        vm.reloadHome(generation)
         val bonus = if (r.bonuses.isNotEmpty()) "（${r.bonusText()}）" else ""
         toast = "打卡成功，+${r.points} 分已入账$bonus"
         r.bonuses.forEach { b ->
@@ -676,6 +686,7 @@ fun GoalsScreen(vm: AppViewModel) {
       goal = pair.first,
       date = pair.second,
       context = context,
+      revoke = { id, result -> vm.revokeCheckin(generation, id, result) },
       onDismiss = { checkinDetail = null },
       onRevoked = {
         toast = "已撤销，分数扣回"
@@ -2406,10 +2417,10 @@ private fun CheckinDetailDialog(
   goal: WeekGoal,
   date: String,
   context: android.content.Context,
+  revoke: (Long, (String?) -> Unit) -> Unit,
   onDismiss: () -> Unit,
   onRevoked: () -> Unit,
 ) {
-  val scope = rememberCoroutineScope()
   var ci by remember { mutableStateOf<GoalCheckin?>(null) }
   var error by remember { mutableStateOf<String?>(null) }
   var revoking by remember { mutableStateOf(false) }
@@ -2436,7 +2447,7 @@ private fun CheckinDetailDialog(
   }
   val revocable = ci != null && hours <= 24.0
 
-  Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+  Dialog(onDismissRequest = { if (!revoking) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
     Column(
       modifier = Modifier.fillMaxSize().padding(24.dp),
       verticalArrangement = Arrangement.Center,
@@ -2453,6 +2464,7 @@ private fun CheckinDetailDialog(
             DetailRow("日期", fmtDate(c.check_date))
             DetailRow("时长", "${c.duration_min} 分钟")
             DetailRow("得分", "+${c.points}")
+            error?.let { Text(it, style = PixelType.Small, color = PixelColors.OrangeDeep) }
             if (c.evidence_text.isNotBlank()) {
               DetailRow("记录", c.evidence_text)
             }
@@ -2465,7 +2477,7 @@ private fun CheckinDetailDialog(
           }
           Spacer(Modifier.height(16.dp))
           Row(Modifier.fillMaxWidth()) {
-            PixelButton(text = if (revocable) "再想想" else "知道了", onClick = onDismiss, modifier = Modifier.weight(1f))
+            PixelButton(text = if (revocable) "再想想" else "知道了", onClick = { if (!revoking) onDismiss() }, modifier = Modifier.weight(1f))
             if (revocable) {
               Spacer(Modifier.width(12.dp))
               PixelButton(
@@ -2473,14 +2485,12 @@ private fun CheckinDetailDialog(
                 onClick = {
                   if (revoking) return@PixelButton
                   val target = ci ?: return@PixelButton
-                  val token = Session.token(context) ?: return@PixelButton
                   revoking = true
-                  scope.launch {
-                    try {
-                      Api.revoke(token, target.id)
-                      onRevoked()
-                    } catch (e: Exception) {
-                      error = e.message ?: "撤销失败"
+                  error = null
+                  revoke(target.id) { message ->
+                    if (message == null) onRevoked()
+                    else {
+                      error = message
                       revoking = false
                     }
                   }

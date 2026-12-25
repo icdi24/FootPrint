@@ -1,0 +1,171 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <view wx:if="{{error}}" class="error">{{error}} <button size="mini" bindtap="load">重试</button></view>
+
+  <view class="page-head">
+    <view class="hello">🏕️ 小组</view>
+    <view class="date-line">和一群人朝同一个目标打卡</view>
+  </view>
+
+  <view class="section-title">▣ 我的小组</view>
+  <view wx:for="{{groups}}" wx:key="id" class="card" data-id="{{item.id}}" bindtap="open">
+    <view class="g-row dock-clear-row">
+      <text class="title">{{item.emoji}} {{item.name}}</text>
+      <text class="chip">{{item.myRole==='owner'?'组长':'成员'}}</text>
+    </view>
+    <text class="meta">{{item.memberCount}} 位成员 · {{item.status}}</text>
+  </view>
+  <view wx:if="{{!loading && !groups.length}}" class="paper-card group-empty">
+    <view class="emoji">🏕️</view>
+    <view class="empty-title">还没加入任何小组</view>
+    <view>建一个，或搜一个公开小组申请加入</view>
+  </view>
+
+  <button class="primary create-group" bindtap="create" disabled="{{busy}}">＋ 建小组</button>
+  <button class="join-code" bindtap="join" disabled="{{busy}}">邀请码加入</button>
+
+  <view class="section-title">▣ 搜索公开小组</view>
+  <view class="search-row">
+    <input class="field search-input" placeholder="输入小组名搜索（自动防抖）…" value="{{q}}" bindinput="query"/>
+    <button bindtap="search">搜索</button>
+  </view>
+  <view wx:for="{{results}}" wx:key="id" class="card">
+    <view class="g-row dock-clear-row">
+      <text class="title">{{item.emoji || '🏕️'}} {{item.name}}</text>
+      <button data-id="{{item.id}}" bindtap="apply" disabled="{{busy || loading || item.pending}}">{{item.pending ? '已申请' : '申请加入'}}</button>
+    </view>
+    <text wx:if="{{item.pending}}" class="meta dock-clear-row">若申请已被驳回，点「搜索」刷新后可再次申请。</text>
+    <text wx:if="{{item.description}}" class="meta">{{item.description}}</text>
+  </view>
+</view>
+
+<!-- 页内小组详情弹层 -->
+<view wx:if="{{detail}}" class="mask" bindtap="close">
+  <view class="sheet detail-sheet" catchtap="noop">
+    <view class="detail-head">
+      <view class="sheet__title">{{detail.emoji || '🏕️'}} {{detail.name}}</view>
+      <button bindtap="close">关闭</button>
+    </view>
+    <view class="meta">{{detail.description || '一起坚持打卡'}} · {{detail.status}}</view>
+    <view class="detail-actions">
+      <button wx:if="{{detail.myRole==='owner' && detail.status==='active'}}" bindtap="invite" disabled="{{busy}}">复制邀请码</button>
+      <button wx:if="{{detail.myRole==='owner' && detail.status==='active'}}" bindtap="openEdit" disabled="{{busy}}">编辑</button>
+      <button wx:if="{{detail.status==='active'}}" class="primary" bindtap="addGoal" disabled="{{busy}}">＋ 建共同目标</button>
+      <button wx:if="{{detail.status==='active'}}" bindtap="leave" disabled="{{busy}}">{{detail.myRole==='owner'?'解散':'退出'}}</button>
+    </view>
+
+    <view class="sub-head">共同目标（{{detail.goals.length}}）</view>
+    <view wx:if="{{!detail.goals.length}}" class="meta">还没有共同目标，点上方建一个</view>
+    <view wx:for="{{detail.goals}}" wx:key="id" class="card">
+      <view class="g-row">
+        <text class="title">{{item.title}}</text>
+        <text class="chip">{{item.pct}}%</text>
+      </view>
+      <view class="prog-track"><view class="prog-fill" style="width:{{item.pct}}%"/></view>
+      <text class="meta">{{item.progress}} / {{item.targetValue}} {{item.unit}} · {{item.status}}</text>
+      <view class="detail-actions">
+        <button wx:if="{{item.status==='active' && detail.status==='active'}}" class="primary" data-id="{{item.id}}" bindtap="contribute" disabled="{{busy}}">＋ 贡献</button>
+        <button data-id="{{item.id}}" bindtap="openBoard">贡献榜</button>
+      </view>
+    </view>
+
+    <block wx:if="{{detail.applications && detail.applications.length}}">
+      <view class="sub-head">入组申请（{{detail.applications.length}}）</view>
+      <view wx:for="{{detail.applications}}" wx:key="id" class="card">
+        <text class="title">{{item.username}}</text>
+        <text class="meta">{{item.message || '申请加入小组'}}</text>
+        <view class="detail-actions">
+          <button class="primary" data-id="{{item.id}}" data-action="approve" bindtap="application" disabled="{{busy}}">通过</button>
+          <button data-id="{{item.id}}" data-action="reject" bindtap="application" disabled="{{busy}}">拒绝</button>
+        </view>
+      </view>
+    </block>
+
+    <view class="sub-head">成员（{{detail.members.length}}）</view>
+    <view class="member-grid">
+      <view wx:for="{{detail.members}}" wx:key="id" class="member-card">
+        <text class="member-avatar">{{item.avatar}}</text>
+        <view class="member-info">
+          <view class="member-name">{{item.username}} <text class="chip">{{item.roleLabel}}</text></view>
+          <view class="meta">累计贡献 {{item.contribution || 0}}</view>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>
+
+<!-- 建小组表单 -->
+<view wx:if="{{form}}" class="mask" bindtap="closeForm">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet__title">建小组</view>
+    <view>组名（1–40 字）</view>
+    <input class="field" maxlength="40" value="{{form.name}}" data-field="name" bindinput="field" placeholder="比如：考研冲刺组"/>
+    <view>小组图标（emoji）</view>
+    <input class="field" maxlength="8" value="{{form.emoji}}" data-field="emoji" bindinput="field"/>
+    <view>一句话介绍（选填）</view>
+    <textarea class="field" maxlength="500" value="{{form.description}}" data-field="description" bindinput="field"/>
+    <view><switch checked="{{form.isPublic}}" data-field="isPublic" bindchange="field"/>公开（可被搜索申请）</view>
+    <view class="error">{{error}}</view>
+    <view class="sheet__actions">
+      <button bindtap="closeForm" disabled="{{busy}}">取消</button>
+      <button class="primary" bindtap="saveForm" disabled="{{busy}}">创建</button>
+    </view>
+  </view>
+</view>
+
+<!-- 编辑小组表单 -->
+<view wx:if="{{editForm}}" class="mask" bindtap="closeEdit">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet__title">编辑小组</view>
+    <input class="field" maxlength="40" value="{{editForm.name}}" data-field="name" bindinput="editField" placeholder="组名"/>
+    <input class="field" maxlength="8" value="{{editForm.emoji}}" data-field="emoji" bindinput="editField" placeholder="图标 emoji"/>
+    <textarea class="field" maxlength="500" value="{{editForm.description}}" data-field="description" bindinput="editField" placeholder="介绍"/>
+    <view><switch checked="{{editForm.isPublic}}" data-field="isPublic" bindchange="editField"/>公开（可被搜索申请）</view>
+    <view class="error">{{error}}</view>
+    <view class="sheet__actions">
+      <button bindtap="closeEdit" disabled="{{busy}}">取消</button>
+      <button class="primary" bindtap="saveEdit" disabled="{{busy}}">保存</button>
+    </view>
+  </view>
+</view>
+
+<!-- 建共同目标表单（含计量方式选择） -->
+<view wx:if="{{goalForm}}" class="mask" bindtap="closeGoalForm">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet__title">建共同目标</view>
+    <view>目标标题（1–40 字）</view>
+    <input class="field" maxlength="40" value="{{goalForm.title}}" data-field="title" bindinput="goalField" placeholder="比如：一起跑步 30 公里"/>
+    <view>计量方式</view>
+    <view class="tabs metric-tabs">
+      <button wx:for="{{metricOptions}}" wx:key="key"
+              class="{{goalForm.metricType===item.key?'on':''}}"
+              data-metric="{{item.key}}" bindtap="pickMetric">{{item.label}}</button>
+    </view>
+    <view>单位（展示用）</view>
+    <input class="field" maxlength="10" value="{{goalForm.unit}}" data-field="unit" bindinput="goalField" placeholder="次 / 分钟 / 天"/>
+    <view>目标值</view>
+    <input class="field" type="digit" value="{{goalForm.targetValue}}" data-field="targetValue" bindinput="goalField" placeholder="比如 30"/>
+    <view>描述（选填）</view>
+    <textarea class="field" maxlength="500" value="{{goalForm.description}}" data-field="description" bindinput="goalField"/>
+    <view class="error">{{error}}</view>
+    <view class="sheet__actions">
+      <button bindtap="closeGoalForm" disabled="{{busy}}">取消</button>
+      <button class="primary" bindtap="saveGoalForm" disabled="{{busy}}">创建</button>
+    </view>
+  </view>
+</view>
+
+<!-- 贡献榜弹层 -->
+<view wx:if="{{board}}" class="mask" bindtap="closeBoard">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet__title">贡献榜 · {{board.goal.title}}</view>
+    <view wx:if="{{!board.rows.length}}" class="empty">还没有人贡献</view>
+    <view wx:for="{{board.rows}}" wx:key="username" class="card g-row">
+      <text>{{index + 1}}. {{item.avatar || '🐾'}} {{item.username}}</text>
+      <text class="chip">{{item.total}} {{board.goal.unit}}</text>
+    </view>
+    <view class="sheet__actions"><button bindtap="closeBoard">关闭</button></view>
+  </view>
+</view>
+
+<modal-guard wx:if="{{detail || form || goalForm || editForm || board}}"/>

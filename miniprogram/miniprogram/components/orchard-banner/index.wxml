@@ -1,0 +1,11 @@
+<view class="hv-bar" bindtap="onTapBanner">
+  <canvas wx:if="{{!suspended}}" type="2d" id="orchard-cv" class="hv-canvas"/>
+  <image wx:elif="{{snapshot}}" src="{{snapshot}}" class="hv-snapshot" mode="scaleToFill"/>
+  <view class="hv-info">
+    <view wx:if="{{dateLabel}}" class="hv-date">{{dateLabel}}</view>
+    <view class="hv-progress">
+      <text class="hv-done">已完成 {{done}}/{{total}}</text>
+      <text class="hv-pending">{{full ? '满筐啦 ✨' : (pending + ' 项待处理')}}</text>
+    </view>
+  </view>
+</view>

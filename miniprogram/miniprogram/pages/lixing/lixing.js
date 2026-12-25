@@ -1,0 +1,2 @@
+const tabbar=require('../../utils/tabbar');
+const auth=require('../../utils/auth');Page({data:{sub:'partner',guest:true},onShow() { tabbar.sync(this,2);this.setData({guest:!auth.getToken()});},tab(e){this.setData({sub:e.currentTarget.dataset.sub});},gate(){this.selectComponent('#lizi').open();},login(e){wx.navigateTo({url:'/pages/login/login?mode='+e.currentTarget.dataset.mode});},open(e){wx.navigateTo({url:'/pages/'+e.currentTarget.dataset.page+'/'+e.currentTarget.dataset.page});}});

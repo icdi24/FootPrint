@@ -1,3 +1,4 @@
+@import "../../assets/mobile-paper.wxss";
 .page { padding: 32rpx; }
 .g-title { font-size: 36rpx; font-weight: 700; }
 .g-desc { color: #8A7B68; font-size: 26rpx; margin-top: 8rpx; }
@@ -13,3 +14,5 @@
 .preview { margin-top: 28rpx; font-size: 28rpx; }
 .preview__num { color: #3F7C37; font-weight: 700; font-size: 34rpx; }
 .submit { width: 100%; margin-top: 32rpx; }
+
+.page{padding:18px 12px 110px}.card{border-radius:0;border:3px solid #6b452c}.field{border-radius:0;font-size:12px}.g-title{font-size:18px}.duration-chips,.stepper,.photos{display:flex;align-items:center;gap:8px;margin:12px 0}.duration-chips button{flex:1}.stepper input{width:54px;text-align:center;border:2px solid #d8c9a6;padding:6px}.photos image{width:56px;height:56px}.preview{text-align:center;border-top:2px dashed #d8b886;padding-top:18px}.preview__num{display:block;font-size:32px}.duration-note{font-size:11px;color:#8a7b68}button.submit{width:100%}

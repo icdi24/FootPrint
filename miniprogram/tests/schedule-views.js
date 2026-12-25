@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+let page,url,token='a';const calls=[];
+const sch={today:(now=Date.now())=>new Date(now+8*3600000).toISOString().slice(0,10),time:n=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0'),canUndo:()=>false};
+const geo=require('../miniprogram/utils/timeline');
+const gestures={cancelDrag(){},repaintTimeline(){this.segments=geo.segments(this.data.blocks);this.setData({ticks:geo.ticks(this.segments),blocks:geo.layout(this.data.blocks,this.segments)});}};
+const api={get:async path=>{url=path;return {blocks:[{id:1,blockDate:'2026-12-23',startMin:600,durationMin:30}],pool:[]};},post:async(path,body)=>calls.push({path,body})};
+vm.runInNewContext(fs.readFileSync(require.resolve('../miniprogram/pages/schedule/schedule.js'),'utf8'),{Page:p=>page=p,require:n=>({'../../utils/tabbar':require('../miniprogram/utils/tabbar'),'../../utils/api':api,'../../utils/auth':{getToken:()=>token},'../../utils/page':{},'../../utils/schedule':sch,'../../utils/timeline':geo,'../../utils/schedule-gestures':gestures}[n]),Date,setTimeout:()=>1,clearTimeout(){}});
+page.data={...page.data,date:'2026-12-23'};page.setData=x=>Object.assign(page.data,x);
+(async()=>{await page.load();assert.equal(page.data.blocks[0].height,16);assert.equal(page.data.blocks[0].top,108);assert.equal(page.data.ticks[0].top,12);assert.equal(page.data.ticks[17].top,556);assert.match(url,/from=2026-12-23&to=2026-12-23/);
+page.data.viewMode='week';await page.load();assert.match(url,/from=2026-12-21&to=2026-12-27/);assert.equal(page.data.weekDays.length,7);assert.equal(page.data.weekDays[2].blocks.length,1);
+page.stepDate({currentTarget:{dataset:{step:1}}});assert.equal(page.data.date,'2026-12-30');
+page.openDay({currentTarget:{dataset:{date:'2026-12-23'}}});assert.equal(page.data.viewMode,'day');
+await page.importDaily();assert.equal(calls[0].path,'/api/schedule/import-daily');assert.equal(calls[0].body.date,'2026-12-23');
+page.data.date='2000-01-01';page.updateClock();assert.equal(page.data.nowTop,-1);
+console.log('PASS day/week date range, 32px scale, short-block height, week partition, navigation, import date and historical clock');})().catch(e=>{console.error(e);process.exitCode=1;});

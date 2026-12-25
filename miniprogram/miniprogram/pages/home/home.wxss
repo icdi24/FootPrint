@@ -37,3 +37,4 @@
 .todo__btn:active { opacity: 0.85; }
 .todo--done { opacity: 0.7; }
 .todo--partner { opacity: 0.85; }
+.home-actions{display:flex;gap:12rpx;margin:16rpx 0}.home-actions button{flex:1}

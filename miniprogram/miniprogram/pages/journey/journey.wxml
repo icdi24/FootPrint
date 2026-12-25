@@ -1,0 +1,81 @@
+<view class="page">
+  <view class="jr-head">
+    <view class="hello">我的成就历程</view>
+    <button class="zoom-btn" bindtap="toggleZoom">{{zoomed ? '复位 1×' : '放大漫游'}}</button>
+  </view>
+  <view class="tabs">
+    <button wx:for="{{[7,30,0]}}" wx:key="*this" class="{{span===item?'on':''}}" data-span="{{item}}" bindtap="span">{{item ? '近 ' + item + ' 天' : '全部'}}</button>
+  </view>
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <view wx:if="{{error}}" class="error" bindtap="load">{{error}} · 点此重试</view>
+
+  <block wx:if="{{!loading && stops.length}}">
+    <view id="world-frame" class="world-frame">
+      <view id="world" class="world {{zoomed?'zoomed':''}}"
+            bindtouchstart="panStart" bindtouchmove="panMove" bindtouchend="panEnd" bindtouchcancel="panEnd">
+        <canvas type="2d" id="valley" class="valley"/>
+        <view wx:for="{{pins}}" wx:key="day" wx:if="{{item.visible !== false}}"
+              class="pin {{current===index?'pin--on':''}}"
+              style="left:{{item.x}}%;top:{{item.y}}%"
+              data-index="{{index}}" bindtap="choose" aria-label="{{item.day}} {{item.headline}}"/>
+      </view>
+      <view wx:if="{{zoomed}}" class="zoom-tip">拖动地图漫游 · 点击站点查看详情</view>
+    </view>
+
+    <view wx:if="{{selected}}" class="paper-card jr-now">
+      <image class="emblem" src="{{selected.icon}}" mode="aspectFit"/>
+      <view class="jr-now__body">
+        <view class="jr-now__title">{{selected.dayText}} · {{selected.headline}}</view>
+        <view class="jr-now__sub">{{selected.summaryNote}}</view>
+        <view class="jr-now__meta">打卡 {{selected.checks}} 次 · {{selected.minutes}} 分钟 · +{{selected.points}} 分</view>
+      </view>
+    </view>
+
+    <view class="player">
+      <button data-step="-1" bindtap="step" disabled="{{current===0}}">‹</button>
+      <button class="primary" bindtap="play" disabled="{{stops.length<=1}}">{{playing ? '暂停' : '回放'}}</button>
+      <button data-step="1" bindtap="step" disabled="{{current>=stops.length-1}}">›</button>
+      <text class="jr-count">第 {{current + 1}} / {{stops.length}} 站</text>
+    </view>
+
+    <view class="stats">
+      <view wx:for="{{stats}}" wx:key="label" class="paper-card stat-card">
+        <image class="stat-ico" src="{{item.icon}}" mode="aspectFit"/>
+        <view class="stat-val">{{item.value}}</view>
+        <view class="stat-lbl">{{item.label}}</view>
+      </view>
+    </view>
+
+    <view class="tabs">
+      <button data-mode="best" class="{{mode==='best'?'on':''}}" bindtap="mode">高光时刻</button>
+      <button data-mode="all" class="{{mode==='all'?'on':''}}" bindtap="mode">每日足迹</button>
+    </view>
+
+    <view wx:for="{{stops}}" wx:key="day"
+          class="paper-card station {{current===index?'active':''}}"
+          data-index="{{index}}" bindtap="choose">
+      <image class="emblem" src="{{item.icon}}" mode="aspectFit"/>
+      <view class="station__body">
+        <view class="station__head">
+          <text class="station__title">{{item.headline}}</text>
+          <text class="station__day">{{item.shortDay}}</text>
+        </view>
+        <view class="station__detail">{{item.detail}}</view>
+      </view>
+    </view>
+
+    <view wx:if="{{mode==='all' && pages>1}}" class="player">
+      <button data-step="-1" bindtap="turn" disabled="{{page===0}}">前一页</button>
+      <text class="jr-count">{{page + 1}} / {{pages}}</text>
+      <button data-step="1" bindtap="turn" disabled="{{page+1>=pages}}">后一页</button>
+    </view>
+  </block>
+
+  <view wx:elif="{{!loading}}" class="paper-card jr-empty">
+    <view class="jr-empty__title">{{hasOlder ? '这段时间还没有足迹' : '山谷在等你的第一步'}}</view>
+    <view class="jr-empty__sub">{{hasOlder ? '换个时间范围，看看之前的成就。' : '打一次卡、完成待办、通过验收或兑现愿望，这里就会留下记录。'}}</view>
+    <button wx:if="{{hasOlder}}" class="primary" data-span="0" bindtap="span">查看全部历程</button>
+    <button wx:else bindtap="goBack">返回我的</button>
+  </view>
+</view>
+<lizi-float/>

@@ -1,49 +1,100 @@
+<page-meta page-style="{{overlay ? 'overflow:hidden' : ''}}"/>
 <view class="page">
+  <view class="page-head">
+    <view class="hello">我的</view>
+    <view class="date-line">{{guest?'登录后查看你的荔程':user.username+' 的荔程'}}</view>
+  </view>
   <view wx:if="{{loading}}" class="empty">加载中…</view>
 
   <block wx:else>
-    <view class="card me">
-      <view class="me__avatar">{{user.avatar}}</view>
-      <view class="me__name">{{user.username}}</view>
+    <view class="paper-card profile-card">
+      <view class="avatar">{{user.avatar}}</view>
+      <view class="profile-main">
+        <view>{{user.username}}</view>
+        <view class="date-line">{{guest?'登录后和对方互相监督':'和对方互相监督中'}}</view>
+        <view wx:if="{{!guest}}" class="status-chip" data-kind="status" bindtap="openPersonal">
+          <text wx:if="{{myStatus}}">{{myStatus.emoji}} {{myStatus.label}}{{myStatus.text?' · '+myStatus.text:''}}</text>
+          <text wx:else>＋ 设个状态</text>
+        </view>
+      </view>
+      <button bindtap="openRename">改用户名</button>
+      <button bindtap="openPassword">改密码</button>
     </view>
 
-    <view class="overview card" wx:if="{{stats}}">
-      <view class="ov-item">
-        <view class="ov-num">{{stats.balance}}</view>
-        <view class="ov-label">余额</view>
-      </view>
-      <view class="ov-item">
-        <view class="ov-num">{{stats.monthPoints}}</view>
-        <view class="ov-label">本月得分</view>
-      </view>
-      <view class="ov-item">
-        <view class="ov-num">🔥 {{stats.currentStreak}}</view>
-        <view class="ov-label">当前连续</view>
-      </view>
-      <view class="ov-item">
-        <view class="ov-num">{{stats.bestStreak}}</view>
-        <view class="ov-label">最长连续</view>
+    <view class="journey-entry paper-card" bindtap="goJourney">
+      <image src="/assets/journey-valley.webp" mode="aspectFill"/>
+      <text>▣ 我的成就历程</text>
+      <button class="primary">进入山谷 ›</button>
+    </view>
+
+    <view class="section-title">▣ 这个月</view>
+    <view class="stats-grid">
+      <view wx:for="{{statCards}}" wx:key="label" class="paper-card stat" style="--sc-tone:{{item.tone}}">
+        <image wx:if="{{guest}}" class="stat-icon" src="/assets/ui-{{item.icon}}.png"/>
+        <view wx:else class="sc-badge"><image src="/assets/badge-{{item.badge}}.png"/></view>
+        <view class="stat-value">{{item.value}}</view>
+        <view class="stat-label">{{item.label}}</view>
       </view>
     </view>
 
-    <view class="menu card">
-      <view class="menu__item" bindtap="goPartner">👥 我的搭档</view>
-      <view class="menu__item" bindtap="goNotices">🔔 通知</view>
-      <view class="menu__item" bindtap="openRename">✏️ 改昵称</view>
-      <view class="menu__item menu__item--danger" bindtap="logout">退出登录</view>
+    <block wx:if="{{!guest}}">
+      <view class="section-title">▣ AI 日报</view>
+      <view wx:if="{{diaryLoading}}" class="ld-empty">加载中…</view>
+      <view wx:elif="{{diaryError}}" class="ld-empty error" bindtap="loadDiary">{{diaryError}} · 重试</view>
+      <view wx:elif="{{diary}}" class="paper-card diary-card" bindtap="openPersonal" data-kind="diary">
+        <view>{{diary.diary_date}}{{diary.edited?' · 已改过':''}}</view>
+        <view>{{diary.preview}}</view>
+        <button data-kind="diary" catchtap="openPersonal">看全文</button>
+        <text wx:if="{{diary.shared}}">已分享给对方</text>
+      </view>
+      <view wx:else class="ld-empty">今天的日报 23:30 由 zoowy 生成，到时候来看。</view>
+
+      <view class="section-title">▣ 积分流水</view>
+      <view class="paper-card ledger-list">
+        <view wx:if="{{!ledger.length}}" class="ld-empty">还没有流水，去打第一张卡吧</view>
+        <view wx:for="{{ledgerVisible}}" wx:key="id" class="ledger-row">
+          <view>
+            <view>{{item.typeLabel}}{{item.note?' · '+item.note:''}}</view>
+            <view class="ledger-time">{{item.timeText}}</view>
+          </view>
+          <text class="ledger-delta {{item.delta>=0?'positive':''}}">{{item.delta>0?'+':''}}{{item.delta}}</text>
+        </view>
+        <button wx:if="{{ledger.length>5}}" class="ledger-more" bindtap="toggleLedger">{{ledgerExpanded?'收起 ▴':'展开全部 '+ledger.length+' 条 ▾'}}</button>
+      </view>
+
+      <view class="section-title">▣ 校园</view>
+      <view class="paper-card menu">
+        <view class="menu__item" bindtap="goCampus">🎓 校园积分与礼品<text>余额 · 兑换 ›</text></view>
+        <view class="menu__item" bindtap="goActivities">📚 学院活动<text>浏览 · 参加 · 打卡 ›</text></view>
+      </view>
+    </block>
+
+    <view class="section-title">▣ zoowy</view>
+    <view class="paper-card menu">
+      <view class="menu__item" bindtap="chat">🐾 和 zoowy 聊聊<text>知道你的目标与打卡 ›</text></view>
+      <view class="menu__item" bindtap="openPersonal" data-kind="profile">♙ 我的画像<text>仅自己可见 ›</text></view>
+      <view class="menu__item" bindtap="openPersonal" data-kind="history">📜 画像历史与回滚<text>版本恢复 ›</text></view>
     </view>
 
-    <view class="section-title">积分流水</view>
-    <view wx:if="{{ledger.length === 0}}" class="empty">还没有流水</view>
-    <view wx:for="{{ledger}}" wx:key="id" class="card lg">
-      <view class="lg__left">
-        <view class="lg__type">{{item.typeLabel}}</view>
-        <view class="lg__note" wx:if="{{item.note}}">{{item.note}}</view>
-      </view>
-      <view class="lg__delta {{item.delta >= 0 ? 'lg__delta--in' : 'lg__delta--out'}}">
-        {{item.delta >= 0 ? '+' : ''}}{{item.delta}}
-      </view>
+    <view class="section-title">▣ 设置</view>
+    <view class="paper-card menu">
+      <view class="menu__item" bindtap="openPersonal" data-kind="settings">🐾 AI 设置<text>汇报与日报 ›</text></view>
+      <view class="menu__item" bindtap="openPersonal" data-kind="points">⚖️ 积分系数<text>公式参数 ›</text></view>
+      <view class="menu__item" bindtap="openPersonal" data-kind="backup">💾 数据导出与备份<text>本人导出 ›</text></view>
+      <view class="menu__item" bindtap="goReminders">🔔 站内提醒<text>查看 · 延后 ›</text></view>
+      <view class="menu__item" bindtap="goNotices">📬 待处理与通知<text>待办 · 验收 ›</text></view>
     </view>
+
+    <view class="section-title">▣ 我的搭档</view>
+    <view class="paper-card menu">
+      <view class="menu__item" bindtap="goPartner">🤝 配对 / 邀请码<text>{{guest?'登录后可见':'邀请 · 绑定 · 解绑'}} ›</text></view>
+    </view>
+
+    <view wx:if="{{!guest}}" class="logout-row">
+      <button class="logout-btn" bindtap="logout">退出登录</button>
+      <button class="logout-all-btn" bindtap="logoutAll">退出全部设备</button>
+    </view>
+    <view class="about-line">荔程碑 · 两个人互相看得见</view>
   </block>
 
   <!-- 改昵称 -->
@@ -53,8 +104,39 @@
       <input class="field" value="{{newName}}" bindinput="onName" placeholder="新昵称（1–30 字）" maxlength="30" />
       <view class="sheet__actions">
         <button class="btn btn--ghost" bindtap="closeRename">取消</button>
-        <button class="btn" bindtap="rename" disabled="{{busy}}">保存</button>
+        <button class="btn primary" bindtap="rename" disabled="{{busy}}">保存</button>
       </view>
     </view>
   </view>
 </view>
+
+<lizi-float id="lizi"/>
+
+<view wx:if="{{passwordForm}}" class="mask" bindtap="closePassword">
+  <view class="sheet" catchtap="noop">
+    <view class="sheet__title">改密码</view>
+    <input class="field" password value="{{passwordForm.old}}" data-field="old" bindinput="passwordField" placeholder="原密码"/>
+    <input class="field" password value="{{passwordForm.next}}" data-field="next" bindinput="passwordField" placeholder="新密码（至少8位）"/>
+    <input class="field" password value="{{passwordForm.repeat}}" data-field="repeat" bindinput="passwordField" placeholder="再输一次新密码"/>
+    <view class="error">{{error}}</view>
+    <view class="sheet__actions">
+      <button bindtap="closePassword">取消</button>
+      <button class="primary" bindtap="savePassword" disabled="{{busy}}">保存</button>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{overlay}}" class="business-wrap">
+  <view class="business-backdrop" bindtap="closeOverlay" catchtouchmove="noop"/>
+  <view class="business-sheet">
+    <view class="business-handle" bindtap="closeOverlay"/>
+    <view class="business-title">{{overlayTitle}}<button aria-label="关闭" bindtap="closeOverlay">×</button></view>
+    <scroll-view scroll-y class="business-body">
+      <activities-panel wx:if="{{overlay==='activities'}}" id="business-panel"/>
+      <campus-panel wx:elif="{{overlay==='campus'}}" id="business-panel"/>
+      <personal-panel wx:else id="business-panel" mode="{{overlay}}" is-admin="{{!!(user && user.is_admin)}}" bindupdated="onPersonalUpdated"/>
+    </scroll-view>
+  </view>
+</view>
+
+<modal-guard wx:if="{{showRename || passwordForm || overlay}}"/>

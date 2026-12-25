@@ -1,0 +1,53 @@
+<page-meta page-style="{{(editor || plannerOpen || showReminders || liziOverlay)?'overflow:hidden;':''}}" />
+<view class="page">
+  <view class="bunting"></view>
+  <view class="topbar {{guest?'guest':'signed'}}">
+    <text class="date-label" wx:if="{{guest}}">{{dateLabel}}</text>
+    <block wx:if="{{!guest}}"><view class="view-seg"><text class="{{viewMode==='day'?'on':''}}" data-mode="day" bindtap="changeView">日</text><text class="{{viewMode==='week'?'on':''}}" data-mode="week" bindtap="changeView">周</text></view><view class="date-nav"><text data-step="-1" bindtap="stepDate">‹</text><picker mode="date" value="{{date}}" bindchange="changeDate">{{dateLabel}}</picker><text data-step="1" bindtap="stepDate">›</text></view></block>
+    <view class="actions" wx:if="{{guest}}"><button class="primary" bindtap="login">登录</button><button bindtap="login" data-mode="register">注册</button></view>
+    <view class="actions" wx:else><button bindtap="importDaily" disabled="{{busy}}">导入</button><button class="primary" bindtap="custom">新建</button></view>
+  </view>
+  <orchard-banner wx:if="{{!guest}}" done="{{harvestStats.done}}" total="{{harvestStats.total}}" pending="{{harvestStats.pending}}" date-label="{{dateLabel}}" interactive="{{true}}" suspended="{{!!(liziOverlay || editor || plannerOpen || showReminders)}}" bindopen="orchard" />
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <view wx:if="{{error}}" class="error">{{error}} <text bindtap="load">重试刷新</text></view>
+  <view wx:if="{{viewMode==='day' || guest}}" class="timeline {{zoomCenter!==null?'zoomed':''}}" style="height:{{gridHeight+gridOffset}}px" bindtap="resetZoom">
+    <view class="axis"></view>
+    <block wx:for="{{ticks}}" wx:key="minute">
+      <view class="line" style="top:{{item.top+gridOffset}}px"></view>
+      <text wx:if="{{item.showLabel}}" class="tick {{item.edge}}" style="top:{{item.top+gridOffset}}px">{{item.label}}</text>
+    </block>
+    <view wx:if="{{nowTop>=12 && nowTop<=gridHeight+gridOffset-12}}" class="now" style="top:{{nowTop}}px"><view class="now-dot"/></view>
+    <view wx:for="{{folds}}" wx:key="from" class="fold" style="top:{{item.y+gridOffset}}px" data-center="{{item.center}}" catchtap="zoomFold">{{item.label}} · 点这里展开</view>
+    <block wx:for="{{blocks}}" wx:key="id"><view wx:if="{{!item.folded}}" class="block source-{{item.sourceType}} {{item.durationMin<20 && zoomCenter===null?'tiny':''}} {{item.done?'done':''}}" style="top:{{item.top+gridOffset}}px;height:{{item.height}}px"><text>{{item.title}}</text><text class="block-time">{{item.time}}</text></view>
+    <view wx:if="{{!item.folded}}" class="block-hit" style="top:{{item.hitTop+gridOffset}}px;height:{{item.hitHeight}}px" data-id="{{item.id}}" catchtap="tapBlock" bindtouchstart="startDrag" bindlongpress="armDrag" bindtouchmove="moveDrag" bindtouchend="endDrag" bindtouchcancel="cancelDrag" aria-label="{{item.title}} {{item.time}}" />
+    <block wx:if="{{zoomCenter!==null && !item.done && !item.folded}}"><view class="resize-handle" style="top:{{item.top+gridOffset-4}}px" data-id="{{item.id}}" data-mode="resize-top" catchtap="noop" bindtouchstart="startResize" bindlongpress="armDrag" bindtouchmove="moveDrag" bindtouchend="endDrag" bindtouchcancel="cancelDrag">⌃</view><view class="resize-handle" style="top:{{item.top+item.height+gridOffset-4}}px" data-id="{{item.id}}" data-mode="resize-bottom" catchtap="noop" bindtouchstart="startResize" bindlongpress="armDrag" bindtouchmove="moveDrag" bindtouchend="endDrag" bindtouchcancel="cancelDrag">⌄</view></block></block>
+    <view wx:if="{{dropPreview}}" class="drop-preview" style="top:{{dropPreview.top}}px;height:{{dropPreview.height}}px">{{dropPreview.text}}</view>
+  </view>
+  <view wx:if="{{viewMode==='week' && !guest}}" class="week"><view class="week-axis"><view class="week-label"/><view class="week-axis-body"><block wx:for="{{weekTicks}}" wx:key="hour"><text class="tick {{index===0?'first':index===17?'last':''}}" wx:if="{{index%2===0 || index===17}}" style="top:{{item.top}}px">{{item.label}}</text></block></view></view><view wx:for="{{weekDays}}" wx:key="date" class="week-day {{item.today?'today':''}}" data-date="{{item.date}}" bindtap="openDay"><view class="week-label">{{item.label}} {{item.day}}</view><view class="week-lane"><view wx:for="{{item.blocks}}" wx:for-item="block" wx:key="id" class="week-block" style="top:{{block.top}}px;height:{{block.height}}px">{{block.title}}</view></view></view></view>
+  <view wx:if="{{viewMode==='week' && !guest}}" class="week-hint">点某天 → 回到当天精细编辑</view>
+  <block wx:if="{{!guest}}">
+    <view class="pool-head {{dragging?'drop-ready':''}}">★ {{dragging?'松开退回手牌':'拖上来安排'}} <text class="pool-count">{{pool.length}} 张手牌</text></view>
+    <view wx:for="{{pool}}" wx:key="uid" class="hand" data-uid="{{item.uid}}" bindtap="add" bindtouchstart="startHand" bindlongpress="armDrag" bindtouchmove="moveDrag" bindtouchend="endDrag" bindtouchcancel="cancelDrag"><text>{{item.groupName}} · {{item.title}}</text><text> 剩余 {{item.remainingMinutes}} 分钟 · 排入</text></view>
+    <view class="shortcuts"><navigator url="/pages/home/home">今日打卡</navigator><text bindtap="orchard">果园</text><text bindtap="openPlanner">排程提议</text><text bindtap="reminders">站内提醒</text></view>
+  </block>
+  <view wx:if="{{dragging}}" class="drag-ghost" style="left:{{dragging.x}}px;top:{{dragging.y}}px">{{dragging.title}}</view>
+  <view wx:if="{{editor}}" class="backdrop" bindtap="closeEditor"></view>
+  <view wx:if="{{editor}}" class="editor">
+    <view class="editor-title">{{editor.id?'时间块详情':'新建时间块'}}</view>
+    <input value="{{editor.title}}" placeholder="名称" data-field="title" bindinput="field"/>
+    <picker wx:if="{{editor.id}}" mode="date" value="{{editor.date}}" data-field="date" bindchange="field">日期 {{editor.date}}</picker>
+    <picker mode="time" value="{{editor.time}}" data-field="time" bindchange="field">开始 {{editor.time}}</picker>
+    <input type="number" value="{{editor.duration_min}}" placeholder="分钟" data-field="duration_min" bindinput="field"/>
+    <textarea value="{{editor.note}}" placeholder="说明" data-field="note" bindinput="field"/>
+    <view><switch checked="{{editor.remind}}" data-field="remind" bindchange="field"/>提醒我</view>
+    <view wx:if="{{editor.id}}" class="actions"><button data-id="{{editor.id}}" bindtap="toggle" disabled="{{busy || (editor.done && !editor.canUndo)}}">{{editor.done?'撤销本块':'完成本块'}}</button><button data-id="{{editor.id}}" bindtap="remove" disabled="{{busy}}">{{editor.sourceType==='custom'?'移除日程':'移回手牌'}}</button></view>
+    <view class="actions"><button class="primary" bindtap="save" disabled="{{busy}}">保存</button><button bindtap="closeEditor">取消</button></view>
+  </view>
+</view>
+<lizi-float bind:overlaychange="onLiziOverlay" />
+
+<schedule-planner wx:if="{{plannerOpen && !guest}}" bindclose="closePlanner" />
+
+<reminders-panel wx:if="{{showReminders}}" modal bindclose="closeReminders"/>
+
+<modal-guard wx:if="{{editor || plannerOpen || showReminders}}"/>

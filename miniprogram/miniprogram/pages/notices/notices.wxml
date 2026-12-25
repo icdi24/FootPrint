@@ -1,34 +1,75 @@
 <view class="page">
-  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <view class="page-head">
+    <view class="hello">待处理与提醒</view>
+    <view class="date-line">一处收齐待办、验收、配对与站内提醒</view>
+  </view>
+  <view class="tabs">
+    <button class="{{tab==='pending'?'on':''}}" data-tab="pending" bindtap="switchTab">待处理</button>
+    <button class="{{tab==='reminders'?'on':''}}" data-tab="reminders" bindtap="switchTab">站内提醒</button>
+  </view>
+
+  <block wx:if="{{tab==='pending'}}">
+    <view wx:if="{{loading}}" class="empty">加载中…</view>
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <block wx:else>
+      <view class="section-title">今日待办</view>
+      <view class="paper-card notice">
+        <view class="notice__top">
+          <view>
+            <view class="notice__title">还有 {{pendingCount}} 个目标没打卡</view>
+            <view class="notice__sub">可直接去日程排布或进入今日打卡清单</view>
+          </view>
+        </view>
+        <view class="notice__actions">
+          <button class="primary" bindtap="goHome">回首页日程</button>
+          <button bindtap="goCheckinList">去今日打卡</button>
+        </view>
+      </view>
+
+      <view class="section-title">待我验收（{{verifications.length}}）</view>
+      <view wx:if="{{verifications.length === 0}}" class="paper-card empty">没有待验收的提交</view>
+      <view wx:for="{{verifications}}" wx:key="id" class="paper-card notice">
+        <view class="notice__top">
+          <text class="notice__title">{{item.goal_emoji || '🎯'}} {{item.goal_title}}</text>
+          <text class="chip chip--orange">+{{item.total_points || 0}} 分</text>
+        </view>
+        <view class="notice__sub">{{item.submitter_username}} 提交了验收{{item.self_statement ? ' · ' + item.self_statement : ''}}</view>
+        <view class="notice__actions">
+          <button data-id="{{item.id}}" data-title="{{item.goal_title}}" bindtap="openReject" disabled="{{busy}}">驳回</button>
+          <button class="primary" data-id="{{item.id}}" bindtap="approveVerify" disabled="{{busy}}">通过验收</button>
+          <button bindtap="goStage">详情</button>
+        </view>
+      </view>
+
+      <view class="section-title">配对申请</view>
+      <view wx:if="{{!pairRequest}}" class="paper-card empty">没有新的配对申请</view>
+      <view wx:else class="paper-card notice">
+        <view class="notice__title">🤝 {{pairRequest.requester.username}} 想和你配对</view>
+        <view class="notice__sub">同意后双方即可互看打卡、目标与愿望单</view>
+        <view class="notice__actions">
+          <button data-action="reject" bindtap="handlePair" disabled="{{busy}}">拒绝</button>
+          <button class="primary" data-action="approve" bindtap="handlePair" disabled="{{busy}}">同意配对</button>
+          <button bindtap="goPartner">查看</button>
+        </view>
+      </view>
+    </block>
+  </block>
 
   <block wx:else>
-    <view class="section-title">今日待办</view>
-    <view class="card notice" bindtap="goHome">
-      <view class="notice__left">
-        <view class="notice__title">还有 {{pendingCount}} 个目标没打卡</view>
-        <view class="notice__sub">去「今日」页看看</view>
-      </view>
-      <view class="notice__arrow">›</view>
-    </view>
-
-    <view class="section-title">待我验收</view>
-    <view wx:if="{{verifications.length === 0}}" class="empty">没有待验收的提交</view>
-    <view wx:for="{{verifications}}" wx:key="id" class="card notice" bindtap="goStage">
-      <view class="notice__left">
-        <view class="notice__title">{{item.goal_emoji}} {{item.goal_title}}</view>
-        <view class="notice__sub">{{item.submitter_username}} 提交了验收</view>
-      </view>
-      <view class="notice__arrow">›</view>
-    </view>
-
-    <view class="section-title">配对申请</view>
-    <view wx:if="{{!pairRequest}}" class="empty">没有新的配对申请</view>
-    <view wx:else class="card notice" bindtap="goPartner">
-      <view class="notice__left">
-        <view class="notice__title">{{pairRequest.requester.username}} 想和你配对</view>
-        <view class="notice__sub">去「搭档」页处理</view>
-      </view>
-      <view class="notice__arrow">›</view>
-    </view>
+    <reminders-panel/>
   </block>
+
+  <view wx:if="{{rejectModal}}" class="mask" bindtap="closeReject">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet__title">驳回「{{rejectModal.title}}」</view>
+      <textarea class="field" maxlength="200" value="{{rejectModal.reason}}" bindinput="onRejectReason" placeholder="写明驳回理由，对方可见"/>
+      <view wx:if="{{error}}" class="error">{{error}}</view>
+      <view class="sheet__actions">
+        <button bindtap="closeReject" disabled="{{busy}}">取消</button>
+        <button class="danger-btn" bindtap="submitReject" disabled="{{busy}}">确认驳回</button>
+      </view>
+    </view>
+  </view>
 </view>
+<lizi-float />
+<modal-guard wx:if="{{rejectModal}}"/>

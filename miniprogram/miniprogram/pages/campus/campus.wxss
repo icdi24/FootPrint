@@ -1,0 +1,4 @@
+@import "../activities/activities.wxss";
+.balance{font-size:14px;padding:12px 0}.balance text{font-size:24px;font-weight:700;color:#3f7c37;margin-left:8px}.section{font-size:14px;font-weight:700;margin:16px 0 10px}
+
+.gift-icon-box{width:40px;height:40px;flex:none;background:#f8e6d8;border:2px solid #6b452c;display:flex;align-items:center;justify-content:center}.gift-px{width:26px;height:26px}

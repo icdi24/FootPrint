@@ -29,7 +29,7 @@ Page({
       const pending = [];
       const doneToday = [];
       for (const t of todos) {
-        if (t.dueToday && !t.checked) pending.push(t);
+        if ((t.dueToday || (t.weekly && t.weekly.done < t.weekly.need)) && !t.checked) pending.push(t);
         else if (t.checked) doneToday.push(t);
       }
       this.setData({
@@ -40,7 +40,7 @@ Page({
         currentStreak: res.currentStreak,
         pending,
         doneToday,
-        partnerToday: res.partnerToday,
+        partnerToday: res.partner ? res.partnerToday : null,
       });
     } catch (e) {
       this.setData({ loading: false });
@@ -49,6 +49,10 @@ Page({
   },
 
   // 卡片上的「完成」：预填时长直接打卡（≤1 次点击，对应原则 P1）
+  onHide(){this.cancelHold();},onUnload(){this.cancelHold();},
+  startHold(e){this.cancelHold();const t=e.touches?.[0];if(!t)return;this.holdPoint=t;this.holdTimer=setTimeout(()=>{this.suppressTapUntil=Date.now()+500;this.holdTimer=null;this.quickCheckin(e);},550);},
+  moveHold(e){const t=e.touches?.[0],p=this.holdPoint;if(t&&p&&Math.hypot(t.clientX-p.clientX,t.clientY-p.clientY)>8)this.cancelHold();},
+  cancelHold(){clearTimeout(this.holdTimer);this.holdTimer=null;this.holdPoint=null;},
   async quickCheckin(e) {
     const goalId = e.currentTarget.dataset.id;
     if (this.data.checking[goalId]) return;
@@ -73,11 +77,22 @@ Page({
   },
 
   goCheckin(e) {
+    if(Date.now()<(this.suppressTapUntil||0))return;
     const id = e.currentTarget.dataset.id;
     wx.navigateTo({ url: `/pages/checkin/checkin?goalId=${id}` });
   },
 
   goPartner() {
-    wx.navigateTo({ url: '/pages/partner/partner' });
+    wx.switchTab({ url: '/pages/lixing/lixing' });
+  },
+  goSchedule() { wx.switchTab({ url: '/pages/schedule/schedule' }); },
+  goOrchard() { wx.navigateTo({ url: '/pages/orchard/orchard' }); },
+  async revokeCheckin(e) {
+    const checked = e.currentTarget.dataset.checked;
+    if (!checked || !checked.id) return;
+    const ok = await new Promise(resolve => wx.showModal({ title: '撤销打卡', content: '将冲销本次积分，确定撤销？', success: r => resolve(r.confirm) }));
+    if (!ok) return;
+    try { await api.post(`/api/checkins/${checked.id}/revoke`, {}); wx.showToast({ title: '已撤销', icon: 'success' }); this.load(); }
+    catch (err) { wx.showToast({ title: err.message || '撤销失败', icon: 'none' }); }
   },
 });

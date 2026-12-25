@@ -1,29 +1,23 @@
-.page { padding: 32rpx; padding-bottom: 60rpx; }
-.tabs { display: flex; margin-bottom: 24rpx; }
-.tab {
-  flex: 1; text-align: center; padding: 18rpx 0;
-  background: #FAF3E3; color: #8A7B68;
-  border: 4rpx solid #D8C9A6; font-size: 28rpx;
-}
-.tab:first-child { border-radius: 12rpx 0 0 12rpx; }
-.tab:last-child { border-radius: 0 12rpx 12rpx 0; }
-.tab--on { background: #3F7C37; color: #FFFDF6; border-color: #2E6228; font-weight: 600; }
-
-.g-title { font-size: 36rpx; font-weight: 700; }
-.g-desc { color: #8A7B68; font-size: 26rpx; margin-top: 8rpx; }
-.g-meta { margin-top: 14rpx; }
-
-.field-label { font-size: 26rpx; color: #8A7B68; margin: 20rpx 0 10rpx; }
-.field {
-  width: 100%; box-sizing: border-box;
-  background: #FAF3E3; border: 4rpx solid #D8C9A6; border-radius: 12rpx;
-  padding: 18rpx 22rpx; font-size: 28rpx;
-}
-.field--area { height: 160rpx; }
-.submit { width: 100%; margin-top: 28rpx; }
-
-.v { margin-bottom: 20rpx; }
-.v__top { display: flex; align-items: center; }
-.v__emoji { font-size: 40rpx; margin-right: 12rpx; }
-.v__title { font-size: 32rpx; font-weight: 600; }
-.v__meta { margin-top: 12rpx; }
+@import "../../assets/mobile-paper.wxss";
+.mb{margin-bottom:12px}
+.g-title{font-size:17px;line-height:24px}
+.g-desc{color:#6e5c46;font-size:11px;margin-top:6px}
+.g-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.field-label{font-size:11px;color:#6e5c46;margin:8px 0 4px}
+.field--area{width:100%;height:84px}
+button.submit{width:100%}
+button.danger-btn{background:#b44a40;color:#fffdf6}
+.photo-row{display:flex;align-items:center;gap:10px;margin-top:10px}
+.thumb-wrap{display:flex;align-items:center;gap:6px}
+.thumb-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.thumb{width:64px;height:64px;border:2px solid #6b452c;background:#f8edd4}
+.thumb-del{font-size:11px;color:#93342b;text-decoration:underline}
+.v{margin-bottom:10px}
+.v__top{display:flex;align-items:center;gap:8px}
+.v__emoji{font-size:20px}
+.v__title{font-size:14px;flex:1;min-width:0}
+.v__stmt{font-size:11px;color:#6e5c46;margin-top:6px}
+.v__meta{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+.v__act{font-size:11px;color:#3f7c37}
+.v-box{border:2px solid #e4d0a9;background:#fffdf6;padding:8px 10px;margin:8px 0;font-size:12px}
+.v-box__lbl{font-size:10px;color:#6e5c46;margin-bottom:4px}

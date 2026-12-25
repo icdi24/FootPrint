@@ -1,0 +1,32 @@
+@import "../../assets/mobile-paper.wxss";
+:host{font:12px/22px FootprintPixel,monospace;color:#46382b}
+.page{padding:0 0 24px}
+.page-head{margin:20px 0 16px}
+.card{border:2px solid #e4d0a9;background:#fffaec;padding:12px;margin:10px 0;box-shadow:0 3px rgba(107,69,44,.2)}
+.g-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.dock-clear-row{box-sizing:border-box;padding-right:58px}
+.title{display:block;font-size:13px;line-height:18px;flex:1 1 0;width:0;min-width:0;white-space:normal;overflow-wrap:anywhere;word-break:break-all}
+.g-row>.chip,.g-row>button{flex:0 0 auto;white-space:nowrap}
+.page .g-row>.chip,.page .g-row>button{flex:0 0 auto;white-space:nowrap}
+.chip{display:inline-block;background:#e2efda;color:#2e6228;border-radius:8rpx;padding:4rpx 14rpx;font-size:22rpx;line-height:22px;box-sizing:border-box}
+.meta{display:block;font-size:11px;color:#6e5c46;margin-top:4px}
+.group-empty{text-align:center;padding:28px 16px 44px}
+.emoji{font-size:32px;line-height:42px}
+.empty-title{font-size:22px;line-height:32px}
+button.create-group,button.join-code{width:calc(100% - 58px);margin:8px 0}
+.page .create-group,.page .join-code{width:calc(100% - 58px);max-width:calc(100% - 58px);margin:8px 58px 8px 0;box-sizing:border-box}
+button.join-code,.page .join-code{font-size:11px;margin-bottom:16px}
+.search-row{display:flex;gap:8px;align-items:center;min-width:0;padding-right:58px;box-sizing:border-box}
+.search-input{flex:1 1 auto;min-width:0;width:0;height:44px;line-height:22px;margin:0;padding:8px 10px;box-sizing:border-box;white-space:nowrap}
+.detail-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.detail-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.sub-head{font-size:12px;color:#6e5c46;margin:14px 0 6px}
+.prog-track{height:8px;background:#efe2c4;border:1px solid #c9b790;margin:6px 0}
+.prog-fill{height:100%;background:#3f7c37}
+.member-grid{display:flex;flex-direction:column;gap:6px}
+.member-card{display:flex;align-items:center;gap:10px;border:2px solid #e4d0a9;background:#fffdf6;padding:8px}
+.member-avatar{font-size:22px;flex:none}
+.member-info{flex:1;min-width:0}
+.member-name{font-size:12px}
+.metric-tabs{margin:8px 0 10px}
+.metric-tabs button{font-size:11px}

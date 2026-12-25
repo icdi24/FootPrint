@@ -1,16 +1,21 @@
 package me.footprint.app.net
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import me.footprint.app.BuildConfig
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 本地一点点持久化：只存会话 token 和"最后一次成功上报时间"。
  * 文档 16.2 明确说不引数据库，一个 SharedPreferences 就够。
  */
 object Session {
-    private val sessionGeneration = AtomicLong(0)
-    val generation: Long get() = sessionGeneration.get()
+    private val _generation = MutableStateFlow(0L)
+    /** 每次登录/切号/登出单调递增，供 Compose/ViewModel 响应式感知会话变化 */
+    val generationFlow: StateFlow<Long> = _generation.asStateFlow()
+    val generation: Long get() = _generation.value
 
     private const val PREFS = "footprint_session"
     private const val K_TOKEN = "fp_token"
@@ -30,8 +35,8 @@ object Session {
         prefs(context).getString(K_TOKEN, null)?.takeIf { it.isNotBlank() }
 
     fun saveToken(context: Context, token: String) {
-        sessionGeneration.incrementAndGet()
         prefs(context).edit().putString(K_TOKEN, token).apply()
+        _generation.update { it + 1 }
     }
 
     /**
@@ -72,8 +77,8 @@ object Session {
 
     /** 退出登录：清 token 与上报状态（节流时间留着也无所谓，一起清掉更干净） */
     fun clear(context: Context) {
-        sessionGeneration.incrementAndGet()
         prefs(context).edit().clear().apply()
+        _generation.update { it + 1 }
     }
 
     /** 供网络层/日志显示当前后端地址 */

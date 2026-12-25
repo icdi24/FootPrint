@@ -1,5 +1,6 @@
 {
   "pages": [
+    "pages/schedule/schedule",
     "pages/login/login",
     "pages/home/home",
     "pages/checkin/checkin",
@@ -9,7 +10,17 @@
     "pages/wish/wish",
     "pages/partner/partner",
     "pages/notices/notices",
-    "pages/me/me"
+    "pages/me/me",
+    "pages/groups/groups",
+    "pages/journey/journey",
+    "pages/orchard/orchard",
+    "pages/reminders/reminders",
+    "pages/tasks/tasks",
+    "pages/lixing/lixing",
+    "pages/chat/chat",
+    "pages/activities/activities",
+    "pages/campus/campus",
+    "pages/lizi/lizi"
   ],
   "window": {
     "navigationBarBackgroundColor": "#FAF3E3",
@@ -19,16 +30,34 @@
     "backgroundTextStyle": "dark"
   },
   "tabBar": {
+    "custom": true,
     "color": "#8A7B68",
     "selectedColor": "#3F7C37",
     "backgroundColor": "#FFFDF6",
     "borderStyle": "black",
     "list": [
-      { "pagePath": "pages/home/home", "text": "今日" },
-      { "pagePath": "pages/goals/goals", "text": "目标" },
-      { "pagePath": "pages/wish/wish", "text": "愿望" },
-      { "pagePath": "pages/me/me", "text": "我的" }
+      {
+        "pagePath": "pages/schedule/schedule",
+        "text": "首页"
+      },
+      {
+        "pagePath": "pages/goals/goals",
+        "text": "目标"
+      },
+      {
+        "pagePath": "pages/lixing/lixing",
+        "text": "荔行"
+      },
+      {
+        "pagePath": "pages/me/me",
+        "text": "我的"
+      }
     ]
+  },
+  "usingComponents": {
+    "lizi-float": "/components/lizi-float/index",
+    "schedule-planner": "/components/schedule-planner/index",
+    "modal-guard": "/components/modal-guard/index"
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json"

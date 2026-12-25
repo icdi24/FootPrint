@@ -1,0 +1,39 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <view wx:if="{{error}}" class="error">{{error}} <text bindtap="load">重试</text></view>
+  <block wx:if="{{!loading && !error}}">
+    <view class="balance">我的校园积分 <text>{{balance}}</text></view>
+    <view class="section">校内礼品</view>
+    <view wx:if="{{!gifts.length}}" class="empty">暂时没有可兑换的礼品</view>
+    <view wx:for="{{gifts}}" wx:key="id" class="hall-card">
+      <view class="hall-card-head">
+        <view class="gift-icon-box">
+          <image wx:if="{{!item.emoji || item.emoji==='🎁'}}" class="gift-px" src="/assets/badge-purse.png" mode="aspectFit"/>
+          <text wx:else class="hall-avatar">{{item.emoji}}</text>
+        </view>
+        <view class="hall-who">
+          <view class="hall-nick">{{item.title}}</view>
+          <view class="hall-time">{{item.pointsCost}} 积分 · {{item.stock===null?'不限量':'剩 '+item.stock+' 件'}}</view>
+        </view>
+      </view>
+      <view wx:if="{{item.description}}" class="hall-note">{{item.description}}</view>
+      <button data-id="{{item.id}}" bindtap="redeem" disabled="{{!redeemEnabled || busy || balance<item.pointsCost || item.stock===0}}" class="{{redeemEnabled && balance>=item.pointsCost?'action':''}}">
+        {{!redeemEnabled?'兑换暂未开放':item.stock===0?'已兑完':balance<item.pointsCost?'积分不足':'兑换'}}
+      </button>
+    </view>
+    <view class="section">兑换记录</view>
+    <view wx:if="{{!redemptions.length}}" class="empty">还没有兑换记录</view>
+    <view wx:for="{{redemptions}}" wx:key="id" class="hall-card">
+      <view class="hall-card-head">
+        <view class="gift-icon-box">
+          <image wx:if="{{!item.giftEmoji || item.giftEmoji==='🎁'}}" class="gift-px" src="/assets/badge-purse.png" mode="aspectFit"/>
+          <text wx:else class="hall-avatar">{{item.giftEmoji}}</text>
+        </view>
+        <view class="hall-who">
+          <view class="hall-nick">{{item.giftTitle || '（已下架）'}}</view>
+          <view class="hall-time">-{{item.pointsCharged}} 积分 · {{item.statusText}}</view>
+        </view>
+      </view>
+    </view>
+  </block>
+</view>

@@ -1,8 +1,9 @@
 package me.footprint.app
 
+import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.Manifest
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,6 +16,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -26,10 +30,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import me.footprint.app.ui.AppViewModel
 import me.footprint.app.ui.AuthScreen
-import me.footprint.app.ui.HomeScreen
+import me.footprint.app.ui.MainNavState
 import me.footprint.app.ui.MainScaffold
-import me.footprint.app.ui.MainTab
 import me.footprint.app.ui.ZoowyFloatButton
+import me.footprint.app.ui.resolveLaunchRoute
 import me.footprint.app.ui.theme.FootprintTheme
 import me.footprint.app.ui.theme.PixelColors
 import me.footprint.app.usage.UsageAccess
@@ -45,8 +49,12 @@ import me.footprint.app.usage.UsageReporter
  */
 class MainActivity : ComponentActivity() {
 
+    private var launchRoute by mutableStateOf(MainNavState())
+    private var launchRouteSeq by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        launchRoute = routeFromIntent(intent)
         requestNotificationPermission()
 
         setContent {
@@ -60,21 +68,50 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.systemBars),
                     ) {
-                        RootScreen()
+                        RootScreen(
+                            launchRoute = launchRoute,
+                            launchRouteSeq = launchRouteSeq,
+                        )
                     }
                 }
             }
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        launchRoute = routeFromIntent(intent)
+        launchRouteSeq += 1
+    }
+
+    private fun routeFromIntent(intent: Intent?): MainNavState = resolveLaunchRoute(
+        openDiary = intent?.getBooleanExtra("open_diary", false) == true,
+        openSchedule = intent?.getBooleanExtra("open_schedule", false) == true,
+        openDetail = intent?.getStringExtra("open_detail"),
+        tabParam = intent?.getStringExtra("tab"),
+        uriString = intent?.dataString,
+    )
+
     /** 日报通知权限（P2-#15）：API 33+ 运行时申请一次；被拒就降级站内红点，不再纠缠 */
     private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT < 33) return
-        val granted = checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (!granted) {
-            registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* 拒了就用红点 */ }
-                .launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        val permissions = mutableListOf<String>()
+        if (Build.VERSION.SDK_INT >= 33) permissions += Manifest.permission.POST_NOTIFICATIONS
+        val host = android.net.Uri.parse(BuildConfig.BASE_URL).host.orEmpty()
+        val octets = host.split('.').mapNotNull { it.toIntOrNull() }
+        val local = host.endsWith(".local") || (octets.size == 4 && (
+            octets[0] == 10 || (octets[0] == 192 && octets[1] == 168) ||
+                (octets[0] == 172 && octets[1] in 16..31)))
+        if (BuildConfig.DEBUG && Build.VERSION.SDK_INT >= 37 && local) {
+            permissions += "android.permission.ACCESS_LOCAL_NETWORK"
+        }
+        val missing = permissions.filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) {
+            registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+                if (result["android.permission.ACCESS_LOCAL_NETWORK"] == false) {
+                    android.widget.Toast.makeText(this, "未授权本地网络，开发后端无法连接；可在系统设置中授权后重试", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }.launch(missing.toTypedArray())
         }
     }
 
@@ -104,7 +141,11 @@ class MainActivity : ComponentActivity() {
  * 从系统「使用情况访问」设置页返回时 Activity 不会重建，必须自己重新检测权限并刷新数据。
  */
 @Composable
-private fun RootScreen(vm: AppViewModel = viewModel()) {
+private fun RootScreen(
+    launchRoute: MainNavState = MainNavState(),
+    launchRouteSeq: Int = 0,
+    vm: AppViewModel = viewModel(),
+) {
     val loggedIn by vm.loggedIn.collectAsStateWithLifecycle()
     val authMode by vm.authMode.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -123,14 +164,13 @@ private fun RootScreen(vm: AppViewModel = viewModel()) {
 
     // 访客可逛：始终显示主脚手架；未登录时各 Tab 显示空态 + 登录/注册入口，
     // 点登录/注册弹认证页（authMode 非空），成功或「返回逛逛」后收起。
-    // 日报通知点进来（DiaryWorker 塞的 open_diary）直接落到「我的」页看日报。
-    val activity = context as? android.app.Activity
-    val openDiary = activity?.intent?.getBooleanExtra("open_diary", false) == true
+    // 启动入口与深链（普通冷启动→今天打卡，open_diary→我的，open_schedule/open_detail/tab/URI→对应页）由 launchRoute 统一解析。
     Box(modifier = Modifier.fillMaxSize()) {
         MainScaffold(
             vm = vm,
             onOpenUsageSettings = { UsageAccess.openSettings(context) },
-            initialTab = if (openDiary) MainTab.Me else MainTab.Home,
+            launchRoute = launchRoute,
+            launchRouteSeq = launchRouteSeq,
         )
         if (authMode != null) {
             AuthScreen(vm = vm)

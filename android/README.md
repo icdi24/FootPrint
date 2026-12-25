@@ -21,8 +21,8 @@
 
 ## 2. 打开工程
 
-1. 安装 **Android Studio**（本机在 `D:\Android Studio`，版本 2026.2.2）。
-2. SDK 需要 **API 37**（本机已有，位于 `C:\Users\24587\AppData\Local\Android\Sdk`）。
+1. 安装 **Android Studio**（版本 2026.2.2）。
+2. SDK 需要 **API 37**（本机已有，通常位于 `%LOCALAPPDATA%\Android\Sdk`）。
 3. `File → Open` 选本目录 `android/`（**不要**选仓库根目录）。
 4. 第一次打开会自动下载 Gradle 9.6.0 + AGP（走你的代理，约几百 MB，耐心等）。
 
@@ -37,11 +37,11 @@
 
 ```properties
 # android/local.properties（不进 git）
-sdk.dir=C\:\\Users\\你\\AppData\\Local\\Android\\Sdk
-backendUrl=http://172.29.21.49:3201/
+sdk.dir=C\:\\Android\\Sdk
+backendUrl=http://LAN_IP:3201/
 ```
 
-- 当前已按本机以太网 IP `172.29.21.49` + 后端端口 `3201` 配好（换网络后要改）。
+- 把示例里的 `LAN_IP` 换成本机当前局域网 IPv4，并保留后端端口 `3201`（换网络后要改）。
 - 不写 `backendUrl` 时默认是 `http://10.0.2.2:3000/` —— 这是**模拟器**访问"电脑本机"的固定地址。
 - **末尾的 `/` 一定要留**，代码靠它拼相对路径。
 - 改完要**重新 Sync / Rebuild**，`BuildConfig` 才会更新。
@@ -52,12 +52,12 @@ backendUrl=http://172.29.21.49:3201/
 2. 在电脑上查局域网 IP：
    ```powershell
    ipconfig
-   # 找 "无线局域网适配器 WLAN" 下面的 IPv4 地址，比如 192.168.1.8
+   # 找 "无线局域网适配器 WLAN" 下面的 IPv4 地址，例如 192.168.x.x
    ```
-3. 先在**手机上用浏览器**打开 `http://172.29.21.49:3201/healthz`：
+3. 先在**手机上用浏览器**打开 `http://LAN_IP:3201/healthz`（把 `LAN_IP` 换成本机局域网 IPv4）：
    - 显示 `{"ok":true}` → 网络通了，可以继续；
    - 打不开 → 先解决网络：Windows 防火墙放行 3201 端口，或者确认后端是 `0.0.0.0` 而不是只绑了 `127.0.0.1`。
-4. `local.properties` 里写 `backendUrl=http://172.29.21.49:3201/`，Sync 后重新装 App。
+4. `local.properties` 里写 `backendUrl=http://LAN_IP:3201/`，Sync 后重新装 App。
 
 **不要在 `localhost` / `127.0.0.1` 上纠结**：那是手机自己，不是你的电脑。`10.0.2.2` 只在**模拟器**里有意义，真机上也是错的。
 

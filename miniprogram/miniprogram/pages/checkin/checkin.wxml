@@ -4,19 +4,22 @@
     <view class="g-desc" wx:if="{{goal.description}}">{{goal.description}}</view>
 
     <view class="field-label">实际时长（分钟）</view>
-    <input class="field" type="number" value="{{duration}}" bindinput="onDuration" />
+    <view class="duration-chips"><button wx:for="{{[15,30,45,60]}}" wx:key="*this" class="{{duration===item?'primary':''}}" data-minutes="{{item}}" bindtap="chooseDuration">{{item}}′</button></view><view class="stepper"><button data-step="-5" bindtap="stepDuration">−</button><input type="number" value="{{duration}}" bindinput="onDuration"/><button data-step="5" bindtap="stepDuration">＋</button><text>分钟</text></view>
 
-    <view class="field-label">证据（可选，文字）</view>
+    <view wx:if="{{durationNote}}" class="duration-note">{{durationNote}}</view>
+    <view class="field-label">留句话或图（可选）</view>
     <textarea class="field field--area" value="{{evidenceText}}" bindinput="onEvidence"
-              placeholder="今天做得怎么样？一句也行" maxlength="500" />
+              placeholder="今天做得怎么样？一句也行" maxlength="200" />
 
-    <view class="preview">
-      预计得分 <text class="preview__num">+{{previewPoints}}</text> 分
+    <view class="photos"><button bindtap="addPhoto" disabled="{{uploading || submitting}}">{{uploading?'上传中…':'加一张图'}}</button><image wx:if="{{photo}}" src="{{photo.path}}" mode="aspectFill"/></view><view class="error">{{error}}</view><view class="preview">
+      本次预计 <text class="preview__num">+{{previewPoints}}</text> 分
     </view>
   </view>
 
-  <button class="btn submit" bindtap="submit" disabled="{{submitting}}">
+  <button class="btn submit" bindtap="submit" disabled="{{submitting || uploading}}">
     {{submitting ? '提交中…' : '打卡'}}
   </button>
 </view>
 <view wx:elif="{{loading}}" class="empty">加载中…</view>
+
+<lizi-float />

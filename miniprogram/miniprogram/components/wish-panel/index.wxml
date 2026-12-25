@@ -1,0 +1,112 @@
+<view class="page">
+  <view class="wish-head">
+    <view><view class="hello">愿望单</view><view class="date-line">攒够分，换点真的</view></view>
+    <button wx:if="{{view==='mine'}}" bindtap="openForm">＋ 新建</button>
+  </view>
+  <view class="tabs">
+    <button class="{{view==='mine'?'on':''}}" data-view="mine" bindtap="switchView">🎁 我的</button>
+    <button class="{{view==='partner'?'on':''}}" data-view="partner" bindtap="switchView">🤝 ta 的</button>
+  </view>
+  <view wx:if="{{view==='mine'}}" class="paper-card wish-balance">
+    <view>可用积分<view class="balance-num">{{balance}}</view></view>
+    <view class="balance-yuan">≈ ¥{{balanceYuan}}<view>· 1 元 = 10 分</view></view>
+  </view>
+  <view wx:else class="date-line">只读查看搭档愿望，不显示余额或兑换记录。</view>
+  <view wx:if="{{loading}}" class="loading">加载中…</view>
+  <block wx:else>
+    <view class="section-title">▣ {{view==='mine'?'想要的东西':'ta 想要的东西'}}<text class="count">{{items.length}} 件</text></view>
+    <view wx:if="{{view==='mine' && items.length}}" class="swipe-tip">← 左划卡片，可修改 / 删除</view>
+    <view wx:if="{{!items.length}}" class="paper-card wish-empty">
+      <image class="empty-px" src="/assets/badge-purse.png" mode="aspectFit"/>
+      <view class="empty-title">{{view==='mine'?'愿望单还是空的':'ta 的愿望单还是空的'}}</view>
+      <view>{{view==='mine'?'把想买的东西放进来，填上真实价格，系统按 1 元 = 10 分换算':'等 ta 放上第一件想要的东西'}}</view>
+    </view>
+    <view wx:for="{{items}}" wx:key="id" class="wish-wrap">
+      <view wx:if="{{view==='mine'}}" class="swipe-actions">
+        <button data-id="{{item.id}}" bindtap="editWish">修改</button>
+        <button data-id="{{item.id}}" bindtap="deleteWish">删除</button>
+      </view>
+      <view class="paper-card wish-card" style="transform:translateX({{swipeId===item.id?swipeOffset:0}}px)"
+            data-id="{{item.id}}" bindtap="cardTap"
+            bindtouchstart="swipeStart" bindtouchmove="swipeMove" bindtouchend="swipeEnd" bindtouchcancel="swipeCancel">
+        <view class="wish-emoji">
+          <image wx:if="{{item.pixelIcon}}" class="wish-px" src="{{item.pixelIcon}}" mode="aspectFit"/>
+          <text wx:else>{{item.emoji}}</text>
+        </view>
+        <view class="wish-main">
+          <view>{{item.title}}</view>
+          <view class="wish-price">{{item.points_cost}} 分 <text>≈ ¥{{item.price_cny}}</text></view>
+          <view wx:if="{{item.description}}">{{item.description}}</view>
+          <view wx:if="{{item.cooldownMsg}}">{{item.cooldownMsg}}</view>
+        </view>
+        <button wx:if="{{view==='mine'}}" class="redeem {{item.redeemable?'primary':''}}"
+                data-id="{{item.id}}" catchtap="redeem" disabled="{{!item.redeemable}}">
+          {{item.redeemable?'兑换':item.cooldownMsg?'冷却中':'差 '+item.lack+' 分'}}
+        </button>
+      </view>
+    </view>
+
+    <view wx:if="{{view === 'mine' && redemptions.length}}" class="section-title">兑换记录</view>
+    <view wx:for="{{redemptions}}" wx:key="id" class="card red">
+      <view class="red__top">
+        <text class="red__title">{{item.item_emoji}} {{item.item_title}}</text>
+        <text class="chip">{{item.statusLabel}}</text>
+      </view>
+      <view class="red__meta">
+        <text class="chip chip--orange">−{{item.points_locked}} 分</text>
+        <text class="red__time">{{item.appliedAtText || item.applied_at}}</text>
+      </view>
+      <view class="red__actions">
+        <view wx:if="{{item.canCancel}}" class="red__link" bindtap="cancelRed" data-id="{{item.id}}">撤回（2小时内）</view>
+        <view wx:elif="{{item.status === 'confirmed'}}" class="red__expired">已过2小时撤回期</view>
+        <view wx:if="{{item.status === 'confirmed'}}" class="red__link" bindtap="doneRed" data-id="{{item.id}}">已收到</view>
+      </view>
+    </view>
+  </block>
+
+  <!-- 新建 / 编辑愿望 -->
+  <view wx:if="{{showForm}}" class="mask" bindtap="closeForm">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet__title">{{form.id ? '编辑愿望' : '新愿望'}}</view>
+      <input class="field" placeholder="名称（1–30 字）" value="{{form.title}}" data-field="title" bindinput="onField" />
+      <input class="field" placeholder="emoji（如 🎧）" value="{{form.emoji}}" data-field="emoji" bindinput="onField" />
+      <input class="field" type="digit" placeholder="参考价（元）" value="{{form.price_cny}}" data-field="price_cny" bindinput="onField" />
+      <input class="field" type="number" placeholder="积分价（默认 = 参考价×10）" value="{{form.points_cost}}" data-field="points_cost" bindinput="onField" />
+      <input class="field" type="number" placeholder="冷却天数（0 = 无）" value="{{form.cooldown_days}}" data-field="cooldown_days" bindinput="onField" />
+      <textarea class="field field--area" placeholder="描述（可选）" value="{{form.description}}" data-field="description" bindinput="onField" maxlength="300" />
+      <view wx:if="{{error}}" class="form__error">{{error}}</view>
+      <view class="sheet__actions">
+        <button class="btn btn--ghost" bindtap="closeForm">取消</button>
+        <button wx:if="{{form.id}}" class="btn btn--danger" bindtap="deleteEditing" disabled="{{saving}}">删除</button>
+        <button class="btn primary" bindtap="save" disabled="{{saving}}">{{form.id ? '保存' : '上架'}}</button>
+      </view>
+    </view>
+  </view>
+
+  <!-- 像素风兑换确认弹层 -->
+  <view wx:if="{{redeemModal}}" class="mask" bindtap="closeRedeem">
+    <view class="sheet" catchtap="noop">
+      <view class="sheet__title">确认兑换</view>
+      <view class="redeem-box">
+        <view class="wish-emoji">
+          <image wx:if="{{redeemModal.pixelIcon}}" class="wish-px" src="{{redeemModal.pixelIcon}}" mode="aspectFit"/>
+          <text wx:else>{{redeemModal.emoji}}</text>
+        </view>
+        <view class="redeem-info">
+          <view class="redeem-title">{{redeemModal.title}}</view>
+          <view class="redeem-cost">消耗 {{redeemModal.points_cost}} 分（≈ ¥{{redeemModal.price_cny}}）</view>
+        </view>
+      </view>
+      <view class="redeem-calc">
+        <view>当前可用：{{redeemModal.balanceBefore}} 分</view>
+        <view>锁定后剩余：{{redeemModal.balanceAfter}} 分</view>
+        <view class="date-line">兑换后将锁定积分；2 小时内可撤回退分。</view>
+      </view>
+      <view class="sheet__actions">
+        <button bindtap="closeRedeem" disabled="{{saving}}">再想想</button>
+        <button class="primary" bindtap="confirmRedeem" disabled="{{saving}}">{{saving ? '兑换中…' : '确认兑换'}}</button>
+      </view>
+    </view>
+  </view>
+</view>
+<modal-guard wx:if="{{showForm}}"/><modal-guard wx:if="{{redeemModal}}"/>

@@ -1,0 +1,47 @@
+<view class="chat-page" style="{{viewportStyle}}">
+  <view class="chat-head">
+    <view class="chat-who">
+      <text class="chat-avatar">{{partner ? (partner.avatar || '🐾') : '💬'}}</text>
+      <view>
+        <view class="chat-name">{{partner ? (partner.nickname || partner.username) : '搭档私聊'}}</view>
+        <view class="chat-sub">{{partner ? '实时互看，互相提醒' : '尚未配对'}}</view>
+      </view>
+    </view>
+    <button bindtap="load" disabled="{{loading}}">刷新</button>
+  </view>
+
+  <view wx:if="{{error}}" class="chat-err">{{error}}</view>
+
+  <scroll-view scroll-y class="chat-list" scroll-into-view="{{anchor}}" scroll-with-animation>
+    <view wx:if="{{loading}}" class="empty">加载中…</view>
+    <view wx:elif="{{!partner}}" class="empty">尚未配对，先在荔行添加搭档</view>
+    <block wx:else>
+      <view wx:if="{{messages.length && hasMore}}" class="older-wrap">
+        <button bindtap="older" disabled="{{loadingOlder}}">{{loadingOlder ? '加载中…' : '加载更早消息'}}</button>
+      </view>
+      <view wx:if="{{!messages.length}}" class="empty">还没聊过，跟 ta 说点什么吧。</view>
+      <block wx:for="{{messages}}" wx:key="domId">
+        <view wx:if="{{item.showTime}}" class="time-divider">{{item.timeText}}</view>
+        <view id="{{item.domId}}" class="msg-row {{item.mine?'me':'them'}}">
+          <view wx:if="{{!item.mine}}" class="msg-avatar">{{partner.avatar || '🐾'}}</view>
+          <view class="bubble-wrap">
+            <view class="bubble {{item.mine?'bubble--me':'bubble--them'}}">
+              <text selectable>{{item.content}}</text>
+            </view>
+            <view wx:if="{{item.mine && item.state==='sending'}}" class="msg-state">发送中…</view>
+            <view wx:elif="{{item.mine && item.state==='failed'}}" class="msg-state err" data-local-id="{{item.localId}}" bindtap="retry">发送失败 · 点此重试</view>
+          </view>
+        </view>
+      </block>
+      <view id="chat-bottom" class="chat-bottom-anchor"/>
+    </block>
+  </scroll-view>
+
+  <view wx:if="{{partner}}" class="composer" style="{{composerStyle}}">
+    <textarea class="composer-input" value="{{text}}" bindinput="input"
+              bindfocus="onInputFocus" bindblur="onInputBlur" bindkeyboardheightchange="onKeyboardHeightChange"
+              maxlength="2000" auto-height cursor-spacing="28" adjust-position="{{false}}" placeholder="给 ta 发条消息…"/>
+    <button class="primary send-btn" bindtap="send" disabled="{{busy || !text}}">发</button>
+  </view>
+</view>
+<lizi-float wx:if="{{!keyboardOpen}}"/>

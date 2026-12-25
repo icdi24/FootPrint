@@ -14,6 +14,7 @@
       <view class="ov-label">连续</view>
     </view>
   </view>
+  <view class="home-actions"><button size="mini" bindtap="goSchedule">日程</button><button size="mini" bindtap="goOrchard">果园</button><button size="mini" bindtap="goPartner">荔行/小组</button></view>
 
   <view wx:if="{{loading}}" class="empty">加载中…</view>
 
@@ -33,12 +34,12 @@
           <text wx:if="{{item.weekly}}" class="chip chip--blue">本周 {{item.weekly.done}}/{{item.weekly.need}}</text>
         </view>
       </view>
-      <view class="todo__btn" bindtap="quickCheckin" data-id="{{item.goal.id}}">完成</view>
+      <view class="todo__btn" bindtap="goCheckin" bindtouchstart="startHold" bindtouchmove="moveHold" bindtouchend="cancelHold" bindtouchcancel="cancelHold" data-id="{{item.goal.id}}">完成</view>
     </view>
 
     <!-- 已完成 -->
     <view wx:if="{{doneToday.length}}" class="section-title">今日已打卡</view>
-    <view wx:for="{{doneToday}}" wx:key="goal.id" class="card todo todo--done">
+    <view wx:for="{{doneToday}}" wx:key="goal.id" class="card todo todo--done" bindlongpress="revokeCheckin" data-checked="{{item.checked}}">
       <view class="todo__top">
         <text class="todo__emoji">{{item.goal.emoji}}</text>
         <text class="todo__title">{{item.goal.title}}</text>
@@ -61,3 +62,5 @@
     </view>
   </block>
 </view>
+
+<lizi-float />

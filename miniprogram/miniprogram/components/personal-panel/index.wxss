@@ -1,0 +1,32 @@
+@import "../../assets/mobile-paper.wxss";
+:host{font:12px/22px FootprintPixel,monospace;color:#46382b}
+.hint,.meta{color:#6e5c46;font-size:11px}
+.hint{padding:10px 0;line-height:20px}
+.notice{color:#2e6228;background:#e2efda;border:2px solid #3f7c37;padding:8px;margin:8px 0;font-size:11px;word-break:break-all}
+.export-tip{color:#6b452c;background:#fbedd5;border:2px solid #c9a875;padding:8px;margin:8px 0;font-size:11px;line-height:18px;word-break:break-word}
+.export-actions{flex-wrap:wrap;margin:10px 0 4px}
+.export-actions button{flex:1 1 auto;min-width:96px;font-size:11px;padding:6px 8px}
+.full{display:block;white-space:pre-wrap;line-height:24px;padding:10px 0}
+.actions{display:flex;gap:8px;margin:14px 0}
+.actions button{flex:1;padding:6px 3px}
+.editor{box-sizing:border-box;width:100%;height:200px;border:2px solid #c9a875;background:#fffdf6;padding:10px;margin:10px 0;font:inherit}
+input{border:2px solid #c9a875;padding:8px;margin:8px 0;background:#fffdf6}
+.profile-block{border-bottom:2px dashed #d8b886;padding:12px 0}
+.profile-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.toggle-row{display:flex;gap:14px;align-items:center;border-bottom:2px dashed #d8b886;padding:14px 0}
+.toggle-row>view{flex:1}
+button.switch{width:48px;flex:none;height:28px;padding:3px;background:#d8c9a6;box-shadow:none}
+button.switch view{width:16px;height:16px;background:#fffdf6;border:1px solid #6b452c}
+button.switch.on{background:#3f7c37}
+button.switch.on view{transform:translateX(20px)}
+.status-prev{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:14px}
+.status-ico{font-size:24px}
+.st-group{margin:8px 0}
+.st-grid{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.st-btn{font-size:11px;padding:4px 8px}
+.hist-row{border:2px solid #e4d0a9;background:#fffdf6;padding:8px;margin:6px 0;font-size:11px}
+.cfg-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cfg-row input{width:96px;text-align:right;margin:4px 0}
+.cfg-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}
+.cfg-cell{display:flex;flex-direction:column;font-size:10px}
+.cfg-cell input{width:100%;box-sizing:border-box;padding:4px;margin:2px 0;text-align:center}

@@ -13,7 +13,6 @@ import me.footprint.app.net.AppUsage
 import me.footprint.app.net.ChatMessage
 import me.footprint.app.net.ChatPartner
 import me.footprint.app.net.ChatWebSocket
-import me.footprint.app.net.HomeResponse
 import me.footprint.app.net.HallState
 import me.footprint.app.net.PairStatus
 import me.footprint.app.net.PairInviteResult
@@ -75,6 +74,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _loggedIn = MutableStateFlow(Session.isLoggedIn(app))
     val loggedIn: StateFlow<Boolean> = _loggedIn.asStateFlow()
 
+    /** 会话代数：登录、登出或直接切换账号都会递增，供 ParityScreen 等按会话重置状态 */
+    val sessionGeneration: StateFlow<Long> = Session.generationFlow
+
+    private fun scheduleKey(): ParitySessionKey {
+        val token = Session.token(getApplication())
+        return ParitySessionKey(token != null, Session.generation, token)
+    }
+
+    internal val schedule = ParitySessionController(scheduleKey(), onUnauthorized = ::expireLocalSession)
+
+    /** 切页不能取消已送出的完成或撤销，否则服务端已写入，客户端却拿不到回执。 */
+    internal fun runSchedule(key: ParitySessionKey, action: suspend ParitySessionController.() -> Unit) {
+        viewModelScope.launch {
+            if (key == schedule.sessionKey && key.generation == Session.generation) schedule.action()
+        }
+    }
+
     private val _myName = MutableStateFlow(Session.username(app).orEmpty())
     val myName: StateFlow<String> = _myName.asStateFlow()
 
@@ -102,20 +118,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _loadError = MutableStateFlow<String?>(null)
     val loadError: StateFlow<String?> = _loadError.asStateFlow()
 
-    /** 首页聚合单独的错误态：Web 首页有「😿 + 重试」，不能静默吞掉 */
-    private val _homeError = MutableStateFlow<String?>(null)
-    val homeError: StateFlow<String?> = _homeError.asStateFlow()
+    private val homeState = HomeState({ Session.generation }, Api::getHome, Api::revoke, ::expireLocalSession)
+    val home = homeState.home
+    val homeError = homeState.error
 
-    fun retryHome() {
-        _homeError.value = null
-        refreshAll()
+    fun retryHome() = reloadHome(Session.generation, changed = false)
+
+    internal fun reloadHome(generation: Long, changed: Boolean = true) {
+        val token = Session.token(getApplication()) ?: return
+        viewModelScope.launch { homeState.load(token, generation, changed) }
+    }
+
+    internal fun revokeCheckin(generation: Long, id: Long, onResult: (String?) -> Unit) {
+        val token = Session.token(getApplication()) ?: return
+        viewModelScope.launch { homeState.revokeCheckin(token, generation, id, onResult) }
     }
 
     // ---------------- 打卡 / 积分（与 Web 版同一套后端） ----------------
-
-    /** 首页聚合数据：余额、连续天数、今日待办、小目标、对方今日打卡 */
-    private val _home = MutableStateFlow<HomeResponse?>(null)
-    val home: StateFlow<HomeResponse?> = _home.asStateFlow()
 
     /** 打卡进行中（防止连点） */
     private val _checkinBusy = MutableStateFlow<Long?>(null)
@@ -148,9 +167,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun connectChatWs() {
         val token = Session.token(getApplication()) ?: return
+        val reqGen = Session.generation
         chatWs?.disconnect()
         chatWs = ChatWebSocket(
             onMessage = { m, unread ->
+                if (Session.generation != reqGen) return@ChatWebSocket
                 val list = _chatMessages.value
                 if (list.none { it.id == m.id }) {
                     _chatMessages.value = list + m
@@ -171,9 +192,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             },
             onAuthFailed = {
-                Session.clear(getApplication())
-                _loggedIn.value = false
-                _chatUnread.value = 0
+                if (Session.generation == reqGen) {
+                    expireLocalSession()
+                }
             },
         )
         chatWs?.connect(token)
@@ -188,9 +209,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      *  对齐 Web：打开聊天即向服务端标记已读，且不要把未读数写回红点。 */
     fun loadChat() {
         val token = Session.token(getApplication()) ?: return
+        val reqGen = Session.generation
         viewModelScope.launch {
             try {
                 val r = Api.getChat(token)
+                if (Session.generation != reqGen) return@launch
                 _chatPartner.value = r.partner
                 _chatMessages.value = r.messages
                 _chatLoaded.value = true
@@ -427,6 +450,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        // 后台上报也可能因 401 清掉 Session。
+        viewModelScope.launch {
+            sessionGeneration.collect {
+                if (_loggedIn.value && !Session.isLoggedIn(app)) clearLocalAccount()
+            }
+        }
         // 冷启动时若已登录（上次会话留存），也要把 WS 连上并拉一次未读
         if (_loggedIn.value) {
             connectChatWs()
@@ -461,6 +490,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     Session.saveToken(getApplication(), token)
                     Session.saveUsername(getApplication(), name)
                 }
+                clearAccountCaches()
                 _myName.value = resp.user?.username ?: name
                 _loggedIn.value = true
                 _register.value = RegisterState()
@@ -490,6 +520,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     Session.saveToken(getApplication(), token)
                     Session.saveUsername(getApplication(), name)
                 }
+                clearAccountCaches()
                 _myName.value = resp.user?.username ?: name
                 _loggedIn.value = true
                 _login.value = _login.value.copy(busy = false, error = null)
@@ -513,6 +544,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val resp = Api.demoLogin(slot) { token ->
                     Session.saveToken(getApplication(), token)
                 }
+                clearAccountCaches()
                 val name = resp.user?.username.orEmpty()
                 if (name.isNotEmpty()) Session.saveUsername(getApplication(), name)
                 _myName.value = name
@@ -530,30 +562,47 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 清空与当前账号绑定的内存缓存（切号或登出前调用，避免旧账号数据短暂残留） */
+    private fun clearAccountCaches() {
+        _mine.value = null
+        _partner.value = null
+        _syncNote.value = null
+        homeState.clear()
+        schedule.syncSession(scheduleKey())
+        _refreshing.value = false
+        _checkinBusy.value = null
+        _toast.value = null
+        _loadError.value = null
+        _pairStatus.value = null
+        _chatMessages.value = emptyList()
+        _chatUnread.value = 0
+        _chatPartner.value = null
+        _chatLoaded.value = false
+        _hall.value = null
+    }
+
+    private fun expireLocalSession() {
+        Session.clear(getApplication())
+        clearLocalAccount()
+    }
+
+    private fun clearLocalAccount() {
+        disconnectChatWs()
+        _loggedIn.value = false
+        _myName.value = ""
+        clearAccountCaches()
+    }
+
     fun logout() {
         // 对齐 Web：先通知服务端销毁会话与 WS（token 要在 clear 前取），失败也不阻塞本地清理
         val token = Session.token(getApplication())
         if (token != null) {
             viewModelScope.launch { Api.logout(token) }
         }
-        Session.clear(getApplication())
-        disconnectChatWs()
-        _loggedIn.value = false
-        _myName.value = ""
-        _mine.value = null
-        _partner.value = null
-        _syncNote.value = null
-        _home.value = null
-        _homeError.value = null
-        _pairStatus.value = null
+        expireLocalSession()
         _login.value = LoginState()
         _register.value = RegisterState()
         _authMode.value = null
-        _chatMessages.value = emptyList()
-        _chatUnread.value = 0
-        _chatPartner.value = null
-        _chatLoaded.value = false
-        _hall.value = null
     }
 
     /** 改用户名（对齐 Web me.js changeUsername → PATCH /api/me） */
@@ -577,6 +626,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** 回到前台时调用：先补报（节流 60 秒），再刷新两侧数据 */
     fun refreshAll() {
         if (!_loggedIn.value) return
+        val reqGen = Session.generation
         viewModelScope.launch {
             _refreshing.value = true
             _loadError.value = null
@@ -585,6 +635,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
             // 1. 上报（进前台上报一次；失败只留标记，不弹窗不阻塞）
             val outcome = UsageReporter.reportNow(getApplication())
+            if (Session.generation != reqGen) return@launch
             _syncNote.value = when (outcome) {
                 is UsageReporter.Outcome.Reported -> null
                 UsageReporter.Outcome.Skipped -> null
@@ -601,13 +652,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
             // 3. 对方数据
             val token = Session.token(getApplication())
-            if (token != null) {
+            if (token != null && Session.generation == reqGen) {
                 try {
-                    _partner.value = Api.getPartner(token)
+                    val partnerResp = Api.getPartner(token)
+                    if (Session.generation != reqGen) return@launch
+                    _partner.value = partnerResp
                 } catch (e: ApiException) {
+                    if (Session.generation != reqGen) return@launch
                     if (e.code == 401) {
-                        Session.clear(getApplication())
-                        _loggedIn.value = false
+                        expireLocalSession()
+                        _refreshing.value = false
+                        return@launch
                     } else if (e.code == 404) {
                         // 还没有搭档，属于正常情况，不算错误
                         _partner.value = null
@@ -615,46 +670,37 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         _loadError.value = e.message
                     }
                 } catch (e: Exception) {
+                    if (Session.generation != reqGen) return@launch
                     _loadError.value = e.message ?: "加载失败"
                 }
 
                 // 4. 首页聚合（打卡/积分）。失败要能重试，不能静默（对齐 Web 首页错误态）
-                try {
-                    _home.value = Api.getHome(token)
-                    _homeError.value = null
-                } catch (e: ApiException) {
-                    if (e.code == 401) {
-                        Session.clear(getApplication())
-                        _loggedIn.value = false
-                    } else {
-                        _homeError.value = e.message
-                    }
-                } catch (e: Exception) {
-                    _homeError.value = e.message ?: "加载失败"
-                }
+                homeState.load(token, reqGen)
             }
 
-            _refreshing.value = false
+            if (Session.generation == reqGen) {
+                _refreshing.value = false
+            }
         }
     }
 
     /** 给某个日常目标打卡；成功后自动刷新首页与流水 */
     fun checkin(goalId: Long, durationMin: Int?, evidenceText: String?, evidenceId: Long? = null) {
+        val generation = Session.generation
         val token = Session.token(getApplication()) ?: return
         if (_checkinBusy.value != null) return
         _checkinBusy.value = goalId
         viewModelScope.launch {
             try {
                 val r = Api.checkin(token, goalId, durationMin, evidenceText, evidenceId)
+                if (generation != Session.generation) return@launch
                 val bonus = if (r.bonuses.isNotEmpty()) "（${r.bonusText()}）" else ""
                 _toast.value = "打卡成功，+${r.points} 分已入账$bonus"
                 refreshAll()
-            } catch (e: ApiException) {
-                _toast.value = e.message ?: "打卡失败"
             } catch (e: Exception) {
-                _toast.value = e.message ?: "打卡失败"
+                if (generation == Session.generation) _toast.value = e.message ?: "打卡失败"
             } finally {
-                _checkinBusy.value = null
+                if (generation == Session.generation) _checkinBusy.value = null
             }
         }
     }

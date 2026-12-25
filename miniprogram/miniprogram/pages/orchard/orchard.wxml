@@ -1,0 +1,40 @@
+<view class="page">
+  <orchard-banner done="{{stats.done || 0}}" total="{{stats.total || 0}}" pending="{{(stats.total || 0) - (stats.done || 0)}}" date-label="{{date}}" />
+  <view class="toolbar">
+    <text class="toolbar-title">果园 · {{date}} · {{stats.done || 0}} / {{stats.total || 0}}</text>
+    <view class="toolbar-actions">
+      <button size="mini" bindtap="load" disabled="{{busy}}">刷新</button>
+      <button wx:if="{{canUndoLast}}" size="mini" bindtap="undoLast" disabled="{{busy}}">撤销上一步</button>
+    </view>
+  </view>
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <view wx:for="{{items}}" wx:key="id" class="card">
+    <view class="title">{{item.title}}</view>
+    <view class="meta-time">{{item.time}} · {{item.done?'已完成':'待完成'}}</view>
+    <view wx:if="{{!item.done || item.canUndo}}" class="card-actions">
+      <button wx:if="{{!item.done}}" size="mini" bindtap="action" data-id="{{item.id}}" data-action="segment" disabled="{{busy}}">完成本块</button>
+      <button wx:if="{{!item.done && item.wholeAllowed}}" size="mini" bindtap="action" data-id="{{item.id}}" data-action="whole" disabled="{{busy}}">完成整项待办</button>
+      <button wx:if="{{item.done && item.canUndo}}" size="mini" bindtap="action" data-id="{{item.id}}" data-action="undo" disabled="{{busy}}">撤销</button>
+      <button wx:if="{{!item.done && item.canReturn}}" size="mini" bindtap="action" data-id="{{item.id}}" data-action="return" disabled="{{busy}}">退回手牌</button>
+    </view>
+  </view>
+  <view wx:if="{{!loading && !items.length}}" class="empty">当天没有日程</view>
+  <view wx:if="{{yesterdayPending.length}}" class="section-title">昨日待处理 · {{yesterdayPending.length}}</view>
+  <view wx:for="{{yesterdayPending}}" wx:key="id" class="card">
+    <view class="title">{{item.title}}</view>
+    <view class="meta-time">{{item.time}} · 昨日待处理</view>
+    <view class="card-actions">
+      <button size="mini" bindtap="action" data-id="{{item.id}}" data-action="segment" disabled="{{busy}}">完成本块</button>
+      <button wx:if="{{item.canReturn}}" size="mini" bindtap="action" data-id="{{item.id}}" data-action="return" disabled="{{busy}}">退回手牌</button>
+    </view>
+  </view>
+  <view wx:if="{{returned.length}}" class="section-title">退回记录 · {{returned.length}}</view>
+  <view wx:for="{{returned}}" wx:key="id" class="card">
+    <view class="meta-time">{{item.title}} · {{item.stateText}}</view>
+    <view wx:if="{{item.canQuickPlace}}" class="card-actions">
+      <button size="mini" bindtap="quickPlace" data-id="{{item.id}}" disabled="{{busy || !item.nextSlotText}}">{{item.nextSlotText ? ('排到 ' + item.nextSlotText + ' →') : '暂无空档'}}</button>
+    </view>
+  </view>
+</view>
+<lizi-float />

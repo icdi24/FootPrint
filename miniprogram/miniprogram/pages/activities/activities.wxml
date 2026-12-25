@@ -1,0 +1,16 @@
+<view class="page">
+  <view wx:if="{{loading}}" class="empty">加载中…</view>
+  <view wx:if="{{error}}" class="error">{{error}} <text bindtap="load">重试</text></view>
+  <view wx:if="{{!loading && !activities.length && !error}}" class="empty">📚<view>暂时没有进行中的活动</view></view>
+  <view wx:for="{{activities}}" wx:key="id" class="hall-card">
+    <view class="hall-card-head"><text class="hall-avatar">{{item.emoji || '📚'}}</text><view class="hall-who"><view class="hall-nick">{{item.title}}</view><view class="hall-time">{{item.dateText}} · {{item.pointsReward}} 积分 · {{item.memberCount}} 人参加</view></view><text wx:if="{{item.joined}}" class="badge {{item.myCheckin.status}}">{{item.statusText}}</text></view>
+    <view wx:if="{{item.description}}" class="hall-note">{{item.description}}</view>
+    <view wx:if="{{item.myCheckin.status==='rejected' && item.myCheckin.reason}}" class="error">驳回理由：{{item.myCheckin.reason}}</view>
+    <button wx:if="{{!item.joined}}" class="action" data-id="{{item.id}}" bindtap="join" disabled="{{busy}}">参加活动</button>
+    <button wx:elif="{{!item.myCheckin || item.myCheckin.status==='rejected'}}" class="action" data-id="{{item.id}}" bindtap="open" disabled="{{busy}}">{{item.myCheckin?'重新打卡':'去打卡'}}</button>
+  </view>
+  <view wx:if="{{editor}}" class="backdrop" bindtap="close"></view>
+  <view wx:if="{{editor}}" class="sheet"><view class="title">活动打卡</view><view>{{editor.emoji}} {{editor.title}}</view><view class="hall-time">活动打卡 · 通过后 +{{editor.pointsReward}} 校园积分</view><view class="hall-note">打卡证据（文字或图片至少一个）</view><textarea maxlength="500" value="{{evidenceText}}" bindinput="input" placeholder="说说你做了什么，或附上照片"/><view class="photos"><image wx:for="{{photos}}" wx:key="id" src="{{item.path}}" mode="aspectFill"/><button bindtap="addPhoto" disabled="{{busy}}">加一张图</button></view><view wx:if="{{error}}" class="error">{{error}}</view><button class="action" bindtap="submit" disabled="{{busy}}">提交打卡</button><button bindtap="close" disabled="{{busy}}">取消</button></view>
+</view>
+
+<lizi-float />
