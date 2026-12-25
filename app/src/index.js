@@ -143,7 +143,7 @@ async function main() {
       if (/\.(html|js|css)$/i.test(filePath)) {
         res.setHeader('Cache-Control', 'public, no-cache');
       } else {
-        res.setHeader('Cache-Control', 'public, max-age=1h');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
       }
     },
   }));

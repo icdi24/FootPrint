@@ -21,6 +21,8 @@ services:
     environment:
       - PORT=3000
       - DATA_DIR=/app/data
+      - CONTROL_DIR=/app/control
+      - FOOTPRINT_CONTROL_TOKEN=${FOOTPRINT_CONTROL_TOKEN:?请配置独立的控制令牌，至少 32 字符}
       - DATABASE_URL=postgres://postgres:${POSTGRES_PASSWORD}@db:5432/footprint
       # 统一调用 DeepSeek 官方 API，密钥只在服务器 .env，compose 注入容器，不下发到 Web/Android
       - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:?请在 .env 里设置 DEEPSEEK_API_KEY}
@@ -29,6 +31,7 @@ services:
       - AI_BASE_URL=${AI_BASE_URL:-}
     volumes:
       - ./runtime/data:/app/data
+      - ./runtime/control:/app/control
     depends_on:
       db:
         condition: service_healthy

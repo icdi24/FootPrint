@@ -944,6 +944,12 @@ async function openRuntimeDb(connString) {
   try {
     const result = await pool.query("SELECT value FROM settings WHERE key='cutover_schema'");
     if (result.rows[0]?.value !== '1') throw new Error('需要显式离线迁移，禁止正常启动时隐式建表');
+    // 发布过的旧排程库也写入过标记 1，但缺少学院来源列。先验证真实查询能解析，再开放端口。
+    try { await pool.query('SELECT activity_id FROM todos LIMIT 0'); }
+    catch (error) {
+      if (error.code !== '42703' && error.code !== '42P01') throw error;
+      throw new Error('缺少 todos.activity_id，需先显式离线迁移', { cause: error });
+    }
     return makeDb(pool);
   } catch (error) { await pool.end(); throw error; }
 }

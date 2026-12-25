@@ -186,6 +186,8 @@
 
 ### 起服务
 
+先按 [修订 B 离线候选](docs/部署运维/修订B离线候选.md) 准备服务独占的控制目录、至少 32 字符的随机令牌和离线迁移。Compose 将 runtime/control 挂到 /app/control，控制端口仅容器回环可见。旧库即使已有 cutover_schema=1 也可能缺 todos.activity_id，启动会拒绝，不能用改标记或清 HOLD 修复。以下启动命令只适用于已获准 RUNNING 的实例。
+
 方式一，Docker：
 
 ```bash
@@ -209,6 +211,8 @@ npm start
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
+| CONTROL_DIR | app/control | 持久化维护状态与进程锁，迁移时显式指定 |
+| FOOTPRINT_CONTROL_TOKEN | 必填 | 控制端独立令牌，不进仓库 |
 | PORT | 3000 | 监听端口 |
 | DATABASE_URL | 本地默认串 | PostgreSQL 连接串 |
 | DATA_DIR | app/data | 备份、日志、上传图片 |
@@ -251,6 +255,7 @@ npm start
 | Docker 起全套 | docker compose up -d |
 | 健康检查 | curl localhost:3000/healthz |
 | 学院打卡回归 | 另建全新本地空库，设置 CAMPUS_TEST_DATABASE_URL（127.0.0.1，库名 campus_test_ 加数字），运行 node app/scripts/check-activity-evidence.js。加 --browser 可用外部 Playwright 和本机 Chrome 验证两种 Web 布局 |
+| 旧库升级与回读 | 设置 CUTOVER_PG_BIN 指向 PG17 的 bin 目录，运行 node app/scripts/check-release-rehearsal.js。脚本在临时目录新建集群和两个合成库，保留本地日志与备份。 |
 | 主线 Web 整合回归 | 另建全新本地空库，设置 INTEGRATION_TEST_DATABASE_URL（127.0.0.1，库名 main_prep_test_ 加数字），运行 node app/scripts/check-main-web-integration.js（可选 `--evidence-dir` 输出 JSON 报告）；覆盖备案七文件、日程六文件、harvest/unschedule 与学院事务/重复打卡 409 |
 | 学院审计回归 | 仅限独立本机空库，设置 CAMPUS_TEST_DATABASE_URL（127.0.0.1，库名 campus_test_ 加数字），运行 node app/scripts/check-campus-audit.js。脚本初始化测试数据并注入失败约束，每次使用新库 |
 | 库表与文档校验 | cd app && npm run check:schema-doc |

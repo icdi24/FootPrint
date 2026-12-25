@@ -18,7 +18,7 @@
 
 日志 append 成功但 DB 回滚后，再次清理不得追加同代不同意图或返回成功：保持未决日志，先由受审恢复流程重放原意图，之后才能按新代次清理。进程崩溃遗留日志锁不可按年龄清理，须证明原持有者退出并检查未决意图；日志冲突必须人工裁决，测试通过不构成恢复写权限授权。
 
-显式迁移：设置 DATABASE_URL 和 FOOTPRINT_OFFLINE_MIGRATION=1 后执行 `node app/scripts/migrate-cutover.js`。必须事先隔离其他写者并备份；普通启动只校验版本标记。运行授权文件只可由负责人在离线恢复验证、唯一实例与屏障解除审定后写入 `{ "version": 1, "state": "RUNNING" }`；遗留 instance.lock 只能在证明原进程已退出后处理。没有自动 resume 接口。
+显式迁移：设置 DATABASE_URL 和 FOOTPRINT_OFFLINE_MIGRATION=1 后执行 `node app/scripts/migrate-cutover.js`。必须事先隔离其他写者并备份；普通启动校验版本标记和 todos.activity_id 可读性。运行授权文件只可由负责人在离线恢复验证、唯一实例与屏障解除审定后写入 `{ "version": 1, "state": "RUNNING" }`；遗留 instance.lock 只能在证明原进程已退出后处理。没有自动 resume 接口。
 
 迁移 CLI 与恢复 CLI 还必须有明确可读的 CONTROL_DIR 控制状态，且为 MAINTENANCE 或 QUIESCENT；缺失、损坏、RUNNING、DRAINING、HOLD 均拒绝。共享 write-guard 同时对 openDb、备份、恢复、删除日志重放及清理实施内存/持久 HOLD 否决，不能仅通过 FOOTPRINT_OFFLINE_MIGRATION 绕过。没有配置控制面的既有嵌入调用仍兼容，但如存在默认 app/control/maintenance.json 则读取检查；该兼容范围不代表生产入口获准。HOLD 解决需单独受审，不能为跑迁移擅自改状态文件。
 

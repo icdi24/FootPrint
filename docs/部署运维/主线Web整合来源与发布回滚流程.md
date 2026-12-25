@@ -100,7 +100,7 @@
    - 四处页面同时保留 `粤ICP备2026202660号` 与 `粤公网安备44122302000094号` 链接；
    - `/index.html` 与 `/web/index.html` 同时存在 `activity-evidence.css` 与 `activity-evidence.js`。
 3. **日程六文件回读**：逐一 `GET` `/css/schedule-rpg.css`、`/js/api.js`、`/js/pages/home.js`、`/js/schedule-engine.js`、`/web/api.js`、`/web/schedule-panel.js`，确认 HTTP 200 且 SHA-256 与 `manifest.json` 一致。
-4. **缓存头与 304 核验**：HTML/JS/CSS 返回 `Cache-Control: public, no-cache` + `ETag`（带 `If-None-Match` 返回 `304`）；`/assets/icons/beian.png` 返回 `max-age=1h` + `ETag`。
+4. **缓存头与 304 核验**：HTML/JS/CSS 返回 `Cache-Control: public, no-cache` + `ETag`（带 `If-None-Match` 返回 `304`）；`/assets/icons/beian.png` 返回 `max-age=3600` + `ETag`。
 5. **只读页面与合成账号冒烟**：核对桌面与手机游客只读视图加载无 `pageerror`；如环境允许合成测试账号，抽检日程 `revision` 校验、收荔/撤销、`unschedule` 及学院活动页渲染。
 
 ### 4.3 回滚流程
