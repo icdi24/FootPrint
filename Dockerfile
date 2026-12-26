@@ -1,8 +1,10 @@
-FROM node:22-alpine
+ARG NODE_IMAGE=node:22-alpine
+FROM ${NODE_IMAGE}
 WORKDIR /app
-COPY app/package.json ./
-RUN npm install --omit=dev
-COPY app/ ./
+COPY app/package.json app/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+COPY app/src/ ./src/
+COPY app/scripts/ ./scripts/
 COPY public/ /public/
 ENV PORT=3000 \
     DATA_DIR=/app/data
