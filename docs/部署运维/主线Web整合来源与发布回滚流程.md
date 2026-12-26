@@ -80,29 +80,23 @@
    - 在干净本地仓库执行 `git fetch origin main` 并核对目标提交完整 40 位 SHA（`TARGET_SHA`）与评审通过的候选 SHA 完全一致。
    - 确认 `git diff --name-only <prev_prod_sha>..$TARGET_SHA` 仅包含预期变更，无 `.env`、密钥、APK、`data/`、`sites/`。
 2. 按[镜像预检](../../tools/image/README.md)执行 `node tools/image/prepare.js "$TARGET_SHA"`，使用输出目录中的 `context/` 构建。保存 `context.tar` 和外置 `manifest.json`，核对 commit、tarSha256、sourceSha256 及 files 内静态资源的字节数与 SHA-256。另存受审 Compose 配置、控制脚本、基础镜像摘要和构建镜像 ID。离线预览包只供检查。
-3. 发布前按[受控发布检查](../../deploy/README.md)依次核实维护入口、排空、停写、备份恢复、离线迁移和启动授权。遇 HOLD 或未决任务停止操作。保持回环端口与持久卷，禁止覆盖服务器配置。
+3. 单独审核运行配置。仓库默认 Compose 含本地构建和自动重启策略，发布时须绑定已验证的镜像 ID，禁用重建、自动重启和故障转移。逐项核实服务标签、端口、全部挂载与写者清单。脚本只抽查部分绑定。
+4. 按[受控发布检查](../../deploy/README.md)核实维护入口、排空、停写、备份恢复、离线迁移和启动授权。控制面与磁盘两次读取都要核实。遇 HOLD、未决任务、异常锁或状态不一致时立即停止。两次采样不能证明所有写者持续离线，须另存停写证据。
 
-### 4.2 发布后回读校验（Readback Verification）
+### 4.2 放流前回读
 
-新实例获准启动后，外部入口继续维护。放流前按顺序完成字节级与接口级回读：
+新实例获准启动后，外部入口仍保持维护。以下各项均通过且负责人确认后才能恢复流量。无合成账号、证据缺失或验证失败时保持维护，记录阻塞原因。
 
-1. **健康检查**：`GET /healthz` 返回 HTTP 200 `{"ok":true}`。
-2. **备案七文件回读**：逐一 `GET` `/assets/icons/beian.png`、`/index.html`、`/web/index.html`、`/school.html`、`/js/pages/auth.js`、`/css/app.css`、`/web/styles.css`：
-   - 全部 HTTP 200，下载字节 SHA-256 与构建 `manifest.json` 逐项一致；
-   - `beian.png` 为 `1403 B` / `8dfecad0dfcb...`；
-   - 四处页面同时保留 `粤ICP备2026202660号` 与 `粤公网安备44122302000094号` 链接；
-   - `/index.html` 与 `/web/index.html` 同时存在 `activity-evidence.css` 与 `activity-evidence.js`。
-3. **日程六文件回读**：逐一 `GET` `/css/schedule-rpg.css`、`/js/api.js`、`/js/pages/home.js`、`/js/schedule-engine.js`、`/web/api.js`、`/web/schedule-panel.js`，确认 HTTP 200 且 SHA-256 与 `manifest.json` 一致。
-4. **缓存头与 304 核验**：HTML/JS/CSS 返回 `Cache-Control: public, no-cache` + `ETag`（带 `If-None-Match` 返回 `304`）；`/assets/icons/beian.png` 返回 `max-age=3600` + `ETag`。
-5. **只读页面与合成账号冒烟**：核对桌面与手机游客只读视图加载无 `pageerror`；如环境允许合成测试账号，抽检日程 `revision` 校验、收荔/撤销、`unschedule` 及学院活动页渲染。
+1. 核实实例与镜像身份，确认 `GET /healthz` 返回 200 和 `{"ok":true}`。按[受控发布检查第 4 节](../../deploy/README.md)用专用合成账号登录并执行 `--check-running`，核验匿名日程 401、登录态日程 200、日期、blocks、pool、学院列表及检查前后的控制状态。令牌不得写入命令行和报告。
+2. 对照 `manifest.assets` 逐个 GET 本版 15 项资源，包括备案 7 项、日程 6 项和 `/css/activity-evidence.css`、`/js/activity-evidence.js`。每项均须 200，字节数和 SHA-256 与 `manifest.files` 中对应的 `public/` 条目一致。HTML、JS、CSS 须返回 `public, no-cache`，备案图标须返回 `public, max-age=3600`。逐项核对 ETag，用原 ETag 发起条件请求并确认 304。
+3. 检查桌面和手机游客页面无脚本错误。桌面、手机、学院和登录四入口均需保留粤ICP备2026202660号与粤公网安备44122302000094号及跳转。两个首页都要加载学院凭证样式和脚本。
+4. 在批准的测试范围用隔离合成数据复验日程版本冲突、收荔与撤销、退回任务池、学院凭证图片、审核与积分账本。仅保留脱敏请求状态、账本差额和摘要。
 
 ### 4.3 回滚流程
 
-按变更级别严格区分两类回滚，**禁止跳过数据库屏障直接回退到旧可写代码**：
-
-1. **纯静态应急回滚（仅涉及 `public/` 静态文件）**：
-   - 发布前将原容器/宿主机对应静态文件连同 `manifest.json` 与 `rollback.py` 备份至版本化目录（例如 `/opt/footprint/static-releases/<date>-<sha>-<tag>/`）。
-   - 回滚前先跑 `rollback.py --check` 确认目标容器 ID 与备份 SHA-256 吻合，获批后原子覆盖回原文件并移除新增未引用资源（如回滚备案页脚时先恢复 6 个文本文件、确认无引用再删 `beian.png`），随后重跑 4.2 回读核对 SHA-256 与 `304`。
+1. **纯静态应急回滚**仅适用于静态资源且旧版仍兼容当前接口的情况。
+   - 发布前独立保存目标旧版原件、文件清单、摘要、容器标识和已审批的回滚工具。仓库不提供 `rollback.py`。若采用外部工具，须记录来源、版本和摘要并先在隔离副本验证。缺少可信备份、工具或审批时停止。
+   - 维护期间核对目标身份，按已验方案原子恢复并完成引用检查。只对旧版清单中的文件验 200、字节、摘要及 304。若旧版缺少新资源，确认不再有引用后按批准方案处理并检查预期缺失状态。保留旧版入口及登录回读结果。
 2. **全量应用 / 含数据库扩展回滚**：
    - 严禁直接把排程 V2 / 修订 B 扩展库切回旧版可写服务。
    - 标准步骤：
