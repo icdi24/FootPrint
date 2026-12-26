@@ -440,6 +440,92 @@
       "expectedGapPx": {
         "expanded": 25,
         "collapsed": 57
+      },
+      "devTools": {
+        "status": "PASS",
+        "scope": "SDK 3.18.3, screen 390x844, viewport 390x753, Win32 edge and corner clicks on retry only",
+        "successfulClicks": 8,
+        "attempts": 8,
+        "cases": [
+          {
+            "kind": "pair",
+            "mode": "open",
+            "right": 321,
+            "bottom": 335,
+            "gap": 25,
+            "cardGap": 8,
+            "overlap": 0,
+            "corner": [
+              319,
+              333
+            ],
+            "edge": [
+              320,
+              316
+            ],
+            "loaded": 1,
+            "versionDelta": 1
+          },
+          {
+            "kind": "pair",
+            "mode": "collapsed",
+            "right": 321,
+            "bottom": 335,
+            "gap": 57,
+            "cardGap": 40,
+            "overlap": 0,
+            "corner": [
+              319,
+              333
+            ],
+            "edge": [
+              320,
+              326
+            ],
+            "loaded": 1,
+            "versionDelta": 1
+          },
+          {
+            "kind": "list",
+            "mode": "open",
+            "right": 321,
+            "bottom": 335,
+            "gap": 25,
+            "cardGap": 8,
+            "overlap": 0,
+            "corner": [
+              319,
+              333
+            ],
+            "edge": [
+              320,
+              316
+            ],
+            "loaded": 1,
+            "versionDelta": 1
+          },
+          {
+            "kind": "list",
+            "mode": "collapsed",
+            "right": 321,
+            "bottom": 335,
+            "gap": 57,
+            "cardGap": 40,
+            "overlap": 0,
+            "corner": [
+              319,
+              333
+            ],
+            "edge": [
+              320,
+              326
+            ],
+            "loaded": 1,
+            "versionDelta": 1
+          }
+        ],
+        "expandedChatIcon": "Element tap opens chat. Window click requires separate verification.",
+        "physicalTouch": "INCOMPLETE"
       }
     }
   },
@@ -637,5 +723,62 @@
       "observedWorkerSuccess": true,
       "firstScreen": "INCOMPLETE"
     }
+  },
+  "androidApi37": {
+    "source": "98021f108366965d6c397efad9d662ddbee2002b",
+    "integrated": "0eec75b2987c4305ab0b9c2453b966380b902734",
+    "environment": "Android 17 API 37 emulator 1080x2400, Gboard, isolated PG17, synthetic accounts",
+    "apkSha256": "deb62ec389f68540de6c13bd409312a53934e8b48fd2decc2fff460bd4cfa7ea",
+    "build": "PASS",
+    "jvmPassed": {
+      "Parity": 23,
+      "Session": 10,
+      "ChatIme": 8
+    },
+    "stagedChecks": [
+      {
+        "version": "4c20ccca",
+        "revokePoints": [
+          23,
+          0
+        ],
+        "undoAfterReentry": "PASS",
+        "staleRevision": 409,
+        "uploadRetry": [
+          503,
+          200
+        ],
+        "retryRows": 1,
+        "campusAfterResubmission": 15
+      },
+      {
+        "version": "83e05da",
+        "switchAccount": "PASS",
+        "permissionActivityWaitMs": 17103
+      },
+      {
+        "version": "98021f1",
+        "inputClearancePx": {
+          "portrait": 66,
+          "landscape": 52
+        },
+        "delayMs": 6500,
+        "sendPostCount": 1,
+        "receivedCount": 1,
+        "rotationKeepsDraft": true,
+        "observedPartnerChangeClearsDraft": true,
+        "closeClearsDraft": true,
+        "permissionActivityWaitMs": 12035,
+        "firstFrameDurationMs": 12503,
+        "periodicJobs": 1
+      }
+    ],
+    "incomplete": [
+      "interactive startup latency",
+      "delayed pagination and read receipts during account switch on device",
+      "recipient change before refresh",
+      "physical device",
+      "full rerun of earlier scenarios on last build"
+    ]
   }
 }

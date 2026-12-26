@@ -336,6 +336,9 @@ node sites/build.mjs https://api.example.com
 | 手机小组列表能开但详情未定义 | 两个经典脚本重复声明 ORG_TYPE_LABEL | 详情复用列表脚本常量；实测小组入口并检查 pageerror |
 | 连续拖动请求翻倍、409 无提示 | 桌面重复挂载未销毁监听；共享引擎误用 window.UI（手机 UI 为词法常量） | 同容器自动销毁旧实例，切页与重绘取消手势/动画；两端传 onError。用 `python app/scripts/check-schedule-gestures.py --output 本地证据目录` 跑无头 Chrome（需本机 Selenium 与 Chrome，可传 --driver）；每手势一个 PATCH，过期版本只提示并刷新，不重放 |
 | 收成撤销恢复跨日重叠 / 误拒兄弟段 | 仅按同日查重，未记录兄弟版本 | 在事务锁内按真实日期分钟查重，记录兄弟 id+revision，新增/修改与容量变化拒绝 |
+| 愿望单切换后浮标消失或遮住重试 | 左划状态跨视图残留，错误卡未留浮标空间 | 切换时清手势并忽略旧卡事件。让配对和列表分别返回 503，检查展开与收拢时按钮右缘和右下角 |
+| Android 旋转丢草稿或换号串消息 | 弹层重建、旧请求迟到 | 同一会话旋转保留草稿和发送状态，关闭、换号或搭档变化后清除。验证延迟响应期间旋转只发送一次 |
+| Android 启动到权限页但应用仍未就绪 | 系统启动计时和首页可交互时间不同 | 分开记录进程、首帧、首页首次操作及日记任务。按 PID 核实 ANR |
 | adb push 路径被改写 | Git Bash 的 MSYS 路径转换 | 命令前加 MSYS_NO_PATHCONV=1 |
 
 演示账号踩坑：一键登录报「演示账号尚未初始化」，看着像数据没了——根因是口令 12345678 公开，有人登入把「栗子」改名成「小陈」，而 demo-login 按 login_name 查不到；做法是 demo-login 改按固定 id（lizi=1 / abai=2）查找，并在 PATCH /api/me 与 POST /api/login 上禁止演示账号改名和口令登录。
