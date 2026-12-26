@@ -1,0 +1,682 @@
+{
+  "source": "1b349b8b4303d2a76f8986ed1b401e8380041e9f",
+  "scope": "Local synthetic data, Node runtime, Chrome and Android JVM. No production image or physical devices.",
+  "archive": {
+    "paths": [
+      "app",
+      "public",
+      "miniprogram",
+      "Dockerfile",
+      "docker-compose.yml"
+    ],
+    "sha256": "0566d4b41d8def143d79465df48a6919783d56918cc1eb4558d61752f397fe08",
+    "files": {
+      "assets/icons/beian.png": {
+        "bytes": 1403,
+        "sha256": "8dfecad0dfcb3dc584f2c2447943eefb1fd65a058856eb0611e2c56ddc4c1fe1"
+      },
+      "index.html": {
+        "bytes": 3234,
+        "sha256": "f142bd92b3a1c81628c95cfa38d7b4b124c680f1fc4dc1093bdab5427f5b55af"
+      },
+      "web/index.html": {
+        "bytes": 6473,
+        "sha256": "59276cda903ad79cf290e2fdbd50ac092a2f27d48902baf41ca0cd289d1edae1"
+      },
+      "school.html": {
+        "bytes": 20041,
+        "sha256": "c7f1416b636643c6d2c9fcdc4fce9121862015bcc4bb877bb1ef9011dd863bcb"
+      },
+      "js/pages/auth.js": {
+        "bytes": 6867,
+        "sha256": "d467c3e457b0af77c45c6dce5cb76523c656e0298b202c2c8772af664fb5a258"
+      },
+      "css/app.css": {
+        "bytes": 137698,
+        "sha256": "d7037b3c95fa3e5b9751398e66733adbdc3edc2ce479512d97f4b53fe274466f"
+      },
+      "web/styles.css": {
+        "bytes": 134831,
+        "sha256": "149c848e770c22822a88a29765b59e807d1fa7928072266d6254fc9c011d85a5"
+      },
+      "css/schedule-rpg.css": {
+        "bytes": 56621,
+        "sha256": "5c0c849e5a7225e840d0ddb4655afde8ac0f1479af0ccfb23ae8093acc70313f"
+      },
+      "js/api.js": {
+        "bytes": 6205,
+        "sha256": "5b61635a0f35a87977e105f45b6850bbff983d8a578a587b3781a0ce3e06dae3"
+      },
+      "js/pages/home.js": {
+        "bytes": 29080,
+        "sha256": "11564dffb46cadf83c8b19a2257ae12096138bc5eaa03f2cb60c261bae9670ec"
+      },
+      "js/schedule-engine.js": {
+        "bytes": 65473,
+        "sha256": "fa7e81aafad5fe6ee06d6e6e3efc9b46ee28c628c79562a6b3214d0d211d25d8"
+      },
+      "web/api.js": {
+        "bytes": 12289,
+        "sha256": "0ae2b35b10ef5e1ba73eb021bb3974ab2f09c22f46699254e8431aebaef46f22"
+      },
+      "web/schedule-panel.js": {
+        "bytes": 18031,
+        "sha256": "4d03c07981d9ce92d1de0aec4399f32a074c647e930b2db300c27570f5982daa"
+      },
+      "css/activity-evidence.css": {
+        "bytes": 965,
+        "sha256": "92fd831b9dd54aa41ec2bde7bb9da05b372b2d320122634fb395cf7718bfcfdc"
+      },
+      "js/activity-evidence.js": {
+        "bytes": 5572,
+        "sha256": "40c8c315bbf1fb33268eca0633077131773d076a11eb8005fad8670f1caddf1c"
+      }
+    },
+    "checks": [
+      "missing maintenance file returns 503",
+      "authenticated control drain, 503, zero tasks, unknowns and pools",
+      "restored old snapshot refused before business listener opens",
+      "two offline migrations, health, old account login, schedule and activities",
+      "15 HTTP assets, SHA-256, cache headers and 304, final drain",
+      "mini-program controller contract with isolated API"
+    ]
+  },
+  "postgres17": {
+    "cutover-unit": [
+      "PASS: cold/corrupt maintenance, real timeout HOLD, detached handlers, three-pool close, unknown commit"
+    ],
+    "cutover-pg": [
+      "PASS concurrent upload replay, content/kind conflict, user isolation, fresh operation, legacy compatibility",
+      "PASS file failure rolls back upload row",
+      "PASS parallel ledger balance snapshots serialize",
+      "PASS auto approval concurrency and reversal does not release source identity",
+      "PASS zero point approval remains valid",
+      "PASS actual manual HTTP versus automatic approval race",
+      "PASS actual HTTP upload replay",
+      "PASS full server drain, all-method maintenance, pool closure",
+      "PASS check-schema-doc.js",
+      "PASS check-agent-doc.js",
+      "PASS flow-v2-check.js"
+    ],
+    "maintenance-writes": [
+      "PASS CLI DRAIN_TIMEOUT_HOLD: reject before DDL/files",
+      "PASS CLI RUNNING: reject before DDL/files",
+      "PASS CLI DRAINING: reject before DDL/files",
+      "PASS CLI BROKEN: reject before DDL/files",
+      "PASS CLI MISSING: reject before DDL/files",
+      "PASS library openDb: HOLD zero DB calls/files",
+      "PASS library backup: HOLD zero DB calls/files",
+      "PASS library restore: HOLD zero DB calls/files",
+      "PASS library replay: HOLD zero DB calls/files",
+      "PASS library apply: HOLD zero DB calls/files",
+      "PASS library clear: HOLD zero DB calls/files",
+      "PASS legal MAINTENANCE migration",
+      "PASS legal QUIESCENT migration and empty synthetic restore",
+      "PASS HOLD during dump preserves existing backup bytes"
+    ],
+    "cutover-hold-journal": [
+      "PASS pool close race: unknown",
+      "PASS pool close race: late-task",
+      "PASS pool close race: failure",
+      "PASS pool close race: timeout",
+      "PASS pool close race: success",
+      "PASS conflict throughMessageId reversed=false: CLI DDL=0, replay/restore calls=0, journal preserved",
+      "PASS conflict throughMessageId reversed=true: CLI DDL=0, replay/restore calls=0, journal preserved",
+      "PASS conflict clearedAt reversed=false: CLI DDL=0, replay/restore calls=0, journal preserved",
+      "PASS conflict clearedAt reversed=true: CLI DDL=0, replay/restore calls=0, journal preserved",
+      "PASS exact duplicates and lease exclusion plus preflight mutation detection",
+      "PASS actual PG restore, duplicate replay idempotence, boundary and reused user identity",
+      "PASS real DELETE rollback preserves pending intent, second clear refuses, explicit recovery then generation 2 restores correctly",
+      "PASS formal agent security"
+    ],
+    "backend-compat": [
+      "PASS actual baseline import creates historical cross-midnight block",
+      "PASS migration lock failure rolls back schema",
+      "PASS migration failure latches HOLD and refuses follow-up writes",
+      "PASS concurrent migration preserves old columns and unknown provenance",
+      "PASS repeat startup is idempotent",
+      "PASS B1 legacy pool only todos; V2 preserves distinct source identities",
+      "PASS known direct custom completion records provenance",
+      "PASS reject nonboolean done 0",
+      "PASS reject nonboolean done \"false\"",
+      "PASS reject nonboolean done \"0\"",
+      "PASS reject nonboolean done null",
+      "PASS reject nonboolean done \"\"",
+      "PASS reject nonboolean done {}",
+      "PASS reject nonboolean done []",
+      "PASS cross-user block rejected",
+      "PASS custom exception requires exact version and standalone boolean",
+      "PASS original F1 and missing-receipt fail closed",
+      "PASS whole non-anchor protected and atomic undo succeeds",
+      "PASS B2 overlapping undo rejected without any side effect",
+      "PASS two-process overlap create: one success, one conflict",
+      "PASS two-process same-revision complete: one success, one conflict",
+      "PASS two-process undo receipt consumed once",
+      "PASS B4 moved-back and toggle revive schedule cancellation; user cancellation stays hidden",
+      "PASS B5 missing revision and changed completion generation fail closed",
+      "PASS actual dual Web move resize done delete; stale and old cache rejected",
+      "PASS legacy import migrate return next-day occupy undo: 409 zero side effects",
+      "PASS cross-midnight exact adjacent interval allowed; receipt replay rejected",
+      "PASS previous-day active legacy block blocks next-day creation",
+      "PASS two-process cross-day restore versus create serializes without persisted overlaps",
+      "PASS previous-day legacy block crossing into restored day rejects undo atomically",
+      "PASS todo unchanged sibling allowed; modified sibling rejected atomically",
+      "PASS daily unchanged sibling allowed; modified sibling rejected atomically",
+      "PASS mini unchanged sibling allowed; modified sibling rejected atomically",
+      "PASS big unchanged sibling allowed; modified sibling rejected atomically",
+      "PASS new same-source arrangement blocks undo atomically",
+      "PASS shrunk todo capacity rejects restore without side effects",
+      "PASS schedule suite preserves goals, checkins, verifications and both ledgers",
+      "PASS ledger sum equals final balance",
+      "PASS nonempty planner options receipt and snoozed reminder included in both recovery paths",
+      "PASS B3 export includes receipts",
+      "PASS B3 same-database JSON recovery",
+      "PASS B3 empty-database JSON recovery",
+      "PASS receipt sequence restored above max id",
+      "PASS JSON restored planner receipt is usable",
+      "PASS PG recovery all 54 tables identical",
+      "PASS PG recovery every sequence identical",
+      "PASS PG restored planner receipt is usable",
+      "PASS old openDb on expanded schema preserves post-upgrade rows",
+      "PASS rollback DB read-only fence rejects legacy writes",
+      "PASS maintenance endpoint blocks old read/write traffic with 503",
+      "PASS persistent DB fence rejects legacy DML and TRUNCATE",
+      "PASS actual legacy auto-approval background task is fenced",
+      "PASS actual old service startup fails closed under persistent fence",
+      "PASS fenced legacy startup and background writes preserve all rows",
+      "PASS re-upgrade retains every new row and receipt after fenced rollback"
+    ]
+  },
+  "web": {
+    "beianSevenFiles": [
+      "/assets/icons/beian.png",
+      "/css/app.css",
+      "/index.html",
+      "/js/pages/auth.js",
+      "/school.html",
+      "/web/index.html",
+      "/web/styles.css"
+    ],
+    "scheduleSixFiles": [
+      "/css/schedule-rpg.css",
+      "/js/api.js",
+      "/js/pages/home.js",
+      "/js/schedule-engine.js",
+      "/web/api.js",
+      "/web/schedule-panel.js"
+    ],
+    "harvestAndUnschedule": {
+      "status": "PASS",
+      "shortBlockId": 1,
+      "officialBlockId": 2,
+      "unscheduleOfficialActivityId": 1,
+      "authenticatedSchedule": {
+        "anonymous": 401,
+        "signedIn": 200,
+        "activityId": 1
+      },
+      "returns": [
+        {
+          "mode": "segment",
+          "activityId": 1,
+          "todoDone": false,
+          "returnedToPool": true,
+          "inPool": true
+        },
+        {
+          "mode": "whole",
+          "activityId": 1,
+          "todoDone": true,
+          "returnedToPool": false,
+          "inPool": false
+        }
+      ]
+    },
+    "afterReviewUndo": {
+      "campusBalance": 15,
+      "duplicateUndo": 409,
+      "ledgerUnchanged": true
+    },
+    "campusTransactionAndDuplicateCheckin": {
+      "status": "PASS",
+      "activityId": 1,
+      "uploadId": 1,
+      "firstCheckinId": 1,
+      "approvedCheckinId": 2,
+      "approveAuditId": 2,
+      "duplicatePendingStatus": 409,
+      "duplicateApprovedStatus": 409,
+      "campusBalanceAfterApprove": 15,
+      "campusBalanceAfterVoid": 0
+    }
+  },
+  "browser": [
+    "PASS: official cards, scheduling, duplicate submissions, rejection and resubmit, reviewer image, approval",
+    "PASS browser desktop official card, upload validation, retry, remove, slow upload, double-click",
+    "PASS goals week/month navigation clears floating button at 320/390/411",
+    "PASS browser mobile official card, upload validation, retry, remove, slow upload, double-click"
+  ],
+  "campusAudit": [
+    "PASS campus audit: review, roles, filters, pagination, partial void, rollback, ledger"
+  ],
+  "desktopUpload": [
+    "PASS lost HTTP response retries same operation: one row and receipt",
+    "PASS successful next operation and separate File remain distinct",
+    "PASS independent kinds do not replace pending retry key",
+    "PASS session switch starts a fresh operation for the new user",
+    "PASS college queue cancellation signal prevents upload",
+    "PASS real HTTP rows and durable files agree: 7 rows, 7 files"
+  ],
+  "gestures": {
+    "beforeSavingNotice": "AssertionError: ('desktop', '')",
+    "afterSavingNotice": [
+      {
+        "cases": 96,
+        "thirdMove": [
+          {
+            "mode": "desktop",
+            "case": "consecutive-move-3",
+            "requests": [
+              {
+                "method": "PATCH",
+                "payload": {
+                  "revision": 3,
+                  "start_min": 690
+                },
+                "status": 200
+              },
+              {
+                "method": "GET",
+                "path": "/api/schedule"
+              },
+              {
+                "method": "GET",
+                "path": "/api/schedule/pool"
+              }
+            ]
+          },
+          {
+            "mode": "mobile",
+            "case": "consecutive-move-3",
+            "requests": [
+              {
+                "method": "PATCH",
+                "payload": {
+                  "revision": 3,
+                  "start_min": 690
+                },
+                "status": 200
+              },
+              {
+                "method": "GET",
+                "path": "/api/schedule"
+              },
+              {
+                "method": "GET",
+                "path": "/api/schedule/pool"
+              }
+            ]
+          }
+        ],
+        "delayed": [
+          {
+            "mode": "desktop",
+            "case": "rapid-third-during-save",
+            "requests": [
+              {
+                "method": "PATCH",
+                "payload": {
+                  "revision": 6,
+                  "start_min": 720
+                },
+                "status": 200
+              }
+            ],
+            "notice": "正在保存上一项，刷新后请重新操作"
+          },
+          {
+            "mode": "mobile",
+            "case": "rapid-third-during-save",
+            "requests": [
+              {
+                "method": "PATCH",
+                "payload": {
+                  "revision": 6,
+                  "start_min": 720
+                },
+                "status": 200
+              }
+            ],
+            "notice": "正在保存上一项，刷新后请重新操作"
+          }
+        ],
+        "networkSha256": "c38e98609558e5d109921d3eae7da610a6f357bed4d7417319db2c07f69b85d1"
+      },
+      {
+        "cases": 96,
+        "thirdMove": [
+          {
+            "mode": "desktop",
+            "case": "consecutive-move-3",
+            "requests": [
+              {
+                "method": "PATCH",
+                "payload": {
+                  "revision": 3,
+                  "start_min": 690
+                },
+                "status": 200
+              },
+              {
+                "method": "GET",
+                "path": "/api/schedule"
+              },
+              {
+                "method": "GET",
+                "path": "/api/schedule/pool"
+              }
+            ]
+          },
+          {
+            "mode": "mobile",
+            "case": "consecutive-move-3",
+            "requests": [
+              {
+                "method": "PATCH",
+                "payload": {
+                  "revision": 3,
+                  "start_min": 690
+                },
+                "status": 200
+              },
+              {
+                "method": "GET",
+                "path": "/api/schedule"
+              },
+              {
+                "method": "GET",
+                "path": "/api/schedule/pool"
+              }
+            ]
+          }
+        ],
+        "delayed": [
+          {
+            "mode": "desktop",
+            "case": "rapid-third-during-save",
+            "requests": [
+              {
+                "method": "PATCH",
+                "payload": {
+                  "revision": 6,
+                  "start_min": 720
+                },
+                "status": 200
+              }
+            ],
+            "notice": "正在保存上一项，刷新后请重新操作"
+          },
+          {
+            "mode": "mobile",
+            "case": "rapid-third-during-save",
+            "requests": [
+              {
+                "method": "PATCH",
+                "payload": {
+                  "revision": 6,
+                  "start_min": 720
+                },
+                "status": 200
+              }
+            ],
+            "notice": "正在保存上一项，刷新后请重新操作"
+          }
+        ],
+        "networkSha256": "c38e98609558e5d109921d3eae7da610a6f357bed4d7417319db2c07f69b85d1"
+      },
+      {
+        "cases": 96,
+        "thirdMove": [
+          {
+            "mode": "desktop",
+            "case": "consecutive-move-3",
+            "requests": [
+              {
+                "method": "PATCH",
+                "payload": {
+                  "revision": 3,
+                  "start_min": 690
+                },
+                "status": 200
+              },
+              {
+                "method": "GET",
+                "path": "/api/schedule"
+              },
+              {
+                "method": "GET",
+                "path": "/api/schedule/pool"
+              }
+            ]
+          },
+          {
+            "mode": "mobile",
+            "case": "consecutive-move-3",
+            "requests": [
+              {
+                "method": "PATCH",
+                "payload": {
+                  "revision": 3,
+                  "start_min": 690
+                },
+                "status": 200
+              },
+              {
+                "method": "GET",
+                "path": "/api/schedule"
+              },
+              {
+                "method": "GET",
+                "path": "/api/schedule/pool"
+              }
+            ]
+          }
+        ],
+        "delayed": [
+          {
+            "mode": "desktop",
+            "case": "rapid-third-during-save",
+            "requests": [
+              {
+                "method": "PATCH",
+                "payload": {
+                  "revision": 6,
+                  "start_min": 720
+                },
+                "status": 200
+              }
+            ],
+            "notice": "正在保存上一项，刷新后请重新操作"
+          },
+          {
+            "mode": "mobile",
+            "case": "rapid-third-during-save",
+            "requests": [
+              {
+                "method": "PATCH",
+                "payload": {
+                  "revision": 6,
+                  "start_min": 720
+                },
+                "status": 200
+              }
+            ],
+            "notice": "正在保存上一项，刷新后请重新操作"
+          }
+        ],
+        "networkSha256": "c38e98609558e5d109921d3eae7da610a6f357bed4d7417319db2c07f69b85d1"
+      }
+    ]
+  },
+  "mini": {
+    "offline": {
+      "activities.js": "PASS activity join/checkin state gates, evidence validation, pending/approved/rejected mapping, stale account and no client points writes",
+      "campus.js": "PASS campus default-closed redemption, balance/stock guards and server-only redemption",
+      "chat-keyboard-viewport.js": "PASS chat & lizi viewport, safe area, 292/348/320px returns, embedded panel and listener cleanup",
+      "checkin-controls.js": "PASS checkin preset preview ordering, durationNote rendering, uploaded evidence binding, failed submission retention and successful duplicate prevention",
+      "forms-dock-layout.js": "PASS forms-dock-layout: 320/390/411 expanded & collapsed dock clearance, safe-area, zero horizontal overflow, tasks 3-input vertical height, wish/partner margins, goals qbtn, goal-detail 20/27 cells, journey stop count and click flows",
+      "goals-calendar-subpages.js": "PASS goals day/week/month calendar + quick actions + in-page checkin/detail, goal-detail calendar, stage sheet/thumbnails and tasks mainline route",
+      "goals-checkin-state.js": "PASS miniprogram goals & goal-detail real-shape state, re-entry, revoke/reject, cross-week/month & guest regressions",
+      "harvest-undo.js": "PASS: harvest last-action undo, double-undo preservation, duplicate/stale/account guards, 409 handling, in-memory-only receipts",
+      "journey.js": "PASS journey valley map, wx:if canvas init/remount, itinerary highlights, pagination, playback, zoom/pan, older-empty and guest guards",
+      "lizi-float.js": "PASS float guest gate, drag threshold/offset, release suppression, persistent hide/position, resize and edge snap",
+      "lizi-recovery.js": "PASS Lizi recovery uses original request without resubmit, metadata, report expansion, applied-revision preference and stale account exclusion",
+      "lizi.js": "PASS Lizi reply/offer/draft presentation, revision payloads, no duplicate application and own-history clear",
+      "me-notices-extras.js": "PASS me status/history-rollback/points-coeff/backup/logout-all and notices in-page verify/pair/reminders",
+      "native-layout.js": "PASS tab route synchronization including failed switches, nested modal visibility lifetime, quantized folds and block/fold separation; native pixel re-capture still required",
+      "orchard-canvas.js": "PASS orchard pixel canvas, full-basket sparkles, drop animation, detach cleanup, inline schedule mount and non-overlapping card layout",
+      "overlay-panel-fixes.js": "PASS overlay-panel-fixes: schedule/orchard-banner/lizi-float 292/300/320 non-bleed + restore, panel-foot 12px non-overlap, embedded groups-panel isolation/specificity/chip/320-390-411 clearance",
+      "partner-social.js": "PASS partner drawers/status/checkin history and reject guards/verification, wish confirm, groups membership/apply races/metric/debounce/invite/dock clearance and chat grouping/retry",
+      "personal-panel.js": "PASS personal panel diary edit/share/failure retention, active profile/edit/soft deletion, settings payload and detached load exclusion",
+      "regression.js": "PASS: login/logout, session restore, stage with/without/invalid goalId, empty/error states, goal status bindings, config placeholders",
+      "reminders.js": "PASS reminder slot coordinates, revision toggles, snooze payload, expanded-state retention, failure preservation, disabled inbox and detached response exclusion",
+      "schedule-drag.js": "PASS gestures scroll-vs-hold, move revision, hand placement, axis exclusion, dwell anchor, edge scroll readback, cancel restore, account switch, failed write preservation and page hide",
+      "schedule-gestures.js": "PASS gestures scroll-vs-hold, move revision, hand placement, axis exclusion, dwell anchor, edge scroll readback, cancel restore, account switch, failed write preservation and page hide",
+      "schedule-planner.js": "PASS planner selection guards, exact slot rendering, explicit option confirmation, undo, 409 invalidation, expiry and stale session",
+      "schedule-views.js": "PASS day/week date range, 32px scale, short-block height, week partition, navigation, import date and historical clock",
+      "social-panels.js": "PASS wish swipe direction/cancel/readonly, no-token redirect race, button width specificity, social page-show refresh, wish modal guard and unlocked drag viewport",
+      "three-tabs.js": "PASS board counts/routes/forms, guest no-data gates, six stats, password validation and persistent Lixing subtab",
+      "timeline.js": "PASS geometry 07:00/24:00 bounds, early expansion, folded strict drops, inverse zoom mapping, 15-minute snapping, duration limits and 8/16px hit areas"
+    },
+    "http": [
+      "PASS unpaired home suppresses partner card",
+      "PASS todo creation links big goal",
+      "PASS todo completes under default open filter",
+      "PASS todo visible as done under all filter",
+      "PASS todo restores into open filter",
+      "PASS schedule camelCase/time mapping",
+      "PASS double tap completes A",
+      "PASS F1 legacy PATCH done=false rejected with 409",
+      "PASS single tap opens block editor after 280ms",
+      "PASS complete B",
+      "PASS undo A leaves B complete",
+      "PASS undo B restores both",
+      "PASS no direct done PATCH",
+      "PASS stale revision displays conflict without success",
+      "PASS orchard reads pending/others/done groups",
+      "PASS receipt shared across pages",
+      "PASS returned block stays in orchard list with mapped state",
+      "PASS no slot at 23:59, no late write",
+      "PASS returned card computes valid quickPlace slot",
+      "PASS returnedInPool maps rescheduled state like web",
+      "PASS returned card quickPlace writes valid start_min and maps rescheduled",
+      "PASS orchard exposes yesterdayPending when non-empty",
+      "PASS reminder setting persisted",
+      "PASS due reminder materialized",
+      "PASS snooze persists with Asia/Shanghai YYYY-MM-DD HH:mm display",
+      "PASS cancel removes reminder",
+      "PASS wish create renders in mine list",
+      "PASS wish edit updates title",
+      "PASS wish delete removes item",
+      "PASS campus gifts defaults redeemEnabled=false",
+      "PASS returned history maps completed state",
+      "PASS journey uses actual days schema",
+      "PASS group list uses myRole",
+      "PASS group detail closed loop",
+      "PASS group contribution reload",
+      "PASS weekly goal enters pending",
+      "PASS detail does not fetch in onLoad",
+      "PASS goals overview starts unchecked with 0/3 weekly progress",
+      "PASS goals checkin updates today state, weekDone and week/month cells",
+      "PASS goals recreate re-entry preserves checked state",
+      "PASS goal-detail credits checked record",
+      "PASS revoked checkin clears overview/week/month and unlights detail while keeping history",
+      "PASS pair code rotates with revoke API",
+      "PASS completion receipts isolated by session",
+      "PASS other account denied group",
+      "PASS schedule account isolation",
+      "PASS no client points written",
+      "PASS schedule edit persists snapped move and duration",
+      "PASS schedule date edit removes block from old day",
+      "PASS schedule date edit preserves source and title",
+      "PASS failed stale edit retains editor and saved block",
+      "PASS return-to-hand preserves source task",
+      "PASS source survives unschedule",
+      "PASS 独立小组双击只发一次申请",
+      "PASS 独立待审重试收到 409，恢复禁用",
+      "PASS 独立驳回后手动搜索可再次申请",
+      "PASS 独立获批刷新后出现在我的小组",
+      "PASS 荔行小组双击只发一次申请",
+      "PASS 荔行待审重试收到 409，恢复禁用",
+      "PASS 荔行驳回后手动搜索可再次申请",
+      "PASS 荔行获批刷新后出现在我的小组",
+      "PASS 仅 credited 计入今日，撤销仅保留历史",
+      "PASS 仅 credited 计入今日，撤销仅保留历史",
+      "PASS 驳回理由按 ID 补取，已驳回不可再质疑",
+      "PASS 驳回理由按 ID 补取，已驳回不可再质疑",
+      "PASS 仅 credited 计入今日，撤销仅保留历史",
+      "PASS 仅 credited 计入今日，撤销仅保留历史",
+      "PASS 驳回理由按 ID 补取，已驳回不可再质疑",
+      "PASS 驳回理由按 ID 补取，已驳回不可再质疑",
+      "PASS 理由补取只限最近 100 条，第 101 条不串用其他理由"
+    ]
+  },
+  "android": {
+    "runners": {
+      "ChatImeRegressionRunner": [
+        "field border and send shadow clear the floating strip",
+        "other docked keyboards lose at most one body line",
+        "navigation bars alone stay compact",
+        "floating IME without bottom inset stays compact",
+        "animation counts only height beyond bars",
+        "short window prioritizes multiline input",
+        "no space left after input",
+        "scales with density and text size"
+      ],
+      "ParityRegressionRunner": [
+        "guest starts unauthenticated and skips network load",
+        "guest -> login immediately authenticates and loads account A data",
+        "complete block stores receipt scoped to current session",
+        "logout immediately clears account A data, receipts, dialogs, and date",
+        "login as account B after logout loads fresh B data with zero A leakage",
+        "direct account switch A -> B while loggedIn stays true wipes A state and loads B",
+        "stale in-flight 401 from account A does not overwrite or log out account B",
+        "active session 401 invokes onUnauthorized once",
+        "reminder snoozedUntil formats UTC ISO to Asia/Shanghai local time",
+        "cold launch defaults to Today HomeScreen (detail == null), not schedule",
+        "tapping bottom Today tab from Goals or inside schedule/reminders returns to HomeScreen (detail == null)",
+        "internal tab navigation resets detail and maps Lixing to default partner sub-tab",
+        "standalone schedule sub-entry opens schedule and Checkin sub-entry returns to Home",
+        "deep links preserve open_diary and support standalone schedule/parity/lixing routes",
+        "harvest JSON contract decodes stats, yesterdayPending, returnedInPool, returnedHistory",
+        "returned cards map all 7 web/miniprogram states and block rescheduled quickPlace",
+        "quickPlace intercepts rescheduled=true with Web error semantics and posts zero blocks",
+        "normal inPool returned card quickPlace posts valid /api/schedule/blocks payload",
+        "findNextHarvestSlot rejects past date and full day, uses 07:00 floor on future date",
+        "remainingMinutes 1..14 matches mobile web nextSlot=null and refuses quickPlace without inflating to 15",
+        "yesterdayPending respects isToday and supports complete, return, undo, and custom guard",
+        "logout wipes harvest state, yesterdayPending, returnedCards, and lastUndoToken",
+        "reused controller drops stale in-flight completeHarvest/returnHarvest/undo/mutate callbacks after syncSession"
+      ],
+      "SessionRegressionRunner": [
+        "single revoke, 23 to 0, checked to pending, month unchanged, stale read ignored",
+        "failed read retries only GET and uses server balance, rejected revoke preserves state",
+        "old 401 after switch is ignored, active 401 expires the session",
+        "page exit and reentry retain the server receipt and ignore stale same-session schedule",
+        "concurrent and repeated block/last undo submit exactly once",
+        "transport error permits retry, conflict drops receipt and refreshes without local undo",
+        "revision change, switch, logout and relogin never reuse or reconstruct receipts",
+        "invalid receipt cannot enable undo or make a request for a completed block"
+      ]
+    },
+    "contract": [
+      "PASS Android campus HTTP: join, receipt replay, image check-in, pending, 409, ledger and catalog"
+    ],
+    "http": {
+      "joined": true,
+      "pending": 1,
+      "duplicate": 409,
+      "campusBalance": 0
+    }
+  }
+}
