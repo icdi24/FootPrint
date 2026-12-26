@@ -126,6 +126,20 @@ function assertInputFieldNoClip(file, css, selectorRegex) {
   assert.doesNotMatch(pageCss, /\.page\{padding:0 0 20px\}/, 'standalone wish must not zero out horizontal margins');
   assert.match(compCss, /\.page\{padding:0 0 20px\}/, 'embedded wish-panel keeps zero side padding inside lixing .page');
 
+  // The partner retry button can sit at the same height as the Lixing dock.
+  const paper = readMp('assets/mobile-paper.wxss');
+  const [, pageRight] = boxFour(extractRule(paper, /\.page/), 'padding');
+  const card = extractRule(paper, /\.paper-card/);
+  const errorMargin = pxProp(extractRule(compCss, /\.wish-load-error/), 'margin-right');
+  const cardRight = w => w - pageRight - errorMargin;
+  const retryRight = w => cardRight(w) - pxProp(card, 'border') - pxProp(card, 'padding');
+  assertClearsDock('embedded wish error card', cardRight);
+  for (const w of WIDTHS) {
+    for (const dock of DOCK_STATES) {
+      assert.ok(dock.leftOf(w) - retryRight(w) >= 16, `retry button clears ${dock.name} dock by 16px at ${w}px`);
+    }
+  }
+
   for (const [name, css] of [['pages/wish/wish.wxss', pageCss], ['components/wish-panel/index.wxss', compCss]]) {
     assertInputFieldNoClip(name, css, /\.field/);
     const areaRule = extractRule(css, /\.field--area/);
