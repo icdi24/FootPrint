@@ -967,6 +967,13 @@
       },
       "imageTestsPassed": 6,
       "miniContractPassed": 70,
+      "legacyProtocolProbe": {
+        "status": "FAIL",
+        "scope": "pre-upgrade passive account with no membership, sent-message, or owned-business history",
+        "observed": "old no-pairId content-only request returned 200 and wrote into the new pair",
+        "decision": "keep unidentifiable legacy requests fail-closed until a deterministic upgrade marker is proven",
+        "evidence": "D:/fp-chat-proof-f5dac0e23f0a434a80904340077a3213/new-web/report.md"
+      },
       "pending": [
         "passive unbind without join or send history",
         "new and legacy client verification",
