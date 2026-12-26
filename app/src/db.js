@@ -944,6 +944,12 @@ async function openRuntimeDb(connString) {
   try {
     const result = await pool.query("SELECT value FROM settings WHERE key='cutover_schema'");
     if (result.rows[0]?.value !== '1') throw new Error('需要显式离线迁移，禁止正常启动时隐式建表');
+    // Validate the required schedule source column before exposing a legacy database.
+    try { await pool.query('SELECT activity_id FROM todos LIMIT 0'); }
+    catch (error) {
+      if (error.code !== '42703' && error.code !== '42P01') throw error;
+      throw new Error('Missing todos.activity_id, run explicit offline migration first', { cause: error });
+    }
     return makeDb(pool);
   } catch (error) { await pool.end(); throw error; }
 }
