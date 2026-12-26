@@ -45,11 +45,27 @@ check() {
   case $name in
     default|branch|tarball|sync|rollback|bypass|abbreviated) [[ ! -s $TRACE ]] ;;
     schedule) grep -q '^/api/schedule signed' "$TRACE" ;;
+    disk-unknown-*)
+      if [[ $want == 1 ]]; then
+        [[ $output == *'BLOCKED at persistent state / HOLD'* ]]
+      fi
+      if [[ $name == disk-unknown-late-* || $want == 0 ]]; then
+        [[ $(grep -c '^/status signed' "$TRACE") == 2 ]]
+        grep -q '^/healthz anonymous' "$TRACE"
+      else
+        [[ $(cat "$TRACE") == $'inspect\nexec\n/status signed' ]]
+      fi ;;
     hold|disk-hold|epoch|tasks|unknown|pools) ! grep -q '^/healthz' "$TRACE" || exit 1 ;;
   esac
-  echo "PASS $name (exit $code)"
+  echo "PASS $name ${1:-} (exit $code)"
 }
 
+for mode in --check-drained --check-running; do
+  for kind in pending null object string number boolean late-pending late-null; do
+    check 1 "disk-unknown-$kind" "$mode" "$CID" "$IMAGE"
+  done
+  check 0 disk-unknown-empty "$mode" "$CID" "$IMAGE"
+done
 check 1 default
 check 1 branch main
 check 1 tarball --tarball "$sandbox/backup"

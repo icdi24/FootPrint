@@ -50,6 +50,7 @@ async function verify() {
     const disk = record('maintenance.json');
     assert.equal(disk.version, 1);
     assert.equal(disk.state, state);
+    if (Object.hasOwn(disk, 'unknown')) assert.deepEqual(disk.unknown, []);
     if (drained) assert.equal(disk.epoch, epoch);
     assert.equal(record('instance.lock').epoch, epoch);
   }

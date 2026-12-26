@@ -13,12 +13,28 @@ Object.assign(process.env, {
   FOOTPRINT_CONTROL_TOKEN: test === 'short' ? 'short' : token
 });
 const read = fs.readFileSync;
+const pending = [{ label: 'synthetic' }];
+let diskReads = 0;
 fs.lstatSync = file => ({ isFile: () => test !== 'symlink' });
 fs.readFileSync = (file, encoding) => {
   if (file === 0) return read(file, encoding);
   if (file === '/app/control/instance.lock') return JSON.stringify({ epoch });
   assert.equal(file, '/app/control/maintenance.json');
+  diskReads++;
+  // Leave /status clean even when the persisted state changes during the probe.
+  const unknown = {
+    'disk-unknown-empty': [],
+    'disk-unknown-pending': pending,
+    'disk-unknown-null': null,
+    'disk-unknown-object': { length: 0 },
+    'disk-unknown-string': '',
+    'disk-unknown-number': 0,
+    'disk-unknown-boolean': false,
+    'disk-unknown-late-pending': diskReads === 1 ? [] : pending,
+    'disk-unknown-late-null': diskReads === 1 ? undefined : null
+  }[test];
   return test === 'corrupt' ? '{' : JSON.stringify({
+    unknown,
     state: test === 'disk-hold' ? 'DRAIN_TIMEOUT_HOLD' : state,
     version: 1, epoch: test === 'epoch' ? 'stale' : epoch
   });
