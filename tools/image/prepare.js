@@ -39,6 +39,10 @@ function checkLock(pkg, lock) {
   }
   return entries.length;
 }
+function extractContext(dir, run = execFileSync) {
+  // GNU tar in Git Bash interprets a drive prefix in -f as a remote host.
+  run('tar', ['-xf', 'context.tar', '-C', 'context'], { cwd: dir });
+}
 function prepare(sha) {
   assert.match(sha || '', /^[a-f0-9]{40}$/, 'pass an explicit full commit SHA');
   const git = (...args) => execFileSync('git', ['--no-replace-objects', '-c', 'core.autocrlf=false', '-c', 'core.eol=lf', ...args],
@@ -57,7 +61,7 @@ function prepare(sha) {
   const archive = join(dir, 'context.tar');
   fs.mkdirSync(context);
   git('archive', '--format=tar', '-o', archive, sha, '--', ...inputs);
-  execFileSync('tar', ['-xf', archive, '-C', context]);
+  extractContext(dir);
   const read = file => fs.readFileSync(join(context, file));
   const files = {};
   let bytes = 0;
@@ -83,7 +87,7 @@ function prepare(sha) {
   fs.writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   return { dir, manifest };
 }
-module.exports = { prepare, checkLock, allowed, assets, digest };
+module.exports = { prepare, extractContext, checkLock, allowed, assets, digest };
 if (require.main === module) {
   const { dir, manifest: { files, assets, ...summary } } = prepare(process.argv[2]);
   console.log(JSON.stringify({ dir, ...summary, files: Object.keys(files).length, assets: assets.length,

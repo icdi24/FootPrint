@@ -14,12 +14,16 @@ node --test tools/image/image.test.js
 ```
 
 - 每次预检在独立临时目录生成 `context.tar`、解包目录 `context/` 和外置 `manifest.json`。只取提交中的 Dockerfile、.dockerignore、两份 npm 清单、app/src、app/scripts 和 public。工作区改动不会进包。Windows 上显式指定 Git 的 LF 导出并逐一核对原始 blob，防止 JSON 等 text 文件被转成 CRLF。清单按路径记录字节数和 SHA-256，另存归档和全文件清单的 SHA-256。
-- 预检检查锁文件元数据、依赖来源和完整性字段。实际依赖解析由 npm ci 验证。用全新目录另解包，在副本的 app 中执行 `npm ci --offline --omit=dev --ignore-scripts --no-audit --no-fund`，需要独立、已预热的缓存和空白 npm 配置。不得在构建目录内安装。若新增安装脚本或文件类型，先评审 Dockerfile、.dockerignore 与预检范围。
+- PowerShell 和 Git Bash 均可使用默认 PATH。Git Bash 下运行 `node tools/image/prepare.js "$(git rev-parse HEAD)"` 和 `node --test tools/image/image.test.js`。预检、镜像验证和测试共用解包逻辑，在临时目录内用相对路径解包，避免 GNU tar 将 Windows 盘符当作远程主机。
+- 预检检查锁文件元数据、依赖来源和完整性字段。要在宿主验证 npm ci，先将归档另解包到全新目录，在副本的 app 中用空白 npm 配置和独立缓存执行 `npm ci --offline --omit=dev --ignore-scripts --no-audit --no-fund --cache <已预热的独立缓存目录>`。冷缓存缺少锁定包时会报 `ENOTCACHED`，离线安装记 INCOMPLETE。不得在构建目录内安装。若新增安装脚本或文件类型，先评审 Dockerfile、.dockerignore 与预检范围。
 - 可在该副本的 app 内设置 `$env:CUTOVER_PG_BIN='D:/pg17/bin'`，运行 `node scripts/check-release-rehearsal.js`。它自行创建回环 PG17、合成旧库与测试控制目录。比对 report.json 的 files 与清单中 public/ 下的 15 项，确认集群停机。只保留脱敏报告，禁止打包日志、数据库和备份。
 
 ## 2. 本机 Linux 容器候选
 
-只在已获准的本机隔离引擎中使用。Windows 固定 Docker Desktop Linux 命名管道，Linux 固定 /var/run/docker.sock。没有对应引擎就停止，不启动服务或切换远端。先核实构建器也在本机，备好受信的 Node 22 Alpine 基础镜像及依赖层缓存，构建器和守护进程均须隔绝外网。缺缓存则记 INCOMPLETE。`--network=none` 限制 RUN，无法限制构建器解析基础镜像。默认 node:22-alpine 会漂移，复验须传入审核过的基础镜像摘要并固定平台。
+只在已获准的本机隔离引擎中使用。Windows 固定 Docker Desktop Linux 命名管道，Linux 固定 /var/run/docker.sock。没有对应引擎就停止，不启动服务或切换远端。构建前分别核对以下条件。
+
+- 默认 node:22-alpine 会漂移。固定平台和已审基础镜像摘要，确认本机构建器已有对应基础镜像，且可复用与基础镜像、平台、两份 npm 清单和 Dockerfile 安装命令匹配的 `RUN npm ci` 构建缓存层。宿主 npm 缓存不会进入精简上下文，当前 Dockerfile 也没有挂载它。即使宿主离线安装通过，构建器冷缓存时仍会重新执行安装，无法在断网环境中下载缺失依赖。缺少基础镜像或匹配层时停止并记 INCOMPLETE。
+- `--network=none` 仅限制构建步骤中 RUN 的网络。`--pull=false` 不保证构建器离线解析基础镜像。构建器和守护进程必须都在本机且已隔绝外网，不能为补缓存开放网络。
 
 ```powershell
 # Windows 示例，$base 为已审的 node:22-alpine@sha256:…，仅使用本机默认构建器
