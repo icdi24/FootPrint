@@ -227,7 +227,7 @@ function assertInputFieldNoClip(file, css, selectorRegex) {
   assertClearsDock('journey .station .station__day', (w) => w - 12 - 3 - pxProp(stationRule, 'padding-right'));
 }
 
-// 6. partner: standalone margins + safe-area + input height (embedded partner-panel untouched)
+// 6. Partner drawers and verification buttons can scroll past the dock in either view.
 {
   const pageCss = readMp('pages/partner/partner.wxss');
   const compCss = readMp('components/partner-panel/index.wxss');
@@ -235,6 +235,14 @@ function assertInputFieldNoClip(file, css, selectorRegex) {
   assert.doesNotMatch(pageCss, /\.page\{padding:0 0 24px\}/, 'standalone partner must not zero out horizontal margins');
   assert.match(compCss, /\.page\{padding:0 0 24px\}/, 'embedded partner-panel keeps zero side padding inside lixing .page');
   assertInputFieldNoClip('partner.wxss', pageCss, /input\.field/);
+  for (const css of [pageCss, compCss]) {
+    const [, head] = boxFour(extractRule(css, /\.drawer-head/), 'padding');
+    const [, body] = boxFour(extractRule(css, /\.drawer-body/), 'padding');
+    const [, row] = boxFour(extractRule(css, /\.row-item/), 'padding');
+    const actions = pxProp(extractRule(css, /\.row-actions/), 'margin-right');
+    assertClearsDock('partner arrow', w => w - 12 - head);
+    assertClearsDock('partner approval', w => w - 12 - body - row - actions);
+  }
 }
 
 // 7. Interactive click/input regression with local synthetic data
@@ -350,6 +358,35 @@ function loadPage(relPath, deps) {
   wish.swipeMove(swipe(220));
   wish.swipeEnd();
   assert.equal(wish.data.swipeId, null);
+  // In Lixing the dock belongs to the host page, outside the wish component.
+  const host = loadPage('pages/lixing/lixing.js', {
+    '../../utils/auth': { getToken: () => 'test' },
+    '../../utils/tabbar': { sync() {} },
+  });
+  const tab = sub => host.tab({ currentTarget: { dataset: { sub } } });
+  let panel;
+  vm.runInNewContext(readMp('components/wish-panel/index.js'), {
+    Component: spec => { panel = spec; },
+    require: () => () => wish,
+  });
+  panel.triggerEvent = (name, detail) => {
+    assert.equal(name, 'swipechange');
+    host.onWishSwipe({ detail });
+  };
+  const swipeId = id => panel.observers.swipeId.call(panel, id);
+  const tpl = readMp('pages/lixing/lixing.wxml');
+  assert.match(tpl, /<wish-panel [^>]*bind:swipechange="onWishSwipe"/);
+  assert.match(tpl, /<lizi-float wx:if="{{!wishSwiping}}"/);
+  host.onShow();
+  tab('wish');
+  swipeId(3);
+  tab('wish');
+  assert.equal(host.data.wishSwiping, true);
+  swipeId(null);
+  assert.equal(host.data.wishSwiping, false);
+  swipeId(3);
+  tab('groups');
+  assert.equal(host.data.wishSwiping, false);
   wish.openForm();
   wish.onField({ currentTarget: { dataset: { field: 'title' } }, detail: { value: '手账本' } });
   wish.onField({ currentTarget: { dataset: { field: 'price_cny' } }, detail: { value: '25' } });

@@ -9,7 +9,7 @@
 .code-actions{display:flex;gap:6px}
 button.join-btn,button.danger-btn{width:100%}
 button.danger-btn{background:#b44a40;color:#fffdf6}
-.row-actions{display:flex;gap:8px;margin-top:10px}
+.row-actions{display:flex;gap:8px;margin-top:10px;margin-right:16px}
 .row-actions button{flex:1}
 
 .partner-hero{margin-bottom:12px}
@@ -32,7 +32,7 @@ button.danger-btn{background:#b44a40;color:#fffdf6}
 .pv-tools-btn{font-size:11px;padding:3px 10px}
 
 .drawer{margin-bottom:10px;padding:0}
-.drawer-head{display:flex;align-items:center;gap:8px;padding:12px 14px}
+.drawer-head{display:flex;align-items:center;gap:8px;padding:12px 44px 12px 14px}
 .drawer-ico{font-size:18px;flex:none}
 .drawer-title-wrap{flex:1;min-width:0}
 .drawer-title{font-size:14px;line-height:20px}
