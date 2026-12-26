@@ -229,13 +229,31 @@ async function browsers(base,join) {
       await page.close();
       const reviewer = await browser.newPage({extraHTTPHeaders:{fixture:'review'}});
       reviewer.setDefaultTimeout(6000);
+      const reviewErrors = [];
+      reviewer.on('pageerror', err => reviewErrors.push(err.message));
+      // 下拉选项先于待审记录返回。模拟慢网，切换活动时不能读取尚未到达的列表。
+      let release;
+      const held = new Promise(resolve => { release = resolve; });
+      await reviewer.route('**/api/activities/*/checkins', async route => {
+        await held;
+        await route.continue();
+      });
       await reviewer.goto(base+'/school.html');
-      await reviewer.locator('#q-activity').selectOption(String(activityId));
+      try {
+        const select = reviewer.locator('#q-activity');
+        await select.selectOption({index:1});
+        await select.selectOption(String(activityId));
+        assert.deepEqual(reviewErrors, []);
+        assert.match(await reviewer.locator('#q-empty').innerText(), /加载中/);
+      } finally {
+        release();
+      }
       await reviewer.waitForFunction(() => {
         const pictures = [...document.querySelectorAll('.rv-evimgs img')];
         return pictures.length === 2 && pictures.every(picture=>picture.naturalWidth > 0);
       });
       assert.deepEqual(await reviewer.locator('.rv-evimgs img').evaluateAll(nodes=>nodes.map(n=>Number(n.src.split('/').pop()))),posts[1].evidenceIds);
+      assert.deepEqual(reviewErrors, []);
       await reviewer.close();
       console.log('PASS browser', mobile?'mobile':'desktop', 'official card, upload validation, retry, remove, slow upload, double-click');
     }

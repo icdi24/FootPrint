@@ -133,9 +133,12 @@
   }
 
   // ---------- 审核队列 ----------
-  var pendingMap = {};   // activityId -> checkins[]（null=该活动拉取失败）
+  var pendingMap = {};   // activityId -> checkins[]（undefined=加载中，null=拉取失败）
+  var loadVersion = 0;
   function loadAll() {
+    var version = ++loadVersion;
     return api('GET', '/api/activities').then(function (j) {
+      if (version !== loadVersion) return;
       activities = j.activities || [];
       var sel = $('#q-activity'); sel.innerHTML = '';
       activities.forEach(function (a) {
@@ -147,32 +150,36 @@
         curActivity = activities[0] ? activities[0].id : null;
       }
       if (curActivity) sel.value = curActivity;
+      pendingMap = {};
+      renderAside();
+      renderQueue();
       return Promise.all(activities.map(function (a) {
         return api('GET', '/api/activities/' + a.id + '/checkins')
           .then(function (r) { return { id: a.id, list: r.checkins || [] }; })
           .catch(function () { return { id: a.id, list: null }; });
       }));
     }).then(function (rows) {
-      pendingMap = {};
+      if (version !== loadVersion) return;
       var total = 0;
       rows.forEach(function (r) { pendingMap[r.id] = r.list; if (r.list) total += r.list.length; });
       renderStats(total);
       renderAside();
       renderQueue();
-    }).catch(function (e) { toast(e.message); });
+    }).catch(function (e) { if (version === loadVersion) toast(e.message); });
   }
   function renderAside() {
     var box = $('#a-list'); box.innerHTML = '';
     if (!activities.length) { box.innerHTML = '<p class="sch-note">还没有活动，去「活动发布」建一个。</p>'; return; }
     activities.forEach(function (a) {
       var p = pendingMap[a.id];
+      var count = p === undefined ? '加载中' : p === null ? '待审拉取失败' : '待审 ' + p.length;
       var b = document.createElement('button');
       b.type = 'button';
       b.className = 'a-card' + (a.id === curActivity ? ' is-cur' : '');
       b.innerHTML = '<b>' + esc(a.emoji || '📚') + ' ' + esc(a.title) + '</b>' +
         '<span>' + esc(a.startDate || '即日') + ' ~ ' + esc(a.endDate || '长期') + ' · ' + (a.memberCount || 0) + ' 人参加</span>' +
         '<span class="a-meta"><span class="chip chip-gold">+' + (a.pointsReward || 0) + ' 分</span>' +
-        '<span class="chip ' + (p && p.length ? '' : 'chip-muted') + '">' + (p === null ? '待审拉取失败' : '待审 ' + p.length) + '</span></span>';
+        '<span class="chip ' + (p && p.length ? '' : 'chip-muted') + '">' + count + '</span></span>';
       b.addEventListener('click', function () {
         curActivity = a.id; $('#q-activity').value = a.id;
         renderAside(); renderQueue();
@@ -188,6 +195,7 @@
       return;
     }
     var cs = pendingMap[curActivity];
+    if (cs === undefined) { empty.innerHTML = '<p class="sch-note">待审记录加载中…</p>'; return; }
     if (!cs) { empty.innerHTML = '<p class="sch-note">该活动待审拉取失败，点「刷新」重试。</p>'; return; }
     if (!cs.length) {
       empty.innerHTML = '<div class="q-empty-art"><span class="big">🎉</span><p>该活动待审清零，<br>点右侧其他活动继续审核。</p></div>';
