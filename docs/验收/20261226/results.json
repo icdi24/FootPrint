@@ -968,15 +968,15 @@
       "imageTestsPassed": 6,
       "miniContractPassed": 70,
       "legacyProtocolProbe": {
-        "status": "PASS",
+        "status": "FAIL",
         "scope": "pre-upgrade passive account with no membership, sent-message, or owned-business history",
-        "observed": "old no-pairId request is rejected for stored, unknown, invalid-marker, and re-paired accounts; fresh first-pair compatibility remains limited to a valid registration marker",
-        "decision": "keep unidentifiable legacy requests fail-closed; deploy clients and server together",
-        "evidence": "D:/fp-chat-proof-f5dac0e23f0a434a80904340077a3213/new-web/report.md"
+        "observed": "old-auth registered account after partner_id migration and old unbind can be misclassified as first pair; content-only request returned 200 and wrote into the new pair",
+        "decision": "migration must close the marker for old-auth registered accounts before release; keep deployment blocked",
+        "evidence": "D:/fp-chat-proof-f5dac0e23f0a434a80904340077a3213/legacy-proof/report.md"
       },
       "pending": [
-        "passive unbind without join or send history",
-        "new and legacy client verification",
+        "old-auth registration followed by partner_id migration and old unbind",
+        "new and legacy client verification remains blocked until migration marker fix",
         "large dataset performance"
       ]
     },
