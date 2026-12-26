@@ -571,7 +571,48 @@
           "wxml": 34,
           "wxss": 36
         },
-        "coordinateRecheck": "INCOMPLETE"
+        "coordinateRecheck": "PASS",
+        "verification": {
+          "sourceFilesVerifiedExceptConfig": 189,
+          "normal": {
+            "opened": 3,
+            "hiddenRecalled": true,
+            "retry": "absent",
+            "listVersionAfterFab": 2
+          },
+          "pair": {
+            "opened": 3,
+            "hiddenRecalled": true,
+            "retry": "loaded 1",
+            "listVersionAfterFab": 2
+          },
+          "list": {
+            "opened": 3,
+            "hiddenRecalled": true,
+            "retry": "loaded 1",
+            "listVersionAfterFab": 2
+          },
+          "schedule": {
+            "blockUnchanged": true,
+            "overlayAndEditorExclusive": true,
+            "dragSuppressed": true,
+            "syntheticCancelRestored": true
+          },
+          "coordinateOnly": {
+            "before": "chat",
+            "after": [
+              "editor",
+              "editor",
+              "editor"
+            ],
+            "scheduleControl": true
+          },
+          "mixed": {
+            "firstCoordinateEditor": false,
+            "elementEditor": true
+          }
+        },
+        "scope": "Win32 coordinates on DevTools 3.18.3. Mixed synthetic cancel and window input missed first block click. Physical touch unverified."
       }
     }
   },
@@ -930,6 +971,118 @@
         "passive unbind without join or send history",
         "new and legacy client verification",
         "large dataset performance"
+      ]
+    },
+    "clients": {
+      "commit": "4661e85d73931919f84794a7f932d0bfd76eaa87",
+      "miniProgram": {
+        "source": "c61a879ef2f8a14da2e33cf9eb18db1cca616bf6",
+        "offlineTestsPassed": 29
+      },
+      "web": {
+        "source": "edf67bc24e5aee67bd053e15b479e63f7fbbab83",
+        "headlessChromeMock": [
+          "mobile",
+          "desktop"
+        ]
+      },
+      "android": {
+        "source": "effee846a2ba2359c596aaadc9aec16fd94bcbf7",
+        "jvmPassed": {
+          "Parity": 23,
+          "Session": 22,
+          "ChatIme": 8
+        },
+        "loopbackMock": 3
+      },
+      "crossClient": "INCOMPLETE"
+    },
+    "migrationChecks": {
+      "source": "244fdbe5522f656e96932d7948c1858c15de3952",
+      "commit": "13c7d80b1ea81ec354a32ba0758381a2346471bf",
+      "before": "FAIL. Silent migrated account had no membership events or sent messages. Stale browser POST after passive unbind stored a message for the new partner.",
+      "server": "PASS",
+      "checks": [
+        "unauthenticated, unpaired and stale session",
+        "invalid IDs fail closed, either expectation independently enforced",
+        "first pair legacy send and read, 42 concurrent sends, exact dual WS counts, paging and read boundary",
+        "passive re-pair blocks old draft, cursor and automatic read, current reply and per-account WS types",
+        "same partner new pair, both sides require pair ID, both receive pair_message",
+        "hall acceptance with no prior messages and passive unbind, active unbind",
+        "migrated pair without join events, sender history and unbind-only history",
+        "silent passive account stale draft blocked, no false active unbind, per-account WS and guarded read",
+        "pre-upgrade passive history inferred from actual goal ownership only, first pair compatibility retained",
+        "single-member cleanup records actual remaining member once without assuming the other identity",
+        "commit failure rolls back message, unbind and passive history with zero extra WS frames",
+        "send wins, real unbind waits for members, only committed old pair receives WS",
+        "unbind wins, three blocked requests return 409 without effects and snapshot is unpaired",
+        "seeded pair, delayed unbind cannot affect new pair, actual unbind cancels and refunds once"
+      ],
+      "pg": "17.11",
+      "http": {
+        "200": 123,
+        "400": 65,
+        "401": 1,
+        "409": 66,
+        "500": 2
+      },
+      "silent": {
+        "previous": 8,
+        "current": 9,
+        "audit": [
+          {
+            "user_id": 8,
+            "action": "former_member"
+          },
+          {
+            "user_id": 9,
+            "action": "unbind"
+          }
+        ],
+        "staleStatus": 409,
+        "staleRows": 0,
+        "oldPartnerFrames": 0,
+        "hTypes": [
+          "pair_message",
+          "pair_message"
+        ],
+        "jTypes": [
+          "message",
+          "message"
+        ]
+      },
+      "balance": {
+        "total": 10,
+        "last": 10
+      },
+      "webSocketFrames": 104,
+      "messages": 52,
+      "rehearsal": [
+        "missing maintenance file returns 503",
+        "authenticated control drain, 503, zero tasks, unknowns and pools",
+        "restored old snapshot refused before business listener opens",
+        "two offline migrations, health, old account login, schedule and activities",
+        "15 HTTP assets, SHA-256, cache headers and 304, final drain",
+        "mini-program controller contract with isolated API"
+      ],
+      "miniContractPassed": 70,
+      "matchedAssets": 15,
+      "imageInput": {
+        "commit": "13c7d80b1ea81ec354a32ba0758381a2346471bf",
+        "tarSha256": "3881a4ccb9e0d7effbd5896b7be160e2a7e158656fef8defd21613f057d64d88",
+        "bytes": 9464775,
+        "sourceSha256": "a059d97eace6d7da597d0c6e98c62bf5e06091de1589935930d568ebbdbe1b72",
+        "packages": 85,
+        "files": 388,
+        "assets": 15,
+        "preflight": "PASS",
+        "image": "INCOMPLETE"
+      },
+      "pending": [
+        "pre-upgrade membership with no records",
+        "large dataset performance",
+        "client integration",
+        "physical devices"
       ]
     }
   }
