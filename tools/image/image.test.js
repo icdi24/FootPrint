@@ -6,7 +6,7 @@ const http = require('node:http');
 const { once } = require('node:events');
 const { join, resolve } = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { prepare, checkLock, allowed, digest } = require('./prepare');
+const { prepare, extractContext, checkLock, allowed, digest } = require('./prepare');
 const { readback, checkFiles } = require('./probe');
 
 const sha = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: resolve(__dirname, '../..'), encoding: 'utf8' }).trim();
@@ -14,6 +14,13 @@ const { dir, manifest } = prepare(sha);
 const context = join(dir, 'context');
 const read = name => fs.readFileSync(join(context, name));
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+test('Windows drive prefixes stay in cwd and never reach tar arguments', () => {
+  const cwd = 'C:\\synthetic folder\\脚印\\fp-candidate-example';
+  const calls = [];
+  extractContext(cwd, (...args) => calls.push(args));
+  assert.deepEqual(calls, [['tar', ['-xf', 'context.tar', '-C', 'context'], { cwd }]]);
+});
 
 test('only full SHA, reviewed inputs and regular source files', () => {
   assert.throws(() => prepare('main'));
