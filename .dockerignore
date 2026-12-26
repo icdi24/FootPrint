@@ -1,0 +1,23 @@
+# Only application inputs. Keep local volumes, configuration and build outputs out.
+**
+!Dockerfile
+!.dockerignore
+!app/package.json
+!app/package-lock.json
+!app/src/**/*.js
+!app/scripts/**/*.js
+!app/scripts/**/*.py
+!public/**/*.html
+!public/**/*.js
+!public/**/*.css
+!public/**/*.svg
+!public/**/*.png
+!public/**/*.webp
+!public/**/*.woff2
+!public/**/OFL.txt
+**/node_modules
+**/data
+**/control
+**/runtime
+**/.*
+!.dockerignore
