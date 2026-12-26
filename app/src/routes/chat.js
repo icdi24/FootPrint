@@ -37,17 +37,33 @@ async function unreadFrom(c, pairId, senderId) {
   return row.c;
 }
 
+// 仅用 migrate-multi 回填或 fp_set_pair_id 触发器实际取值的归属列。
+// 例如 verifications 的组号来自提交人，不能用 reviewer_id 反推成员；不解析解绑详情或昵称。
+const ownership = {
+  owner_id: ['goals', 'wish_items', 'big_goals', 'plan_versions', 'planning_drafts'],
+  submitter_id: ['verifications'],
+  changed_by: ['wish_history'],
+  user_id: ['check_ins', 'point_ledger', 'redemptions', 'uploads', 'usage_daily', 'user_profiles',
+    'profile_versions', 'diaries', 'zoowy_sessions', 'zoowy_messages', 'ai_calls', 'user_settings',
+    'profile_changes', 'zoowy_compactions', 'zoowy_turns', 'zoowy_offers', 'todos', 'schedule_blocks'],
+};
+const historicalPairs = Object.entries(ownership).flatMap(([column, tables]) =>
+  tables.map(table => `SELECT pair_id FROM ${table} WHERE ${column} = u.id`)
+).join(' UNION ALL ');
+
 async function usersWithPriorPair(c, ids, pairId) {
-  // 邀请码和大厅建组均给双方记事件，解绑只记主动方。排除申请、撤码等非成员事件。
-  // 早期迁移未必有建组事件，旧发信记录可作佐证；两者均缺失时无法还原被动解绑历史。
+  // 旧版被动解绑可能没有成员事件。只认本人在其它真实组的业务快照，完全无记录时无法追溯。
   const rows = await c.all(
     `SELECT u.id FROM unnest(?::int[]) AS u(id)
      WHERE EXISTS (
        SELECT 1 FROM pair_events WHERE user_id = u.id AND pair_id > 0 AND pair_id <> ?
-         AND action IN ('pair_approve', 'pair_join', 'create_pair', 'accept', 'unbind', 'seed')
+         AND action IN ('pair_approve', 'pair_join', 'create_pair', 'accept', 'unbind', 'seed', 'former_member')
      ) OR EXISTS (
        SELECT 1 FROM pair_messages WHERE sender_id = u.id AND pair_id <> ?
-     )`, [ids, pairId, pairId]
+     ) OR EXISTS (
+       SELECT 1 FROM (${historicalPairs}) AS history
+       JOIN pairs p ON p.id = history.pair_id WHERE p.id > 0 AND p.id <> ?
+     )`, [ids, pairId, pairId, pairId]
   );
   return new Set(rows.map(row => row.id));
 }

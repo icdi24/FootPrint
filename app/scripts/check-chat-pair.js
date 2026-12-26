@@ -65,7 +65,7 @@ async function run() {
     await once(server, 'listening');
     const base = host + ':' + server.address().port;
     const accounts = [];
-    for (const name of ['A', 'B', 'C', 'D', 'E', 'F', 'G']) {
+    for (const name of 'ABCDEFGHIJKLMNOPQR') {
       const { id } = await db.run(
         "INSERT INTO users(nickname, login_name, password_hash, created_at) VALUES (?, ?, 'disabled', ?) RETURNING id",
         [name, name, new Date().toISOString()]);
@@ -78,7 +78,7 @@ async function run() {
       await until(() => [...wss.clients].some(s => s.userId === id));
       accounts.push({ name, id, cookie, ws, events });
     }
-    const [a, b, c, d, e, f, g] = accounts;
+    const [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r] = accounts;
     const api = async (u, route, body, status = 200) => {
       const response = await fetch('http://' + base + '/api/' + route, {
         method: body === undefined ? 'GET' : 'POST', signal: AbortSignal.timeout(5000),
@@ -88,7 +88,7 @@ async function run() {
       const data = await response.json();
       report.http[response.status] = (report.http[response.status] || 0) + 1;
       assert.equal(response.status, status, route + ' returned ' + response.status + ' ' + data.error);
-      if (status === 409) {
+      if (status === 409 && route.startsWith('chat/')) {
         assert.equal(data.code, 'CHAT_PAIR_CHANGED');
         assert.match(data.error, /刷新|升级/);
         assert.equal(data.messages, undefined);
@@ -238,14 +238,25 @@ async function run() {
     await reject(d, {}, current.id);
     pass('hall acceptance with no prior messages and passive unbind, active unbind');
 
-    // 旧迁移直接插入双方成员，不写建组事件。F 只有发信证据，G 只有主动解绑证据。
+    // 旧迁移直接插入双方成员，不写建组事件。
     const now = new Date().toISOString();
-    const migrated = await db.run("INSERT INTO pairs(status, created_at) VALUES ('active', ?) RETURNING id", [now]);
-    await db.run('INSERT INTO pair_members(pair_id, user_id, joined_at) VALUES (?, ?, ?), (?, ?, ?)',
-      [migrated.id, f.id, now, migrated.id, g.id, now]);
+    async function migrate(left, right) {
+      const migrated = await db.run("INSERT INTO pairs(status, created_at) VALUES ('active', ?) RETURNING id", [now]);
+      await db.run('INSERT INTO pair_members(pair_id, user_id, joined_at) VALUES (?, ?, ?), (?, ?, ?)',
+        [migrated.id, left.id, now, migrated.id, right.id, now]);
+      return migrated.id;
+    }
+    // 模拟升级前只记主动解绑的数据库，F 只有发信证据，G 只有主动解绑证据。
+    async function oldUnbind(pairId, actor) {
+      await db.run('DELETE FROM pair_members WHERE pair_id = ?', [pairId]);
+      await db.run("UPDATE pairs SET status = 'dissolved', dissolved_at = ? WHERE id = ?", [now, pairId]);
+      await db.run("INSERT INTO pair_events(pair_id,user_id,action,created_at) VALUES (?,?,'unbind',?)",
+        [pairId, actor.id, now]);
+    }
+    const migrated = await migrate(f, g);
     const beforeMigration = (await send(f, 'legacy history', {})).message;
-    delivery(f, g, migrated.id, beforeMigration, 1);
-    await api(g, 'pair/unbind', {});
+    delivery(f, g, migrated, beforeMigration, 1);
+    await oldUnbind(migrated, g);
     const fg = await bind(f, g);
     await reject(f, {}, beforeMigration.id);
     await reject(g, {}, beforeMigration.id);
@@ -254,6 +265,67 @@ async function run() {
     await verify();
     pass('migrated pair without join events, sender history and unbind-only history');
 
+    const silent = await migrate(h, i);
+    const oldWindow = await open(h);
+    assert.equal(oldWindow.partner.id, i.id);
+    assert.deepEqual(oldWindow.messages, []);
+    await api(i, 'pair/unbind', {});
+    const audit = pairId => db.all('SELECT user_id, action FROM pair_events WHERE pair_id = ? ORDER BY user_id, id', [pairId]);
+    assert.deepEqual(await audit(silent), [
+      { user_id: h.id, action: 'former_member' }, { user_id: i.id, action: 'unbind' },
+    ]);
+    assert.equal((await audit(ab)).some(row => row.action === 'former_member'), false);
+    const hj = await bind(h, j);
+    await send(h, 'intended for I', {}, 409);
+    assert.deepEqual((await open(j)).messages, []);
+    const fromJ = (await send(j, 'for H', {})).message;
+    delivery(j, h, hj, fromJ, 1, [h]);
+    await reject(h, {}, fromJ.id + 1);
+    await reject(h, { expectedPartnerId: j.id }, fromJ.id + 1);
+    await reject(h, ids(silent, i), fromJ.id + 1);
+    assert.equal((await open(h)).unread, 1);
+    await read(h, ids(hj, j));
+    const fromH = (await send(h, 'for J', ids(hj, j))).message;
+    delivery(h, j, hj, fromH, 1, [h]);
+    await verify();
+    report.silent = { previous: silent, current: hj, audit: await audit(silent), staleStatus: 409,
+      staleRows: (await rows()).filter(row => row.content === 'intended for I').length,
+      oldPartnerFrames: i.events.length, hTypes: h.events.map(x => x.type), jTypes: j.events.map(x => x.type) };
+    pass('silent passive account stale draft blocked, no false active unbind, per-account WS and guarded read');
+
+    const addGoal = async (user, status) => (await db.get(
+      `INSERT INTO goals(owner_id,title,start_date,status,created_at,updated_at)
+       VALUES (?, 'synthetic', ?, ?, ?, ?) RETURNING id, pair_id`, [user.id, now.slice(0, 10), status, now, now]));
+    // 升级前只有触发器留下的目标归属，另测无组记录、错误的 reviewer 归因及同名文本。
+    const kl = await migrate(k, l);
+    const goal = await addGoal(k, 'active');
+    assert.equal(goal.pair_id, kl);
+    await db.run("INSERT INTO verifications(goal_id,submitter_id,reviewer_id,status,created_at) VALUES (?,?,?,'cancelled',?)",
+      [goal.id, k.id, m.id, now]);
+    await oldUnbind(kl, l);
+    await db.run("UPDATE pair_events SET detail = '与 M 解绑' WHERE pair_id = ?", [kl]);
+    assert.equal((await addGoal(m, 'active')).pair_id, null);
+    const km = await bind(k, m);
+    await reject(k, {}, fromH.id);
+    const fromM = (await send(m, 'first pair', {})).message;
+    delivery(m, k, km, fromM, 1, [k]);
+    await verify();
+    pass('pre-upgrade passive history inferred from actual goal ownership only, first pair compatibility retained');
+
+    const leftover = await migrate(q, r);
+    await db.run('DELETE FROM pair_members WHERE pair_id = ? AND user_id = ?', [leftover, r.id]);
+    assert.equal((await api(q, 'pair/status')).paired, false);
+    assert.equal((await api(q, 'pair/status')).paired, false);
+    assert.deepEqual(await audit(leftover), [{ user_id: q.id, action: 'former_member' }]);
+    assert.equal((await db.get('SELECT status FROM pairs WHERE id = ?', [leftover])).status, 'dissolved');
+    await bind(q, r);
+    await reject(q, {}, fromM.id);
+    pass('single-member cleanup records actual remaining member once without assuming the other identity');
+
+    // 单侧 seed，另一侧没有建组或发信证据。
+    const seeded = await migrate(n, o);
+    await db.run("INSERT INTO pair_events(pair_id,user_id,action,created_at) VALUES (?,?,'seed',?)",
+      [seeded, o.id, now]);
     // 在本次测试池的事务提交点制造 SQL 错误，确保写入回滚且没有提前推送。
     const connect = db.pool.connect;
     let injected = false;
@@ -272,31 +344,34 @@ async function run() {
     };
     try {
       await send(d, 'must roll back', ids(de, e), 500);
+      await api(o, 'pair/unbind', {}, 500);
     } finally {
       db.pool.connect = connect;
     }
     assert(injected);
-    assert.deepEqual(errors, ['22012']);
+    assert.deepEqual(errors, ['22012', '22012']);
+    assert.equal((await open(n)).pairId, seeded);
+    assert.deepEqual(await audit(seeded), [{ user_id: o.id, action: 'seed' }]);
     await verify();
-    pass('database failure at commit rolls back with zero extra WS frames');
+    pass('commit failure rolls back message, unbind and passive history with zero extra WS frames');
 
     const blocked = fragment => until(async () => (await db.get(
       "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE ?", ['%' + fragment + '%'])));
     const gate = await db.pool.connect();
     try {
-      // 让发信拿到成员锁后停在消息表，确认真实 unbind 的 DELETE 正在等待。
+      // 让发信拿到成员锁后停在消息表，确认真实 unbind 的成员锁正在等待。
       await gate.query('BEGIN');
       await gate.query('LOCK TABLE pair_messages IN ACCESS EXCLUSIVE MODE');
       const pending = send(d, 'before unbind', ids(de, e));
       await blocked('pair_messages');
       const unbind = api(e, 'pair/unbind', {});
-      await blocked('DELETE FROM pair_members');
+      await blocked('WHERE m.pair_id = $1 ORDER BY m.user_id FOR UPDATE');
       await gate.query('COMMIT');
       const [{ message }] = await Promise.all([pending, unbind]);
       delivery(d, e, de, message, 1, [d, e]);
       await verify();
       assert.equal((await open(d)).pairId, null);
-      pass('send wins, real unbind DELETE waits, only committed old pair receives WS');
+      pass('send wins, real unbind waits for members, only committed old pair receives WS');
 
       // 反序：先删成员但暂不提交，让旧发信、分页、已读在成员锁上等待。
       const saved = await rows();
@@ -321,8 +396,65 @@ async function run() {
       await gate.query('ROLLBACK');
       gate.release();
     }
-    assert.deepEqual(errors, ['22012']);
     assert.equal((await db.get('SELECT COUNT(*)::int AS n FROM point_ledger')).n, 0);
+
+    // 暂停已查到旧组号的真实解绑请求。另一端先解绑，N 再与 P 配对并产生在途事项。
+    const get = db.get;
+    const paused = Promise.withResolvers();
+    const resume = Promise.withResolvers();
+    db.get = async (sql, args) => {
+      const row = await get(sql, args);
+      if (sql === 'SELECT pair_id FROM pair_members WHERE user_id = ?' && args[0] === n.id) {
+        db.get = get;
+        paused.resolve(row.pair_id);
+        await resume.promise;
+      }
+      return row;
+    };
+    const staleUnbind = api(n, 'pair/unbind', {}, 409);
+    let np, stage, review, redemption;
+    try {
+      assert.equal(await Promise.race([paused.promise, staleUnbind]), seeded);
+      await api(o, 'pair/unbind', {});
+      assert.deepEqual(await audit(seeded), [
+        { user_id: n.id, action: 'former_member' }, { user_id: o.id, action: 'seed' }, { user_id: o.id, action: 'unbind' },
+      ]);
+      np = await bind(n, p);
+      await reject(n, {}, fromM.id);
+      stage = await addGoal(n, 'reviewing');
+      review = await db.run('INSERT INTO verifications(goal_id,submitter_id,reviewer_id,created_at) VALUES (?,?,?,?) RETURNING id',
+        [stage.id, n.id, p.id, now]);
+      redemption = await db.run(
+        `INSERT INTO redemptions(wish_item_id,user_id,points_locked,status,applied_at,confirmed_at)
+         VALUES (1,?,7,'confirmed',?,?) RETURNING id`, [p.id, now, now]);
+      await db.run(
+        `INSERT INTO point_ledger(user_id,delta,balance_after,type,created_at)
+         VALUES (?,10,10,'checkin',?), (?,-7,3,'redeem_lock',?)`, [p.id, now, p.id, now]);
+    } finally {
+      db.get = get;
+      resume.resolve();
+    }
+    await staleUnbind;
+    assert.equal((await open(n)).pairId, np);
+    assert.equal((await open(p)).partner.id, n.id);
+    const statuses = () => db.get(
+      `SELECT g.status AS goal, v.status AS review, r.status AS redemption
+       FROM goals g JOIN verifications v ON g.id = v.goal_id CROSS JOIN redemptions r
+       WHERE v.id = ? AND r.id = ?`, [review.id, redemption.id]);
+    assert.deepEqual(await statuses(), { goal: 'reviewing', review: 'pending', redemption: 'confirmed' });
+    assert.equal((await db.get('SELECT COUNT(*)::int AS n FROM point_ledger')).n, 2);
+    assert.deepEqual(await api(n, 'pair/unbind', {}), {
+      ok: true, pairId: np, formerPartner: p.name, cancelledVerifications: 1, refunded: 1,
+    });
+    assert.deepEqual(await statuses(), { goal: 'active', review: 'cancelled', redemption: 'cancelled' });
+    assert.deepEqual(await db.all("SELECT user_id,pair_id,delta FROM point_ledger WHERE type = 'redeem_refund'"),
+      [{ user_id: p.id, pair_id: np, delta: 7 }]);
+    report.balance = await db.get(
+      'SELECT SUM(delta)::int AS total, (array_agg(balance_after ORDER BY id DESC))[1] AS last FROM point_ledger WHERE user_id = ?',
+      [p.id]);
+    assert.deepEqual(report.balance, { total: 10, last: 10 });
+    assert.deepEqual(errors, ['22012', '22012']);
+    pass('seeded pair, delayed unbind cannot affect new pair, actual unbind cancels and refunds once');
     report.messages = await db.all(
       'SELECT pair_id, COUNT(*)::int AS total, COUNT(*) FILTER (WHERE read_at IS NULL)::int AS unread FROM pair_messages GROUP BY pair_id ORDER BY pair_id');
     for (const { name, events } of accounts) {

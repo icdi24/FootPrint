@@ -8,6 +8,18 @@ const log = require('../log');
 
 const INVITE_HOURS = 24;
 
+// 迁移组可能没有建组事件，seed 也只记一侧。只为缺少成员事件的一方补记事实，不冒充主动解绑。
+async function recordFormerMember(c, pairId, userId, now) {
+  await c.run(
+    `INSERT INTO pair_events (pair_id, user_id, action, detail, created_at)
+     SELECT ?, ?, 'former_member', '配对解除时为组内成员', ?
+     WHERE NOT EXISTS (
+       SELECT 1 FROM pair_events WHERE pair_id = ? AND user_id = ?
+         AND action IN ('pair_approve', 'pair_join', 'create_pair', 'accept', 'unbind', 'seed', 'former_member')
+     )`, [pairId, userId, now, pairId, userId]
+  );
+}
+
 module.exports = function pairRoutes(db) {
   const r = express.Router();
   const mw = require('../middleware').makeMiddleware(db);
@@ -66,13 +78,17 @@ module.exports = function pairRoutes(db) {
     // 僵尸关系：解绑后另一方仍留在 pair_members 里（组里只剩自己）。
     // 视为未配对并顺手清理，让双方都能重新生成邀请码配对；历史业务数据不动。
     if (pid && !(await pairOf(db, userId))) {
-      await db.run('DELETE FROM pair_members WHERE user_id = ?', [userId]);
-      const left = await db.get('SELECT COUNT(*) AS c FROM pair_members WHERE pair_id = ?', [pid]);
-      if (Number(left.c) === 0) {
-        await db.run("UPDATE pairs SET status = 'dissolved', dissolved_at = ? WHERE id = ? AND status = 'active'",
-          [nowIso(), pid]);
-      }
-      pid = null;
+      await tx(db, async c => {
+        const removed = await c.run(
+          `DELETE FROM pair_members WHERE pair_id = ? AND user_id = ?
+           AND NOT EXISTS (SELECT 1 FROM pair_members WHERE pair_id = ? AND user_id <> ?)`,
+          [pid, userId, pid, userId]);
+        if (!removed.changes) return;
+        const now = nowIso();
+        await recordFormerMember(c, pid, userId, now);
+        await c.run("UPDATE pairs SET status = 'dissolved', dissolved_at = ? WHERE id = ? AND status = 'active'", [now, pid]);
+      });
+      pid = await currentPairId(db, userId);
     }
     if (!pid) {
       const inv = await ensureInvite(userId);
@@ -256,13 +272,17 @@ module.exports = function pairRoutes(db) {
     try {
       const pid = await currentPairId(db, req.user.id);
       if (!pid) return res.status(400).json({ error: '还没有加入任何组' });
-      const partner = await pairOf(db, req.user.id);
-      const now = nowIso();
-      const memberIds = [req.user.id, partner ? partner.id : -1];
-      let cancelledVerifications = 0;
-      let refunded = 0;
-
-      await tx(db, async (c) => {
+      const result = await tx(db, async (c) => {
+        // 固定请求最初看到的组，按私聊相同顺序加锁。等锁期间已退出则不能收口新组的在途事项。
+        const members = await c.all(
+          `SELECT m.user_id, u.login_name FROM pair_members m JOIN users u ON u.id = m.user_id
+           WHERE m.pair_id = ? ORDER BY m.user_id FOR UPDATE OF m`, [pid]);
+        if (!members.some(m => m.user_id === req.user.id) || members.length > 2) return null;
+        const partner = members.find(m => m.user_id !== req.user.id);
+        const now = nowIso();
+        const memberIds = [req.user.id, partner?.user_id ?? req.user.id];
+        let cancelledVerifications = 0;
+        let refunded = 0;
         // 1) 双方未使用的邀请码全部作废
         await c.run('UPDATE pair_invites SET revoked_at = ? WHERE created_by IN (?, ?) AND used_by IS NULL AND revoked_at IS NULL',
           [now, ...memberIds]);
@@ -294,15 +314,18 @@ module.exports = function pairRoutes(db) {
         }
         // 4) 断开关系：组是两人的，一方解绑即整组解散，双方一起退出。
         //    只删自己会让另一方留在单人组里，出现「有组无搭档」的僵尸状态，无法重新配对。
-        await c.run('DELETE FROM pair_members WHERE user_id IN (?, ?)', memberIds);
+        await c.run('DELETE FROM pair_members WHERE pair_id = ? AND user_id IN (?, ?)', [pid, ...memberIds]);
         await c.run("UPDATE pairs SET status = 'dissolved', dissolved_at = ? WHERE id = ?", [now, pid]);
         // 5) 审计
+        if (partner) await recordFormerMember(c, pid, partner.user_id, now);
         await c.run('INSERT INTO pair_events (pair_id, user_id, action, detail, created_at) VALUES (?, ?, ?, ?, ?)',
           [pid, req.user.id, 'unbind',
             `与 ${partner ? partner.login_name : '搭档'} 解绑；作废验收 ${cancelledVerifications} 条、退分兑换 ${refunded} 笔`, now]);
+        return { ok: true, pairId: pid, formerPartner: partner?.login_name ?? null, cancelledVerifications, refunded };
       });
+      if (!result) return res.status(409).json({ error: '配对已变更，请刷新后确认' });
       log.log('pair_unbind', `${req.user.login_name} 退出组 ${pid}`);
-      res.json({ ok: true, pairId: pid, formerPartner: partner ? partner.login_name : null, cancelledVerifications, refunded });
+      res.json(result);
     } catch (e) { next(e); }
   });
 
