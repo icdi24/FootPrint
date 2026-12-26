@@ -34,12 +34,43 @@ async function until(check) {
   throw Error('Timeout: ' + check);
 }
 
+// 同一临时集群下的独立空库。保留原 54 项矩阵中的无 expectedPairId 调用，不启动定时任务。
+async function checkMatrix(url) {
+  const db = await openDb(url);
+  let server;
+  try {
+    await require('../src/points').ensureSettings(db);
+    const app = express();
+    app.use(express.json(), require('../src/middleware').makeMiddleware(db).attachUser);
+    app.get('/healthz', (req, res) => res.json({ ok: true }));
+    for (const route of ['auth', 'goals', 'wish', 'partner', 'ops', 'biggoals', 'todos', 'schedule',
+      'schedule-assistant', 'harvest', 'pair', 'chat', 'groups', 'campus']) {
+      app.use('/api', require('../src/routes/' + route)(db, process.env.DATA_DIR));
+    }
+    server = app.listen(0, host);
+    await once(server, 'listening');
+    const matrix = await require('./compat-matrix')({ base: 'http://' + host + ':' + server.address().port });
+    report.matrix = matrix.map(({ area, name, pass }) => ({ area, name, pass }));
+    assert.equal(matrix.length, 54);
+    assert.deepEqual(report.matrix.filter(test => !test.pass), []);
+    assert.deepEqual(await db.get(
+      'SELECT COUNT(*)::int AS total, COUNT(read_at)::int AS seen FROM pair_messages'), { total: 1, seen: 1 });
+    pass('compat-matrix 54/54, two fresh registrations and first-pair legacy message actually read');
+  } finally {
+    server?.close();
+    await db.pool.end();
+  }
+}
+
 async function run() {
   console.log('Evidence', root);
   assert.match(pg('postgres', '--version'), /PostgreSQL\) 17\./);
   process.env.DATA_DIR = path.join(root, 'data');
   process.env.CONTROL_DIR = root;
   process.env.LOCAL_NO_LOGIN = '0';
+  process.env.SIGNUP_OPEN = '1';
+  process.env.DEEPSEEK_API_KEY = '';
+  process.env.AI_BASE_URL = 'http://127.0.0.1:9';
   fs.writeFileSync(path.join(root, 'maintenance.json'), JSON.stringify({ version: 1, state: 'MAINTENANCE' }));
   require('../src/log').init(path.join(root, 'logs'));
   const role = 'chat_' + randomUUID().replaceAll('-', '');
@@ -54,9 +85,12 @@ async function run() {
     db = await openDb('postgres://' + role + '@' + host + ':' + port + '/postgres');
     report.pg = (await db.get('SHOW server_version')).server_version;
     assert.match(report.pg, /^17\./);
+    // ws 模块按进程维护连接表，矩阵须在定向测试建立任何 WS 会话之前跑完。
+    await db.exec('CREATE DATABASE chat_matrix');
+    await checkMatrix('postgres://' + role + '@' + host + ':' + port + '/chat_matrix');
     const app = express();
     app.use(express.json(), require('../src/middleware').makeMiddleware(db).attachUser);
-    for (const name of ['pair', 'hall', 'chat']) app.use('/api', require('../src/routes/' + name)(db));
+    for (const name of ['auth', 'pair', 'hall', 'chat']) app.use('/api', require('../src/routes/' + name)(db));
     const errors = [];
     app.use((err, req, res, next) => { errors.push(err.code); res.status(500).json({ error: 'internal' }); });
     server = http.createServer(app);
@@ -65,11 +99,26 @@ async function run() {
     await once(server, 'listening');
     const base = host + ':' + server.address().port;
     const accounts = [];
-    for (const name of 'ABCDEFGHIJKLMNOPQR') {
-      const { id } = await db.run(
-        "INSERT INTO users(nickname, login_name, password_hash, created_at) VALUES (?, ?, 'disabled', ?) RETURNING id",
-        [name, name, new Date().toISOString()]);
-      const { token } = await createSession(db, id);
+    for (const label of 'ABCDEFGHIJKLMNOPQRSTUV') {
+      const name = 'Test' + label;
+      let id, token;
+      if ('ABCDEJMUV'.includes(label)) {
+        const response = await fetch('http://' + base + '/api/register', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-forwarded-for': '127.0.0.' + (accounts.length + 1) },
+          body: JSON.stringify({ username: name, password: randomUUID(), avatar: '🐾' }),
+        });
+        assert.equal(response.status, 200);
+        const data = await response.json();
+        id = data.user.id;
+        token = data.token;
+      } else {
+        // 直接插入模拟旧库/导入账号，时间和 ID 即使更晚，也不能推定为新注册。
+        ({ id } = await db.run(
+          "INSERT INTO users(nickname, login_name, password_hash, created_at) VALUES (?, ?, 'disabled', ?) RETURNING id",
+          [name, name, new Date().toISOString()]));
+        ({ token } = await createSession(db, id));
+      }
       const cookie = COOKIE_NAME + '=' + token;
       const ws = new WebSocket('ws://' + base + '/ws', { headers: { cookie } });
       const events = [];
@@ -78,7 +127,9 @@ async function run() {
       await until(() => [...wss.clients].some(s => s.userId === id));
       accounts.push({ name, id, cookie, ws, events });
     }
-    const [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r] = accounts;
+    const [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v] = accounts;
+    const marker = async account => (await db.get('SELECT value FROM settings WHERE key = ?',
+      ['chat_first_pair_v1:' + account.id]))?.value;
     const api = async (u, route, body, status = 200) => {
       const response = await fetch('http://' + base + '/api/' + route, {
         method: body === undefined ? 'GET' : 'POST', signal: AbortSignal.timeout(5000),
@@ -157,9 +208,14 @@ async function run() {
     assert.deepEqual(await read(a, {}), { ok: true });
     assert.deepEqual(await page(a, { before: 5 }), { messages: [] });
     await reject(a, ids(1, b), 5);
+    await reject(s, {}, 5);
+    assert.equal(await marker(s), undefined);
+    assert.match(await marker(a), /^0:0:/);
     pass('unauthenticated, unpaired and stale session');
 
     const ab = await bind(a, b);
+    assert.ok((await marker(a)).startsWith(ab + ':' + b.id + ':'));
+    assert.ok((await marker(b)).startsWith(ab + ':' + a.id + ':'));
     const old = ids(ab, b);
     // 模拟旧库非建组事件，即使带正的组号也不能误伤首次配对。
     await db.run("INSERT INTO pair_events(pair_id,user_id,action,created_at) VALUES (987,?,'pair_request',?)",
@@ -199,8 +255,11 @@ async function run() {
     pass('first pair legacy send and read, 42 concurrent sends, exact dual WS counts, paging and read boundary');
 
     await api(b, 'pair/unbind', {});
+    assert.equal(await marker(a), 'closed');
+    assert.equal(await marker(b), 'closed');
     await reject(a, old, batch[2].id);
     const ac = await bind(a, c);
+    assert.equal(await marker(a), 'closed');
     const fresh = ids(ac, c);
     const incoming = (await send(c, 'current', {})).message;
     delivery(c, a, ac, incoming, 1, [a]);
@@ -232,11 +291,16 @@ async function run() {
     await api(e, 'hall', { note: 'test' });
     const invite = await api(d, 'hall/invite', { toUserId: e.id });
     await api(e, 'hall/invite/' + invite.id + '/accept', {});
+    const hallPair = (await open(d)).pairId;
+    const hallMsg = (await send(d, 'first hall', {})).message;
+    delivery(d, e, hallPair, hallMsg, 1);
+    await read(e, { upToId: hallMsg.id });
+    await verify();
     await api(d, 'pair/unbind', {});
     const de = await bind(d, e);
     await reject(e, {}, current.id);
     await reject(d, {}, current.id);
-    pass('hall acceptance with no prior messages and passive unbind, active unbind');
+    pass('new account hall first pair compatibility and passive re-pair without prior outgoing messages');
 
     // 旧迁移直接插入双方成员，不写建组事件。
     const now = new Date().toISOString();
@@ -254,8 +318,9 @@ async function run() {
         [pairId, actor.id, now]);
     }
     const migrated = await migrate(f, g);
-    const beforeMigration = (await send(f, 'legacy history', {})).message;
-    delivery(f, g, migrated, beforeMigration, 1);
+    await reject(f, {}, current.id);
+    const beforeMigration = (await send(f, 'legacy history', ids(migrated, g))).message;
+    delivery(f, g, migrated, beforeMigration, 1, [f, g]);
     await oldUnbind(migrated, g);
     const fg = await bind(f, g);
     await reject(f, {}, beforeMigration.id);
@@ -310,7 +375,34 @@ async function run() {
     const fromM = (await send(m, 'first pair', {})).message;
     delivery(m, k, km, fromM, 1, [k]);
     await verify();
-    pass('pre-upgrade passive history inferred from actual goal ownership only, first pair compatibility retained');
+    pass('old account with business history restricted, new first partner compatible');
+
+    // 升级前 S 被动解绑，没有任何历史记录可用。T 也没有注册标记。
+    const lost = await migrate(s, t);
+    await oldUnbind(lost, t);
+    assert.deepEqual(await db.all('SELECT id FROM pair_events WHERE user_id = ?', [s.id]), []);
+    const st = await bind(s, t);
+    assert.equal(await marker(s), undefined);
+    await reject(s, {}, fromM.id);
+    await reject(s, { expectedPartnerId: t.id }, fromM.id);
+    const guarded = (await send(t, 'guarded', ids(st, s))).message;
+    delivery(t, s, st, guarded, 1, [s, t]);
+    await reject(s, { upToId: guarded.id }, guarded.id + 1);
+    assert.equal((await open(s)).unread, 1);
+    await read(s, ids(st, t));
+    assert.equal((await open(s)).unread, 0);
+    await verify();
+    pass('missing old passive history, no expected ID stays 409, both WS recipients use pair_message');
+
+    const uv = await bind(u, v);
+    await db.run("UPDATE settings SET value = 'corrupt' WHERE key = ?", ['chat_first_pair_v1:' + u.id]);
+    await db.run("UPDATE settings SET value = '0:0:wrong' WHERE key = ?", ['chat_first_pair_v1:' + v.id]);
+    await reject(u, {}, guarded.id);
+    await reject(v, {}, guarded.id);
+    const invalid = (await send(u, 'invalid markers', ids(uv, v))).message;
+    delivery(u, v, uv, invalid, 1, [u, v]);
+    await verify();
+    pass('invalid markers stay restricted even for freshly registered users');
 
     const leftover = await migrate(q, r);
     await db.run('DELETE FROM pair_members WHERE pair_id = ? AND user_id = ?', [leftover, r.id]);
@@ -328,6 +420,7 @@ async function run() {
       [seeded, o.id, now]);
     // 在本次测试池的事务提交点制造 SQL 错误，确保写入回滚且没有提前推送。
     const connect = db.pool.connect;
+    const beforeMarkers = await db.all('SELECT * FROM settings ORDER BY key');
     let injected = false;
     db.pool.connect = function (callback) {
       if (callback) return connect.call(this, callback); // middleware 的 pool.query
@@ -345,20 +438,37 @@ async function run() {
     try {
       await send(d, 'must roll back', ids(de, e), 500);
       await api(o, 'pair/unbind', {}, 500);
+      await api(j, 'pair/unbind', {}, 500);
+      await api(null, 'register', { username: 'rollback-user', password: randomUUID() }, 500);
     } finally {
       db.pool.connect = connect;
     }
     assert(injected);
-    assert.deepEqual(errors, ['22012', '22012']);
+    assert.deepEqual(errors, Array(4).fill('22012'));
+    assert.deepEqual(await db.all('SELECT * FROM settings ORDER BY key'), beforeMarkers);
+    assert.equal(await db.get("SELECT id FROM users WHERE login_name = 'rollback-user'"), undefined);
+    assert.equal((await open(j)).pairId, hj);
     assert.equal((await open(n)).pairId, seeded);
     assert.deepEqual(await audit(seeded), [{ user_id: o.id, action: 'seed' }]);
     await verify();
-    pass('commit failure rolls back message, unbind and passive history with zero extra WS frames');
+    pass('commit failure rolls back registration, markers, message, unbind and passive history');
 
     const blocked = fragment => until(async () => (await db.get(
       "SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE ?", ['%' + fragment + '%'])));
     const gate = await db.pool.connect();
     try {
+      // 锁住历史表，确认旧端首配读写和受保护账号的冲突响应都不再依赖业务表扫描。
+      await gate.query('BEGIN');
+      await gate.query('LOCK TABLE pair_events, goals, point_ledger, user_profiles, check_ins IN ACCESS EXCLUSIVE MODE');
+      const fast = (await send(j, 'no history scan', {})).message;
+      delivery(j, h, hj, fast, 1, [h]);
+      await send(h, 'still restricted', {}, 409);
+      await page(j, { before: fast.id });
+      await read(j, { upToId: fast.id });
+      await gate.query('COMMIT');
+      await verify();
+      pass('chat works with history, goals, user profiles, check-ins and ledger locked');
+
       // 让发信拿到成员锁后停在消息表，确认真实 unbind 的成员锁正在等待。
       await gate.query('BEGIN');
       await gate.query('LOCK TABLE pair_messages IN ACCESS EXCLUSIVE MODE');
@@ -453,7 +563,7 @@ async function run() {
       'SELECT SUM(delta)::int AS total, (array_agg(balance_after ORDER BY id DESC))[1] AS last FROM point_ledger WHERE user_id = ?',
       [p.id]);
     assert.deepEqual(report.balance, { total: 10, last: 10 });
-    assert.deepEqual(errors, ['22012', '22012']);
+    assert.deepEqual(errors, Array(4).fill('22012'));
     pass('seeded pair, delayed unbind cannot affect new pair, actual unbind cancels and refunds once');
     report.messages = await db.all(
       'SELECT pair_id, COUNT(*)::int AS total, COUNT(*) FILTER (WHERE read_at IS NULL)::int AS unread FROM pair_messages GROUP BY pair_id ORDER BY pair_id');
@@ -471,7 +581,7 @@ async function run() {
     pg('pg_ctl', '-D', cluster, '-m', 'fast', '-w', 'stop');
   }
   fs.writeFileSync(path.join(root, 'report.json'), JSON.stringify(report, null, 2));
-  console.log(JSON.stringify(report));
+  console.log(JSON.stringify({ http: report.http, messages: report.messages, balance: report.balance }));
 }
 
 run().catch(err => { console.error(err); process.exitCode = 1; });

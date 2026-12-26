@@ -16,6 +16,7 @@ const { nowIso } = require('../tz');
 const log = require('../log');
 const { getUserSettings } = require('../settings');
 const { tx } = require('../db');
+const { registerChatAccount } = require('../chat-compat');
 const { listChanges, markRead, listVersions, rollback } = require('../profileChanges');
 
 const PW_MIN = 8;
@@ -138,10 +139,16 @@ module.exports = function authRoutes(db) {
         return res.status(400).json({ error: '这个用户名已经有人用了' });
       }
       // 不变量：login_name 与 nickname 恒等
-      const info = await db.run(
-        'INSERT INTO users (login_name, nickname, password_hash, avatar, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id',
-        [username, username, hashPassword(password), avatar, nowIso()]
-      );
+      const passwordHash = hashPassword(password);
+      const info = await tx(db, async c => {
+        const createdAt = nowIso();
+        const user = await c.run(
+          'INSERT INTO users (login_name, nickname, password_hash, avatar, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id',
+          [username, username, passwordHash, avatar, createdAt]
+        );
+        await registerChatAccount(c, user.id, createdAt);
+        return user;
+      });
       await recordSignup(ip);
       const newUser = { id: Number(info.id), username, avatar };
       const s = await createSession(db, newUser.id);

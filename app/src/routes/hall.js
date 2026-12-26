@@ -5,6 +5,7 @@ const { makeMiddleware } = require('../middleware');
 const { currentPairId } = require('../pair');
 const { nowIso } = require('../tz');
 const { tx } = require('../db');
+const { bindFirstChatPair } = require('../chat-compat');
 
 const MAX_NOTE = 200;
 
@@ -173,6 +174,7 @@ module.exports = function hallRoutes(db) {
           [pid, from, 'create_pair', '匹配大厅组队', now]);
         await c.run('INSERT INTO pair_events (pair_id, user_id, action, detail, created_at) VALUES (?, ?, ?, ?, ?)',
           [pid, me, 'accept', '接受匹配大厅邀请', now]);
+        await bindFirstChatPair(c, pid);
 
         await c.run("UPDATE hall_invites SET status = 'accepted', responded_at = ? WHERE id = ?", [now, inviteId]);
         await c.run(

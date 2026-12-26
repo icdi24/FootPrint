@@ -2,6 +2,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { tx } = require('../db');
+const { bindFirstChatPair, closeChatCompatibility } = require('../chat-compat');
 const { currentPairId, pairOf } = require('../pair');
 const { nowIso } = require('../tz');
 const log = require('../log');
@@ -84,6 +85,7 @@ module.exports = function pairRoutes(db) {
            AND NOT EXISTS (SELECT 1 FROM pair_members WHERE pair_id = ? AND user_id <> ?)`,
           [pid, userId, pid, userId]);
         if (!removed.changes) return;
+        await closeChatCompatibility(c, [userId]);
         const now = nowIso();
         await recordFormerMember(c, pid, userId, now);
         await c.run("UPDATE pairs SET status = 'dissolved', dissolved_at = ? WHERE id = ? AND status = 'active'", [now, pid]);
@@ -234,6 +236,7 @@ module.exports = function pairRoutes(db) {
           [pairId, req.user.id, 'pair_approve', `同意配对，建组 ${pairId}`, now]);
         await c.run('INSERT INTO pair_events (pair_id, user_id, action, detail, created_at) VALUES (?, ?, ?, ?, ?)',
           [pairId, inv.requested_by, 'pair_join', `加入组 ${pairId}`, now]);
+        await bindFirstChatPair(c, pairId);
       });
       log.log('pair_approve', `${req.user.login_name} 同意配对，建组 ${pairId}`);
       res.json({ ok: true, pairId });
@@ -315,6 +318,7 @@ module.exports = function pairRoutes(db) {
         // 4) 断开关系：组是两人的，一方解绑即整组解散，双方一起退出。
         //    只删自己会让另一方留在单人组里，出现「有组无搭档」的僵尸状态，无法重新配对。
         await c.run('DELETE FROM pair_members WHERE pair_id = ? AND user_id IN (?, ?)', [pid, ...memberIds]);
+        await closeChatCompatibility(c, memberIds);
         await c.run("UPDATE pairs SET status = 'dissolved', dissolved_at = ? WHERE id = ?", [now, pid]);
         // 5) 审计
         if (partner) await recordFormerMember(c, pid, partner.user_id, now);

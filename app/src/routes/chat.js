@@ -1,6 +1,7 @@
 // 搭子私聊路由：消息历史、发送、标记已读。实时送达走 WebSocket（见 ../ws.js）。
 const express = require('express');
 const { tx } = require('../db');
+const { legacyChatUsers } = require('../chat-compat');
 const { makeMiddleware } = require('../middleware');
 const { nowIso } = require('../tz');
 
@@ -37,38 +38,7 @@ async function unreadFrom(c, pairId, senderId) {
   return row.c;
 }
 
-// 仅用 migrate-multi 回填或 fp_set_pair_id 触发器实际取值的归属列。
-// 例如 verifications 的组号来自提交人，不能用 reviewer_id 反推成员；不解析解绑详情或昵称。
-const ownership = {
-  owner_id: ['goals', 'wish_items', 'big_goals', 'plan_versions', 'planning_drafts'],
-  submitter_id: ['verifications'],
-  changed_by: ['wish_history'],
-  user_id: ['check_ins', 'point_ledger', 'redemptions', 'uploads', 'usage_daily', 'user_profiles',
-    'profile_versions', 'diaries', 'zoowy_sessions', 'zoowy_messages', 'ai_calls', 'user_settings',
-    'profile_changes', 'zoowy_compactions', 'zoowy_turns', 'zoowy_offers', 'todos', 'schedule_blocks'],
-};
-const historicalPairs = Object.entries(ownership).flatMap(([column, tables]) =>
-  tables.map(table => `SELECT pair_id FROM ${table} WHERE ${column} = u.id`)
-).join(' UNION ALL ');
-
-async function usersWithPriorPair(c, ids, pairId) {
-  // 旧版被动解绑可能没有成员事件。只认本人在其它真实组的业务快照，完全无记录时无法追溯。
-  const rows = await c.all(
-    `SELECT u.id FROM unnest(?::int[]) AS u(id)
-     WHERE EXISTS (
-       SELECT 1 FROM pair_events WHERE user_id = u.id AND pair_id > 0 AND pair_id <> ?
-         AND action IN ('pair_approve', 'pair_join', 'create_pair', 'accept', 'unbind', 'seed', 'former_member')
-     ) OR EXISTS (
-       SELECT 1 FROM pair_messages WHERE sender_id = u.id AND pair_id <> ?
-     ) OR EXISTS (
-       SELECT 1 FROM (${historicalPairs}) AS history
-       JOIN pairs p ON p.id = history.pair_id WHERE p.id > 0 AND p.id <> ?
-     )`, [ids, pairId, pairId, pairId]
-  );
-  return new Set(rows.map(row => row.id));
-}
-
-const changed = { status: 409, body: { code: 'CHAT_PAIR_CHANGED', error: '配对已变更，请刷新页面或升级客户端后重新打开会话' } };
+const changed = { status: 409, body: { code: 'CHAT_PAIR_CHANGED', error: '配对已变更或无法确认，请刷新页面或升级客户端后重新打开会话' } };
 
 module.exports = function chatRoutes(db) {
   const r = express.Router();
@@ -96,17 +66,17 @@ module.exports = function chatRoutes(db) {
           if ((pair !== undefined && pair !== chat?.pairId) ||
               (partner !== undefined && partner !== chat?.partner.id)) return changed;
           if (snapshot || (!send && pair !== undefined)) return action(c, chat, req);
-          const ids = send && chat ? [req.user.id, chat.partner.id] : [req.user.id];
-          const previous = await usersWithPriorPair(c, ids, chat?.pairId ?? 0);
-          if (pair === undefined && previous.has(req.user.id)) return changed;
-          return action(c, chat, req, previous);
+          const ids = chat ? [req.user.id, chat.partner.id] : [req.user.id];
+          const legacy = await legacyChatUsers(c, ids, chat?.pairId ?? 0);
+          if (pair === undefined && !legacy.has(req.user.id)) return changed;
+          return action(c, chat, req, legacy);
         });
         // tx 成功提交后才推送。始终沿用这次事务确定的收件人，不重新解析配对或重发。
         if (result.delivery) {
-          const { pairId, recipient, unread, previous } = result.delivery;
+          const { pairId, recipient, unread, legacy } = result.delivery;
           // 旧窗口不会核对 pairId。按接收账号分别切换事件类型，包含发件人的其它窗口。
           const event = id => ({
-            type: previous.has(id) ? 'pair_message' : 'message', pairId, message: result.body.message,
+            type: legacy.has(id) ? 'message' : 'pair_message', pairId, message: result.body.message,
           });
           notifyUser(recipient, { ...event(recipient), unread });
           notifyUser(req.user.id, event(req.user.id));
@@ -134,7 +104,7 @@ module.exports = function chatRoutes(db) {
     return { body: { messages: rows.reverse().map(toMsg) } };
   }));
 
-  r.post('/chat/messages', mw.requireUser, withConversation(async (c, chat, req, previous) => {
+  r.post('/chat/messages', mw.requireUser, withConversation(async (c, chat, req, legacy) => {
     if (!chat) return { status: 400, body: { error: '还没有搭档' } };
     const content = String(req.body?.content || '').trim();
     if (!content) return { status: 400, body: { error: '消息不能为空' } };
@@ -147,7 +117,7 @@ module.exports = function chatRoutes(db) {
     const unread = await unreadFrom(c, chat.pairId, req.user.id);
     return {
       body: { message: toMsg(row) },
-      delivery: { pairId: chat.pairId, recipient: chat.partner.id, unread, previous },
+      delivery: { pairId: chat.pairId, recipient: chat.partner.id, unread, legacy },
     };
   }, { send: true }));
 
