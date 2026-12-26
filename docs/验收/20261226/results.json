@@ -527,6 +527,39 @@
         "expandedChatIcon": "Element tap opens chat. Window click requires separate verification.",
         "physicalTouch": "INCOMPLETE"
       }
+    },
+    "floatClick": {
+      "commit": "ff37c8e5b58db13784fb6846e5e0d5ee14937ac0",
+      "environment": "WeChat DevTools SDK 3.18.3 Win32 window messages",
+      "baseline": "FAIL",
+      "bodyIconLabel": [
+        [
+          355,
+          329
+        ],
+        [
+          371,
+          340
+        ],
+        [
+          370,
+          366
+        ]
+      ],
+      "baselineAndRollback": {
+        "opened": 0,
+        "attempts": 6
+      },
+      "bindTouchEndOnly": {
+        "opened": 0,
+        "attempts": 2
+      },
+      "bindTouchStartOnly": {
+        "opened": 5,
+        "attempts": 5,
+        "scope": "temporary copy"
+      },
+      "physicalTouch": "INCOMPLETE"
     }
   },
   "school": {
@@ -779,6 +812,31 @@
       "recipient change before refresh",
       "physical device",
       "full rerun of earlier scenarios on last build"
-    ]
+    ],
+    "independentReview": {
+      "build": "PASS",
+      "tasks": 46,
+      "jvmCount": 41,
+      "callbackOrder": "FAIL",
+      "environment": "JVM extracted callbacks, synthetic data, controlled network response order",
+      "reproduced": [
+        "chat first: partner=3 but partner page is empty, no error, no retry",
+        "initially unknown: old chat snapshot 2 overrides page 3, chat button cannot reopen",
+        "stale 404 updates unpaired error after partner switch",
+        "delayed same-partner snapshot lost pagination 9, sent 11, push 12 and unread",
+        "read(10) completion cleared newer unread 12 after close",
+        "before observing remote switch: push sender 3 accepted under header 2",
+        "stale status applied after partner switch"
+      ],
+      "controls": [
+        "send retained newer text after same-partner re-observation",
+        "old send failure cannot alter reopened draft",
+        "stale button blocked after observed partner switch",
+        "page first: page shows 3 and can reopen, concurrent history discarded",
+        "partner change suppresses old socket, page/send failures and read completion",
+        "account reset suppresses old history and socket"
+      ],
+      "actualDelivery": "INCOMPLETE"
+    }
   }
 }
