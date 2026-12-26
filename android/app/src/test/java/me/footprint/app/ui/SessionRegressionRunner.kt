@@ -10,6 +10,7 @@ import me.footprint.app.net.*
 object SessionRegressionRunner {
     @JvmStatic
     fun main(args: Array<String>) = runBlocking {
+        chatRaceRegression()
         val checked = Todo(GoalRef(1), dueToday = true, checked = CheckedInfo(id = 7, points = 23))
         val before = HomeResponse(balance = 23, monthPoints = 23, todos = listOf(checked))
         val after = before.copy(balance = 0, todos = listOf(checked.copy(checked = null)))

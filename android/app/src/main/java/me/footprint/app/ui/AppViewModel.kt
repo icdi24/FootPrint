@@ -10,8 +10,6 @@ import kotlinx.coroutines.launch
 import me.footprint.app.net.Api
 import me.footprint.app.net.ApiException
 import me.footprint.app.net.AppUsage
-import me.footprint.app.net.ChatMessage
-import me.footprint.app.net.ChatPartner
 import me.footprint.app.net.ChatWebSocket
 import me.footprint.app.net.HallState
 import me.footprint.app.net.PairStatus
@@ -150,34 +148,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------- 搭子私聊 ----------------
 
-    private val _chatMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
-    val chatMessages: StateFlow<List<ChatMessage>> = _chatMessages.asStateFlow()
+    internal val chat = ChatSession(
+        reconnect = ::connectChatWs,
+        refresh = ::loadChat,
+        markRead = ::markChatRead,
+        generation = { Session.generation },
+    )
+    val chatUnread = chat.unread
+    val chatPartner = chat.partner
 
-    private val _chatUnread = MutableStateFlow(0)
-    val chatUnread: StateFlow<Int> = _chatUnread.asStateFlow()
-
-    private val _chatPartner = MutableStateFlow<ChatPartner?>(null)
-    val chatPartner: StateFlow<ChatPartner?> = _chatPartner.asStateFlow()
-
-    /** 聊天数据是否已加载过（ChatScreen 据此区分「加载中」与「真的没消息」） */
-    private val _chatLoaded = MutableStateFlow(false)
-    val chatLoaded: StateFlow<Boolean> = _chatLoaded.asStateFlow()
-
-    internal val chat = ChatSession { Session.generation }
-
-    private fun clearChat() {
-        chatOpen = false
-        _chatMessages.value = emptyList()
-        _chatUnread.value = 0
-        _chatPartner.value = null
-        _chatLoaded.value = false
-    }
-
-    internal fun observeChatPartner(id: Long?) {
-        if (chat.observe(id)) {
-            clearChat()
-            connectChatWs()
-        }
+    internal fun observeChatPartner(id: Long?, order: Long, pair: Long? = null) {
+        if (chat.observe(id, pair, order)) loadChat()
     }
 
     private var chatWs: ChatWebSocket? = null
@@ -187,22 +168,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val key = chat.key()
         chatWs?.disconnect()
         chatWs = ChatWebSocket(
-            onMessage = { m, unread ->
+            onMessage = { frame ->
+                viewModelScope.launch { chat.push(key, frame, home.value?.me?.id) }
+            },
+            // 补回握手、重连或切换会话期间漏掉的消息。
+            onConnected = {
                 viewModelScope.launch {
-                    if (!chat.current(key)) return@launch
-                    val list = _chatMessages.value
-                    if (list.none { it.id == m.id }) {
-                        _chatMessages.value = list + m
-                    }
-                    // 未读数只在「发给搭档」的推送里带；同步自己其它端不带，不动红点
-                    if (unread != null) {
-                        if (chatOpen) {
-                            // 聊天页正开着，直接标记已读，不亮红点
-                            markChatRead(m.id)
-                        } else {
-                            _chatUnread.value = unread
-                        }
-                    }
+                    if (chat.current(key)) loadChat()
                 }
             },
             onAuthFailed = {
@@ -219,99 +191,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         chatWs = null
     }
 
-    /** 拉取聊天历史 + 未读数（打开 ChatScreen 时 / 登录后调用）。
-     *  对齐 Web：打开聊天即向服务端标记已读，且不要把未读数写回红点。 */
     fun loadChat() {
         val token = Session.token(getApplication()) ?: return
-        val key = chat.key()
-        viewModelScope.launch {
-            try {
-                val r = Api.getChat(token)
-                if (!chat.current(key)) return@launch
-                observeChatPartner(r.partner?.id)
-                _chatPartner.value = r.partner
-                _chatMessages.value = r.messages
-                _chatLoaded.value = true
-                if (chatOpen) {
-                    // 聊天页开着：按 Web chat.js:54 清服务端未读 + 本地红点
-                    val maxId = r.messages.maxOfOrNull { it.id }
-                    markChatRead(maxId)
-                } else {
-                    _chatUnread.value = r.unread
-                }
-            } catch (e: Exception) {
-                // 失败不打断已有数据，静默
-            }
-        }
+        viewModelScope.launch { chat.load { Api.getChat(token) } }
     }
 
-    /** 滚到顶加载更早的历史（对齐 Web chat.js 的 ?before=&limit=40 分页） */
-    fun loadChatMore(before: Long, onDone: (Int) -> Unit = {}) {
-        val key = chat.key()
+    internal fun loadChatMore(draft: ChatDraft, before: Long, onDone: (ChatSession.History) -> Unit) {
         val token = Session.token(getApplication()) ?: return
         viewModelScope.launch {
-            try {
-                val older = Api.getChatMessages(token, before)
-                if (!chat.current(key)) return@launch
-                if (older.isNotEmpty()) {
-                    val cur = _chatMessages.value
-                    val known = cur.map { it.id }.toHashSet()
-                    _chatMessages.value = older.filter { it.id !in known } + cur
-                }
-                onDone(older.size)
-            } catch (e: Exception) {
-                if (chat.current(key)) onDone(0)
-            }
+            chat.more(draft) { Api.getChatMessages(token, before, it) }?.let(onDone)
         }
     }
 
-    /** 发消息；成功回调 null，失败回调错误文案 */
-    fun sendChatMessage(content: String, onDone: (String?) -> Unit) {
-        val key = chat.key()
-        val token = Session.token(getApplication()) ?: return
-        val text = content.trim()
-        if (text.isEmpty()) return
-        viewModelScope.launch {
-            try {
-                val m = Api.sendChatMessage(token, text)
-                if (!chat.current(key)) return@launch
-                val list = _chatMessages.value
-                if (list.none { it.id == m.id }) {
-                    _chatMessages.value = list + m
-                }
-                onDone(null)
-            } catch (e: Exception) {
-                if (chat.current(key)) onDone(e.message ?: "发送失败")
-            }
-        }
-    }
-
-    /** 标记搭档发来的消息已读（打开 ChatScreen 后把红点清掉） */
-    fun markChatRead(upToId: Long?) {
-        val key = chat.key()
+    internal fun sendChatMessage(draft: ChatDraft, onError: (String) -> Unit) {
         val token = Session.token(getApplication()) ?: return
         viewModelScope.launch {
-            try {
-                Api.markChatRead(token, upToId)
-            } catch (e: Exception) {
-                // 静默
-            } finally {
-                if (chat.current(key)) _chatUnread.value = 0
-            }
+            chat.send(draft) { text, target -> Api.sendChatMessage(token, text, target) }?.let(onError)
         }
     }
 
-    /** 本地直接清未读红点（无需等网络） */
-    fun clearChatUnread() {
-        _chatUnread.value = 0
-    }
-
-    /** 聊天页是否处于打开状态（打开时收到推送直接已读、不亮红点） */
-    private var chatOpen = false
-
-    fun setChatOpen(open: Boolean) {
-        chatOpen = open
-        if (open) _chatUnread.value = 0
+    private fun markChatRead(draft: ChatDraft, through: Long) {
+        val token = Session.token(getApplication()) ?: return
+        viewModelScope.launch {
+            chat.read(draft, through) { Api.markChatRead(token, through, it) }
+        }
     }
 
     // ---------------- 匹配大厅 ----------------
@@ -416,15 +319,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _pairStatus = MutableStateFlow<PairStatus?>(null)
     val pairStatus: StateFlow<PairStatus?> = _pairStatus.asStateFlow()
 
+    private var pairSerial = 0L
+
     fun loadPair() {
+        var order = chat.beginObservation()
+        val serial = ++pairSerial
         val key = chat.key()
         val token = Session.token(getApplication()) ?: return
         viewModelScope.launch {
             try {
-                val status = Api.getPairStatus(token)
-                if (!chat.current(key)) return@launch
+                var status = Api.getPairStatus(token)
+                if (serial != pairSerial || key.generation != Session.generation) return@launch
+                if (!chat.current(key) || chat.superseded(order, status.partner?.id, status.pairId)) {
+                    order = chat.beginObservation()
+                    val retry = chat.key()
+                    status = Api.getPairStatus(token)
+                    if (serial != pairSerial || !chat.current(retry) || chat.superseded(order, status.partner?.id, status.pairId)) return@launch
+                }
                 _pairStatus.value = status
-                observeChatPartner(status.partner?.id)
+                observeChatPartner(status.partner?.id, order, status.pairId?.takeIf { status.partner != null && it > 0 })
             } catch (e: Exception) {
                 // 静默：拿不到就保留旧状态
             }
@@ -598,7 +511,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _loadError.value = null
         _pairStatus.value = null
         chat.reset()
-        clearChat()
         _hall.value = null
     }
 

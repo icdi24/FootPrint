@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -85,16 +86,11 @@ import okhttp3.Request
 
 /** 一次加载的完整状态 */
 private class PartnerState {
-  var page by mutableStateOf<PartnerPageResponse?>(null)
-  var loading by mutableStateOf(true)
-  var error by mutableStateOf<String?>(null)
   // 正在处理中的验收 / 打卡 id，防止连点
   var busyVerify by mutableStateOf<Long?>(null)
   var busyCheckin by mutableStateOf<Long?>(null)
   // 驳回弹层：区分「验收」与「打卡」两种
   var dialog by mutableStateOf<RejectTarget?>(null)
-  // 对方状态（微信式）
-  var partnerStatus by mutableStateOf<UserStatus?>(null)
   // 一次性提示
   var toast by mutableStateOf<String?>(null)
   // 「X 的状态」详情弹层
@@ -145,48 +141,27 @@ fun PartnerScreen(
   }
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
-  val state = remember { PartnerState() }
+  val generation by vm.sessionGeneration.collectAsStateWithLifecycle()
+  val owner = vm.chat.key()
+  if (generation != owner.generation) return
+  val loader = remember(generation) { PartnerPageLoader(vm.chat) }
+  val data = loader.forKey(owner) ?: PartnerPageLoader.Result(owner)
+  val state = remember(owner) { PartnerState() }
   val home by vm.home.collectAsStateWithLifecycle()
   val myAvatar = home?.me?.avatar.orEmpty()
-  var chatDraft by vm.chat.draft
+  val chatDraft by vm.chat.draft
   var hallOpen by remember { mutableStateOf(false) }
 
-  // 拉数据：成功后写进 state；失败写 error
   fun load() {
-    state.loading = true
-    state.error = null
+    if (!vm.chat.current(owner)) return
     scope.launch {
       val token = Session.token(context)
-      if (token == null) {
-        state.loading = false
-        state.error = "未登录"
-        return@launch
-      }
-      val key = vm.chat.key()
-      try {
-        val page = Api.getPartnerPage(token)
-        if (!vm.chat.current(key)) return@launch
-        vm.observeChatPartner(page.partner?.id)
-        state.page = page
-        state.error = null
-      } catch (e: Exception) {
-        if (e is ApiException && e.code == 401) {
-          state.error = "登录已过期，请重新登录"
-        } else if (e is ApiException && e.code == 404) {
-          if (vm.chat.current(key)) vm.observeChatPartner(null)
-          state.error = "还没有搭档"
-        } else {
-          state.error = e.message ?: "加载失败"
-        }
-      } finally {
-        state.loading = false
-      }
-      // 对方状态单独拉，失败不阻塞页面
-      try {
-        state.partnerStatus = Api.getStatus(token).partner?.status
-      } catch (e: Exception) {
-        state.partnerStatus = null
-      }
+      loader.load(
+        owner,
+        fetch = { Api.getPartnerPage(token ?: throw ApiException("未登录")) },
+        status = { Api.getStatus(checkNotNull(token)) },
+        observe = { id, order -> vm.observeChatPartner(id, order) },
+      )
     }
   }
 
@@ -208,7 +183,7 @@ fun PartnerScreen(
     }
   }
 
-  LaunchedEffect(Unit) { load() }
+  LaunchedEffect(owner) { if (loader.forKey(owner) == null) load() }
 
   Screen {
     Column(
@@ -226,7 +201,7 @@ fun PartnerScreen(
           Text("我们", style = PixelType.Big, color = PixelColors.Ink)
           Text("互相看得见，才坚持得住", style = PixelType.Small, color = PixelColors.Ink3)
         }
-        if (state.loading) {
+        if (data.loading) {
           Text("加载中…", style = PixelType.Small, color = PixelColors.Ink3)
         } else {
           PixelSmallButton(text = "刷新", onClick = { load() }, filled = false)
@@ -235,9 +210,9 @@ fun PartnerScreen(
 
       Spacer(Modifier.height(12.dp))
 
-      val page = state.page
-      val err = state.error
-      // 后端 /api/partner 无搭档时返回 200 {partner:null}，404 时 state.error==「还没有搭档」，两种都算未配对
+      val page = data.page
+      val err = data.error
+      // 后端 /api/partner 无搭档时返回 200 {partner:null}，404 时 data.error==「还没有搭档」，两种都算未配对
       val unpaired = when {
         err != null -> err == "还没有搭档"
         page != null -> page.partner == null
@@ -291,7 +266,7 @@ fun PartnerScreen(
         }
 
         page == null -> {
-          if (!state.loading) {
+          if (!data.loading) {
             Text("还没有内容", style = PixelType.Small, color = PixelColors.Ink3)
           }
           Spacer(Modifier.height(24.dp))
@@ -301,8 +276,8 @@ fun PartnerScreen(
           // 1. 顶部对方卡片（状态行可点 → PartnerStatusSheet）
           PartnerHeaderCard(
             page = page,
-            partnerStatus = state.partnerStatus,
-            onOpenChat = { page.partner?.let { vm.chat.open(it.id) } },
+            partnerStatus = data.partnerStatus,
+            onOpenChat = { page.partner?.let { vm.chat.open(it.id, owner) } },
             onOpenStatus = { state.statusSheetOpen = true },
           )
           Spacer(Modifier.height(16.dp))
@@ -422,8 +397,8 @@ fun PartnerScreen(
   // 「X 的状态」详情 + 「我也设一个」
   if (state.statusSheetOpen) {
     PartnerStatusSheet(
-      partnerName = state.page?.partner?.username ?: "ta",
-      status = state.partnerStatus,
+      partnerName = data.page?.partner?.username ?: "ta",
+      status = data.partnerStatus,
       onDismiss = { state.statusSheetOpen = false },
       onSetMine = {
         state.statusSheetOpen = false
@@ -458,7 +433,9 @@ fun PartnerScreen(
 
   // 搭子私聊弹层
   chatDraft?.let { draft ->
-    ChatScreen(vm = vm, draft = draft, onClose = { chatDraft = null })
+    key(draft) {
+      ChatScreen(vm = vm, draft = draft, onClose = { vm.chat.close(draft) })
+    }
   }
 
   // 匹配大厅弹层（关闭后重新拉一遍：若已组队，则从无搭子态切到有搭档）

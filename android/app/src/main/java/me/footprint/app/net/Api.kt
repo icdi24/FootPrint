@@ -773,21 +773,23 @@ object Api {
     }
 
     /** GET /api/chat/messages?before=<id>&limit=40 —— 更早历史（升序） */
-    suspend fun getChatMessages(token: String, before: Long, limit: Int = 40): List<ChatMessage> {
-        val text = send("GET", "api/chat/messages?before=$before&limit=$limit", null, token)
+    suspend fun getChatMessages(token: String, before: Long, target: ChatTarget, limit: Int = 40): List<ChatMessage> {
+        val expected = "&expectedPartnerId=${target.partnerId}" +
+            (target.pairId?.let { "&expectedPairId=$it" } ?: "")
+        val text = send("GET", "api/chat/messages?before=$before&limit=$limit$expected", null, token)
         return json.decodeFromString(ChatMessagesResponse.serializer(), text).messages
     }
 
     /** POST /api/chat/messages {content} —— 发消息，返回写入的那条 */
-    suspend fun sendChatMessage(token: String, content: String): ChatMessage {
-        val body = json.encodeToString(SendChatRequest.serializer(), SendChatRequest(content))
+    suspend fun sendChatMessage(token: String, content: String, target: ChatTarget): ChatMessage {
+        val body = json.encodeToString(SendChatRequest.serializer(), SendChatRequest(content, target.partnerId, target.pairId))
         val text = send("POST", "api/chat/messages", body, token)
         return json.decodeFromString(SendChatResponse.serializer(), text).message
     }
 
     /** POST /api/chat/read {upToId?} —— 标记搭档发来的消息已读 */
-    suspend fun markChatRead(token: String, upToId: Long?) {
-        val body = json.encodeToString(MarkChatReadRequest.serializer(), MarkChatReadRequest(upToId))
+    suspend fun markChatRead(token: String, upToId: Long, target: ChatTarget) {
+        val body = json.encodeToString(MarkChatReadRequest.serializer(), MarkChatReadRequest(upToId, target.partnerId, target.pairId))
         send("POST", "api/chat/read", body, token)
     }
 
@@ -1676,19 +1678,27 @@ data class ChatResponse(
     val partner: ChatPartner? = null,
     val unread: Int = 0,
     val messages: List<ChatMessage> = emptyList(),
+    val pairId: Long? = null,
 )
+
+// Old servers omit pairId and may ignore expectedPartnerId. They cannot fence a remote re-pair.
+data class ChatTarget(val partnerId: Long, val pairId: Long?) {
+    init {
+        require(partnerId > 0 && (pairId == null || pairId > 0))
+    }
+}
 
 @Serializable
 data class ChatMessagesResponse(val messages: List<ChatMessage> = emptyList())
 
 @Serializable
-data class SendChatRequest(val content: String)
+data class SendChatRequest(val content: String, val expectedPartnerId: Long, val expectedPairId: Long?)
 
 @Serializable
 data class SendChatResponse(val message: ChatMessage)
 
 @Serializable
-data class MarkChatReadRequest(val upToId: Long? = null)
+data class MarkChatReadRequest(val upToId: Long, val expectedPartnerId: Long, val expectedPairId: Long?)
 
 // ---------------- 大目标与计划链（P1-#8） ----------------
 

@@ -19,11 +19,12 @@ import okhttp3.WebSocketListener
  * 只用 OkHttp 自带的 WebSocket，不引额外依赖。握手带 `Cookie: fp_token=…`，
  * 断线后指数退避重连；收到 4401 说明会话已失效，停掉并通知上层退出登录。
  *
- * 推送帧形如 { type:"message", message:{...}, unread?:number }：
+ * 推送帧形如 { type:"message"|"pair_message", pairId:number, message:{...}, unread?:number }：
  *   - `unread` 只在「发给搭档」时带（= 对方视角的未读数）；同步自己其它端时不带。
  */
-class ChatWebSocket(
-    private val onMessage: (ChatMessage, Int?) -> Unit,
+internal class ChatWebSocket(
+    private val onMessage: (WsFrame) -> Unit,
+    private val onConnected: () -> Unit,
     private val onAuthFailed: () -> Unit,
 ) {
 
@@ -43,10 +44,11 @@ class ChatWebSocket(
     }
 
     @Serializable
-    private data class WsFrame(
+    internal data class WsFrame(
         val type: String = "",
         val message: ChatMessage? = null,
         val unread: Int? = null,
+        val pairId: Long? = null,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -85,20 +87,19 @@ class ChatWebSocket(
 
     private val listener = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            if (closedByUser) return
             reconnectAttempt = 0
+            onConnected()
         }
 
         override fun onMessage(webSocket: WebSocket, text: String) {
             val frame = try {
                 Api.json.decodeFromString(WsFrame.serializer(), text)
             } catch (e: Exception) {
-                Log.w(TAG, "无法解析推送帧：$text", e)
+                Log.w(TAG, "无法解析私聊推送帧")
                 return
             }
-            val m = frame.message ?: return
-            if (frame.type == "message") {
-                onMessage(m, frame.unread)
-            }
+            if (frame.type == "message" || frame.type == "pair_message") onMessage(frame)
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {

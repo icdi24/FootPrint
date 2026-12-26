@@ -61,7 +61,7 @@ import me.footprint.app.ui.theme.PixelColors
 import me.footprint.app.ui.theme.PixelType
 
 // 仅在当前会话内跨旋转保留，不将私聊内容写入 Activity 的保存状态。
-internal class ChatDraft {
+internal class ChatDraft(val owner: ChatSession.Key) {
     val input = mutableStateOf("")
     val sending = mutableStateOf(false)
 }
@@ -73,29 +73,44 @@ internal class ChatDraft {
  */
 @Composable
 internal fun ChatScreen(vm: AppViewModel, draft: ChatDraft, onClose: () -> Unit) {
-    val messages by vm.chatMessages.collectAsStateWithLifecycle()
+    val messages = vm.chat.messages
     val partner by vm.chatPartner.collectAsStateWithLifecycle()
-    val loaded by vm.chatLoaded.collectAsStateWithLifecycle()
+    val loaded = vm.chat.loaded
     val context = LocalContext.current
     val listState = rememberLazyListState()
 
     var input by draft.input
-    var sending by draft.sending
+    val sending by draft.sending
 
     // 翻页控制：正在加载 / 没有更多 / 追加历史后要还原到的锚点消息 id
     val loadingMore = remember { mutableStateOf(false) }
     val noMore = remember { mutableStateOf(false) }
     val pendingAnchor = remember { mutableStateOf<Long?>(null) }
 
-    // 打开即标记「聊天页开着」（推送直达不亮红点）并刷新历史。
-    // loadChat() 在 chatOpen=true 时会自动向服务端标记已读、并把本地红点清成 0，
-    // 这里不要再调用任何会写回未读数的逻辑（对齐 Web：打开即已读，不亮红点）。
-    LaunchedEffect(Unit) {
-        vm.setChatOpen(true)
-        vm.loadChat()
+    var retryMore by remember { mutableStateOf(false) }
+
+    DisposableEffect(draft) {
+        vm.chat.show(draft)
+        onDispose { vm.chat.hide(draft) }
     }
-    DisposableEffect(Unit) {
-        onDispose { vm.setChatOpen(false) }
+    LaunchedEffect(draft) {
+        if (vm.chat.active(draft)) vm.loadChat()
+    }
+
+    fun more() {
+        if (loadingMore.value || noMore.value || !vm.chat.active(draft)) return
+        val anchorId = vm.chat.messages.firstOrNull()?.id ?: return
+        retryMore = false
+        loadingMore.value = true
+        pendingAnchor.value = anchorId
+        vm.loadChatMore(draft, anchorId) { result ->
+            noMore.value = result == ChatSession.History.END
+            retryMore = result == ChatSession.History.RETRY
+            if (result != ChatSession.History.ADDED || vm.chat.messages.firstOrNull()?.id == anchorId) {
+                pendingAnchor.value = null
+            }
+            loadingMore.value = false
+        }
     }
 
     // 滚到顶（且是从下方滚回顶）时加载更早历史，对齐 Web chat.js 的 ?before=&limit=40 分页。
@@ -104,7 +119,7 @@ internal fun ChatScreen(vm: AppViewModel, draft: ChatDraft, onClose: () -> Unit)
         var wasAwayFromTop = false
         snapshotFlow { listState.firstVisibleItemIndex }
             .collect { idx ->
-                val cur = vm.chatMessages.value
+                val cur = vm.chat.messages
                 if (cur.isEmpty()) return@collect
                 if (idx > 0) {
                     wasAwayFromTop = true
@@ -113,16 +128,7 @@ internal fun ChatScreen(vm: AppViewModel, draft: ChatDraft, onClose: () -> Unit)
                 // idx == 0：只有从下方滚回顶才翻页（避免打开即误触发一页）
                 if (wasAwayFromTop && !loadingMore.value && !noMore.value) {
                     wasAwayFromTop = false
-                    loadingMore.value = true
-                    val anchorId = cur.first().id
-                    pendingAnchor.value = anchorId
-                    vm.loadChatMore(anchorId) { added ->
-                        if (added == 0) {
-                            noMore.value = true
-                            pendingAnchor.value = null
-                        }
-                        loadingMore.value = false
-                    }
+                    more()
                 }
             }
     }
@@ -147,17 +153,8 @@ internal fun ChatScreen(vm: AppViewModel, draft: ChatDraft, onClose: () -> Unit)
     }
 
     fun send() {
-        val text = input.trim()
-        if (text.isEmpty() || sending || vm.chat.draft.value !== draft) return
-        sending = true
-        vm.sendChatMessage(text) { err ->
-            if (vm.chat.draft.value !== draft) return@sendChatMessage
-            sending = false
-            if (err != null) {
-                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-            } else {
-                if (input.trim() == text) input = ""
-            }
+        vm.sendChatMessage(draft) { err ->
+            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -206,6 +203,14 @@ internal fun ChatScreen(vm: AppViewModel, draft: ChatDraft, onClose: () -> Unit)
                 }
 
                 Spacer(Modifier.height(12.dp))
+
+                if (vm.chat.loadFailed) {
+                    PixelSmallButton(text = "刷新聊天失败，点此重试", filled = false, onClick = vm::loadChat)
+                } else if (vm.chat.checking) {
+                    Text("正在确认搭档…", style = PixelType.Small, color = PixelColors.Ink3)
+                } else if (retryMore) {
+                    PixelSmallButton(text = "重试加载更早消息", filled = false, onClick = { more() })
+                }
 
                 // 消息区
                 PixelPanel(
@@ -262,6 +267,7 @@ internal fun ChatScreen(vm: AppViewModel, draft: ChatDraft, onClose: () -> Unit)
                 ) {
                     BasicTextField(
                         value = input,
+                        enabled = loaded && !vm.chat.checking,
                         onValueChange = { input = it.take(2000) },
                         modifier = Modifier
                             .weight(1f)
