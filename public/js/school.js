@@ -102,8 +102,8 @@
   // ---------- 摘要带（待审=全活动合计，逐活动拉取；今日入账待补契约 11 流水接口） ----------
   function renderStats(pending) {
     $('#st-pending').textContent = pending;
-    $('#st-acts').textContent = activities.length;
-    $('#st-approved').textContent = MOCK ? mockDb.approvedToday : '—';
+    $('#st-acts').textContent = listStatus === 'ready' ? activities.length : '—';
+    $('#st-approved').textContent = MOCK && listStatus === 'ready' ? mockDb.approvedToday : '—';
   }
 
   // ---------- 导航与角色闸 ----------
@@ -135,12 +135,29 @@
   // ---------- 审核队列 ----------
   var pendingMap = {};   // activityId -> checkins[]（undefined=加载中，null=拉取失败）
   var loadVersion = 0;
+  var listStatus;
+  var submitting = new Set(); // 同一条打卡的通过、驳回共用锁，切换活动和刷新也不能解除。
+
+  function resetQueue(status) {
+    listStatus = status;
+    pendingMap = {};
+    activities = [];
+    // 只保留选中的 ID，列表回来后再确认该活动是否仍存在。
+    $('#q-activity').replaceChildren();
+    $('#q-activity').disabled = true;
+    $('#a-list').replaceChildren();
+    renderStats('—');
+    renderQueue();
+  }
+
   function loadAll() {
     var version = ++loadVersion;
+    resetQueue('loading');
     return api('GET', '/api/activities').then(function (j) {
       if (version !== loadVersion) return;
-      activities = j.activities || [];
-      var sel = $('#q-activity'); sel.innerHTML = '';
+      if (!Array.isArray(j.activities)) throw new Error('活动列表格式错误');
+      activities = j.activities;
+      var sel = $('#q-activity');
       activities.forEach(function (a) {
         var o = document.createElement('option');
         o.value = a.id; o.textContent = a.emoji + ' ' + a.title + '（+' + a.pointsReward + '）';
@@ -150,22 +167,26 @@
         curActivity = activities[0] ? activities[0].id : null;
       }
       if (curActivity) sel.value = curActivity;
-      pendingMap = {};
+      listStatus = 'ready';
+      sel.disabled = !activities.length;
+      renderStats('—');
       renderAside();
       renderQueue();
       return Promise.all(activities.map(function (a) {
         return api('GET', '/api/activities/' + a.id + '/checkins')
-          .then(function (r) { return { id: a.id, list: r.checkins || [] }; })
+          .then(function (r) { return { id: a.id, list: Array.isArray(r.checkins) ? r.checkins : null }; })
           .catch(function () { return { id: a.id, list: null }; });
       }));
     }).then(function (rows) {
       if (version !== loadVersion) return;
       var total = 0;
       rows.forEach(function (r) { pendingMap[r.id] = r.list; if (r.list) total += r.list.length; });
-      renderStats(total);
+      renderStats(rows.some(function (r) { return !r.list; }) ? '—' : total);
       renderAside();
       renderQueue();
-    }).catch(function (e) { if (version === loadVersion) toast(e.message); });
+    }).catch(function () {
+      if (version === loadVersion) resetQueue('failed');
+    });
   }
   function renderAside() {
     var box = $('#a-list'); box.innerHTML = '';
@@ -190,6 +211,8 @@
   function renderQueue() {
     var list = $('#q-list'); list.innerHTML = '';
     var empty = $('#q-empty'); empty.innerHTML = '';
+    if (listStatus === 'loading') { empty.textContent = '活动列表加载中…'; return; }
+    if (listStatus === 'failed') { empty.textContent = '活动列表加载失败，点「刷新」重试。'; return; }
     if (!curActivity) {
       empty.innerHTML = '<div class="q-empty-art"><span class="big">🌱</span><p>暂无活动，先去「活动发布」创建。</p></div>';
       return;
@@ -201,6 +224,7 @@
       empty.innerHTML = '<div class="q-empty-art"><span class="big">🎉</span><p>该活动待审清零，<br>点右侧其他活动继续审核。</p></div>';
       return;
     }
+    var activityId = curActivity;
     cs.forEach(function (c) {
         var card = document.createElement('article');
         card.className = 'rv-card';
@@ -229,19 +253,33 @@
           imgs.appendChild(im);
         });
         if (!(c.evidenceIds || []).length) imgs.remove();
-        card.querySelector('.js-approve').addEventListener('click', function () {
-          api('POST', '/api/activities/' + curActivity + '/checkins/' + c.id + '/approve')
-            .then(function (j2) { toast('已通过 #' + c.id + '，入账 +' + (j2.reward || 0) + ' 校园积分'); loadAll(); })
-            .catch(function (e) { toast(e.message); });
-        });
-        card.querySelector('.js-reject').addEventListener('click', function () {
+        var approve = card.querySelector('.js-approve');
+        var reject = card.querySelector('.js-reject');
+        var key = activityId + '/' + c.id;
+        approve.disabled = reject.disabled = submitting.has(key);
+        async function submit(action, body) {
+          if (!card.isConnected || submitting.has(key)) return;
+          submitting.add(key);
+          approve.disabled = reject.disabled = true;
+          try {
+            var result = await api('POST', '/api/activities/' + activityId + '/checkins/' + c.id + '/' + action, body);
+            toast(action === 'approve' ? '已通过 #' + c.id + '，入账 +' + (result.reward || 0) + ' 校园积分'
+              : '已驳回 #' + c.id + '，等学生补交');
+          } catch (e) {
+            toast('审核结果未确认，请核对刷新后的队列。' + e.message);
+          } finally {
+            // 即使丢了回执也可能已入账。先清掉旧卡，只能通过新队列手动重试。
+            submitting.delete(key);
+            loadAll();
+          }
+        }
+        approve.addEventListener('click', function () { submit('approve'); });
+        reject.addEventListener('click', function () {
           var reason = window.prompt('驳回理由（留学生补交重交）：', '证据不足');
           if (reason === null) return;
           reason = reason.trim();
           if (!reason) { toast('驳回理由不能为空'); return; }
-          api('POST', '/api/activities/' + curActivity + '/checkins/' + c.id + '/reject', { reason: reason })
-            .then(function () { toast('已驳回 #' + c.id + '，等学生补交'); loadAll(); })
-            .catch(function (e) { toast(e.message); });
+          submit('reject', { reason: reason });
         });
         list.appendChild(card);
     });
