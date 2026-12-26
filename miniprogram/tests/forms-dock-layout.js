@@ -348,11 +348,11 @@ function loadPage(relPath, deps) {
   });
   await wish.load();
   assert.match(readMp('pages/wish/wish.wxml'), /<lizi-float wx:if="{{!swipeId}}"/);
-  const swipe = x => ({ touches: [{ clientX: x, clientY: 30 }], currentTarget: { dataset: { id: 3 } } });
+  const swipe = x => ({ touches: [{ clientX: x, clientY: 30 }], currentTarget: { dataset: { id: wish.data.items[0].id } } });
   wish.swipeStart(swipe(230));
   wish.swipeMove(swipe(66));
   wish.swipeEnd();
-  assert.equal(wish.data.swipeId, 3);
+  assert.equal(wish.data.swipeId, 1);
   assert.equal(wish.data.swipeOffset, -148);
   wish.swipeStart(swipe(60));
   wish.swipeMove(swipe(220));

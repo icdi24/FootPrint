@@ -7,12 +7,16 @@
     <button class="{{view==='mine'?'on':''}}" data-view="mine" bindtap="switchView">🎁 我的</button>
     <button class="{{view==='partner'?'on':''}}" data-view="partner" bindtap="switchView">🤝 ta 的</button>
   </view>
-  <view wx:if="{{view==='mine'}}" class="paper-card wish-balance">
+  <view wx:if="{{view==='mine' && !loading && !loadError && balance != null}}" class="paper-card wish-balance">
     <view>可用积分<view class="balance-num">{{balance}}</view></view>
     <view class="balance-yuan">≈ ¥{{balanceYuan}}<view>· 1 元 = 10 分</view></view>
   </view>
-  <view wx:else class="date-line">只读查看搭档愿望，不显示余额或兑换记录。</view>
+  <view wx:elif="{{view==='partner'}}" class="date-line">只读查看搭档愿望，不显示余额或兑换记录。</view>
   <view wx:if="{{loading}}" class="loading">加载中…</view>
+  <view wx:elif="{{loadError}}" class="paper-card wish-load-error">
+    <view>愿望单加载失败，请重试。</view>
+    <button bindtap="retryLoad">重新加载</button>
+  </view>
   <block wx:else>
     <view class="section-title">▣ {{view==='mine'?'想要的东西':'ta 想要的东西'}}<text class="count">{{items.length}} 件</text></view>
     <view wx:if="{{view==='mine' && items.length}}" class="swipe-tip">← 左划卡片，可修改 / 删除</view>
@@ -23,11 +27,11 @@
     </view>
     <view wx:for="{{items}}" wx:key="id" class="wish-wrap">
       <view wx:if="{{view==='mine'}}" class="swipe-actions">
-        <button data-id="{{item.id}}" bindtap="editWish">修改</button>
-        <button data-id="{{item.id}}" bindtap="deleteWish">删除</button>
+        <button data-id="{{item.id}}" data-version="{{listVersion}}" bindtap="editWish">修改</button>
+        <button data-id="{{item.id}}" data-version="{{listVersion}}" bindtap="deleteWish">删除</button>
       </view>
       <view class="paper-card wish-card" style="transform:translateX({{swipeId===item.id?swipeOffset:0}}px)"
-            data-id="{{item.id}}" bindtap="cardTap"
+            data-id="{{item.id}}" data-version="{{listVersion}}" bindtap="cardTap"
             bindtouchstart="swipeStart" bindtouchmove="swipeMove" bindtouchend="swipeEnd" bindtouchcancel="swipeCancel">
         <view class="wish-emoji">
           <image wx:if="{{item.pixelIcon}}" class="wish-px" src="{{item.pixelIcon}}" mode="aspectFit"/>
@@ -40,7 +44,7 @@
           <view wx:if="{{item.cooldownMsg}}">{{item.cooldownMsg}}</view>
         </view>
         <button wx:if="{{view==='mine'}}" class="redeem {{item.redeemable?'primary':''}}"
-                data-id="{{item.id}}" catchtap="redeem" disabled="{{!item.redeemable}}">
+                data-id="{{item.id}}" data-version="{{listVersion}}" catchtap="redeem" disabled="{{!item.redeemable}}">
           {{item.redeemable?'兑换':item.cooldownMsg?'冷却中':'差 '+item.lack+' 分'}}
         </button>
       </view>

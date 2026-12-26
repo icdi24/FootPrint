@@ -12,13 +12,34 @@ function canCancelRedemption(r, nowMs = Date.now()) {
   return (nowMs - applied) <= CANCEL_WINDOW_MS;
 }
 
+function emptyList() {
+  return { items: [], redemptions: [], balance: null, balanceYuan: null, swipeId: null, swipeOffset: 0 };
+}
+
+// A card with the same ID can be mounted again after switching away and back.
+function currentCard(page, e) {
+  const { view, loading, loadError, listVersion, items } = page.data;
+  const { id, version } = e?.currentTarget?.dataset || {};
+  if (page.closed || view !== 'mine' || loading || loadError) return;
+  if (version != null && Number(version) !== listVersion) return;
+  return items.find(item => Number(item.id) === Number(id));
+}
+
+function matchesSwipe(page, e) {
+  const swipe = page.swipe;
+  if (!swipe) return false;
+  if (e?.currentTarget && currentCard(page, e)?.id !== swipe.id) return false;
+  const touch = e?.changedTouches?.[0] || e?.touches?.[0];
+  return touch?.identifier == null || swipe.identifier == null || touch.identifier === swipe.identifier;
+}
+
 module.exports = ({ embedded = false } = {}) => ({
   data: {
-    swipeId: null, swipeOffset: 0, balanceYuan: 0, loading: true,
+    ...emptyList(),
+    listVersion: 0,
+    loading: true,
+    loadError: false,
     view: 'mine',
-    balance: 0,
-    items: [],
-    redemptions: [],
     redStatus: RED_STATUS,
     showForm: false,
     redeemModal: null,
@@ -31,22 +52,26 @@ module.exports = ({ embedded = false } = {}) => ({
     this.closed = false;
     if (!auth.getToken()) {
       this.seq = (this.seq || 0) + 1;
-      this.setData({ loading: false, items: [], redemptions: [], balance: null, balanceYuan: null, showForm: false, redeemModal: null, swipeId: null, swipeOffset: 0 });
+      this.swipe = null;
+      this.setData({ ...emptyList(), listVersion: this.seq, loading: false, loadError: false, showForm: false, redeemModal: null });
       if (!embedded && !this.redirecting) {
         this.redirecting = true;
         wx.reLaunch({ url: '/pages/login/login', complete: () => { this.redirecting = false; } });
       }
       return;
     }
-    this.load();
+    return this.load();
   },
   onUnload() { this.closed = true; this.seq = (this.seq || 0) + 1; this.swipe = null; },
 
-  async load() {
-    const view = this.data.view, token = auth.getToken(), seq = (this.seq = (this.seq || 0) + 1);
+  async load(view = this.data.view) {
+    const token = auth.getToken(), seq = (this.seq = (this.seq || 0) + 1);
     if (!token) return this.onShow();
     const current = () => !this.closed && seq === this.seq && token === auth.getToken() && view === this.data.view;
-    this.setData({ loading: true, error: '' });
+    // Loading unmounts the cards. Release the host dock before either request can stall.
+    this.swipe = null;
+    this.suppressClickUntil = 0;
+    this.setData({ ...emptyList(), view, listVersion: seq, loading: true, loadError: false, redeemModal: null });
     try {
       let res;
       if (view === 'partner') {
@@ -65,7 +90,6 @@ module.exports = ({ embedded = false } = {}) => ({
           pixelIcon: !x.emoji || x.emoji === '🎁' ? '/assets/badge-purse.png' : '',
         })),
         balanceYuan: view === 'mine' ? Number(res.balance || 0) / 10 : null,
-        swipeId: null, swipeOffset: 0,
         redemptions: (res.redemptions || []).map((r) => ({
           ...r,
           statusLabel: RED_STATUS[r.status] || r.status,
@@ -73,22 +97,58 @@ module.exports = ({ embedded = false } = {}) => ({
           appliedAtText: typeof sch.formatShanghaiTime === 'function' ? sch.formatShanghaiTime(r.applied_at) : r.applied_at,
         })),
       });
-    } catch (e) {
+    } catch {
       if (!current()) return;
-      this.setData({ loading: false });
-      wx.showToast({ title: e.message || '加载失败', icon: 'none' });
+      this.setData({ loading: false, loadError: true });
     }
   },
   switchView(e) {
-    this.setData({ view: e.currentTarget.dataset.view, items: [], redemptions: [], balance: null, showForm: false, redeemModal: null });
-    this.load();
+    this.setData({ showForm: false, error: '' });
+    return this.load(e.currentTarget.dataset.view);
+  },
+  retryLoad() {
+    if (!this.closed && this.data.loadError && !this.data.loading) return this.load();
   },
 
-  swipeStart(e) { if (this.data.view !== 'mine' || !e.touches?.length) return; const t = e.touches[0], id = Number(e.currentTarget.dataset.id); this.swipe = { id, x: t.clientX, y: t.clientY, start: this.data.swipeId === id ? this.data.swipeOffset : 0 }; },
-  swipeMove(e) { const d = this.swipe, t = e.touches?.[0]; if (!d || !t) return; const dx = t.clientX - d.x, dy = t.clientY - d.y; if (!d.horizontal) { if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return; if (Math.abs(dx) <= Math.abs(dy)) { this.swipe = null; return; } d.horizontal = true; } this.setData({ swipeId: d.id, swipeOffset: Math.max(-148, Math.min(0, d.start + dx)) }); },
-  swipeEnd() { if (this.swipe?.horizontal) { this.suppressClickUntil = Date.now() + 80; const open = this.data.swipeOffset < -148 * 0.32; this.setData({ swipeId: open ? this.swipe.id : null, swipeOffset: open ? -148 : 0 }); } this.swipe = null; },
-  swipeCancel() { if (this.swipe) { this.suppressClickUntil = Date.now() + 80; this.setData({ swipeId: this.swipe.start ? this.swipe.id : null, swipeOffset: this.swipe.start }); } this.swipe = null; },
-  cardTap(e) { if (Date.now() < (this.suppressClickUntil || 0)) return; if (this.data.swipeId) { this.setData({ swipeId: null, swipeOffset: 0 }); return; } this.editWish(e); },
+  swipeStart(e) {
+    const item = currentCard(this, e), t = e.touches?.[0];
+    if (!item || !t) return;
+    this.swipe = {
+      id: item.id, identifier: t.identifier, x: t.clientX, y: t.clientY,
+      start: this.data.swipeId === item.id ? this.data.swipeOffset : 0,
+    };
+  },
+  swipeMove(e) {
+    const d = this.swipe, t = e.changedTouches?.[0] || e.touches?.[0];
+    if (!t || !matchesSwipe(this, e)) return;
+    const dx = t.clientX - d.x, dy = t.clientY - d.y;
+    if (!d.horizontal) {
+      if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+      if (Math.abs(dx) <= Math.abs(dy)) { this.swipe = null; return; }
+      d.horizontal = true;
+    }
+    this.setData({ swipeId: d.id, swipeOffset: Math.max(-148, Math.min(0, d.start + dx)) });
+  },
+  swipeEnd(e) {
+    if (!matchesSwipe(this, e)) return;
+    if (this.swipe.horizontal) {
+      this.suppressClickUntil = Date.now() + 80;
+      const open = this.data.swipeOffset < -148 * 0.32;
+      this.setData({ swipeId: open ? this.swipe.id : null, swipeOffset: open ? -148 : 0 });
+    }
+    this.swipe = null;
+  },
+  swipeCancel(e) {
+    if (!matchesSwipe(this, e)) return;
+    this.suppressClickUntil = Date.now() + 80;
+    this.setData({ swipeId: this.swipe.start ? this.swipe.id : null, swipeOffset: this.swipe.start });
+    this.swipe = null;
+  },
+  cardTap(e) {
+    if (!currentCard(this, e) || Date.now() < (this.suppressClickUntil || 0)) return;
+    if (this.data.swipeId) { this.setData({ swipeId: null, swipeOffset: 0 }); return; }
+    this.editWish(e);
+  },
   openForm() {
     if (this.data.view !== 'mine') return;
     this.setData({
@@ -97,9 +157,7 @@ module.exports = ({ embedded = false } = {}) => ({
     });
   },
   editWish(e) {
-    if (this.data.view !== 'mine') return;
-    const id = Number(e.currentTarget.dataset.id);
-    const item = this.data.items.find((x) => Number(x.id) === id);
+    const item = currentCard(this, e);
     if (!item) return;
     this.setData({
       showForm: true, error: '',
@@ -155,15 +213,15 @@ module.exports = ({ embedded = false } = {}) => ({
   },
 
   deleteWish(e) {
-    if (this.data.view !== 'mine') return;
-    const id = Number(e.currentTarget.dataset.id);
-    const item = this.data.items.find((x) => Number(x.id) === id);
+    const item = currentCard(this, e);
     if (!item) return;
+    const id = item.id, version = this.data.listVersion, token = auth.getToken();
     wx.showModal({
       title: `删除「${item.title}」`,
       content: '确认删除这个愿望？已有的兑换记录会保留。',
       success: async (m) => {
-        if (!m.confirm) return;
+        if (!m.confirm || !token || token !== auth.getToken() || this.closed ||
+            this.data.listVersion !== version || this.data.view !== 'mine') return;
         try {
           await api.del(`/api/wish/${id}`);
           this.setData({ showForm: false });
@@ -183,9 +241,7 @@ module.exports = ({ embedded = false } = {}) => ({
   },
 
   redeem(e) {
-    if (this.data.view !== 'mine') return;
-    const id = Number(e.currentTarget.dataset.id);
-    const item = this.data.items.find((x) => Number(x.id) === id);
+    const item = currentCard(this, e);
     if (!item || !item.redeemable) return;
     const bal = Number(this.data.balance || 0);
     this.setData({
