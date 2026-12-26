@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.core.view.doOnPreDraw
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,6 +77,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        // 周期任务首次入队即可触发 onStartJob。等 Compose 首次绘制退出主线程再注册，
+        // 防止冷启动的类加载与布局占用 JobService 的响应时间。
+        val app = application as FootprintApp
+        window.decorView.doOnPreDraw { view -> view.post { app.registerDiaryOnce() } }
     }
 
     override fun onNewIntent(intent: Intent) {
