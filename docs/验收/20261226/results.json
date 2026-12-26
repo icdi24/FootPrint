@@ -146,7 +146,95 @@
         "exit": 0,
         "name": "timeline.js"
       }
-    ]
+    ],
+    "switchViewBeforeFix": {
+      "commit": "f8861172a42581b59ae89b0d3da38bac96bf3372",
+      "status": "FAIL",
+      "case": "After swipe, switch to partner with a simulated 503 on /api/pair/status",
+      "expected": "Restore dock immediately on view change, including failed requests",
+      "samples": [
+        {
+          "name": "short",
+          "view": "mine",
+          "loading": false,
+          "items": 6,
+          "swipeId": null,
+          "offset": 0,
+          "host": false,
+          "dock": true
+        },
+        {
+          "name": "vertical",
+          "view": "mine",
+          "loading": false,
+          "items": 6,
+          "swipeId": null,
+          "offset": 0,
+          "host": false,
+          "dock": true
+        },
+        {
+          "name": "open",
+          "view": "mine",
+          "loading": false,
+          "items": 6,
+          "swipeId": 7,
+          "offset": -148,
+          "host": true,
+          "dock": false
+        },
+        {
+          "name": "partner success",
+          "view": "partner",
+          "loading": false,
+          "items": 1,
+          "swipeId": null,
+          "offset": 0,
+          "host": false,
+          "dock": true
+        },
+        {
+          "name": "reentry bottom tab",
+          "view": "mine",
+          "loading": false,
+          "items": 6,
+          "swipeId": null,
+          "offset": 0,
+          "host": false,
+          "dock": true
+        },
+        {
+          "name": "partner 503",
+          "view": "partner",
+          "loading": false,
+          "items": 0,
+          "swipeId": 7,
+          "offset": -148,
+          "host": true,
+          "dock": false
+        },
+        {
+          "name": "partner 503 after wait",
+          "view": "partner",
+          "loading": false,
+          "items": 0,
+          "swipeId": 7,
+          "offset": -148,
+          "host": true,
+          "dock": false
+        },
+        {
+          "name": "retry mine",
+          "view": "mine",
+          "loading": false,
+          "items": 6,
+          "swipeId": null,
+          "offset": 0,
+          "host": false,
+          "dock": true
+        }
+      ]
+    }
   },
   "school": {
     "source": "6dae9b900e201846ac49f9e024e614ca405cb901",
