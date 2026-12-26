@@ -62,6 +62,91 @@ async function checkMatrix(url) {
   }
 }
 
+async function checkLegacyMigration(url) {
+  let db = await openDb(url);
+  let server;
+  const registerApp = express();
+  registerApp.use(express.json(), require('../src/middleware').makeMiddleware(db).attachUser);
+  registerApp.use('/api', require('../src/routes/auth')(db));
+  server = registerApp.listen(0, host);
+  await once(server, 'listening');
+  const base = 'http://' + host + ':' + server.address().port;
+  const users = [];
+  for (const name of ['OldA', 'OldB', 'OldC']) {
+    const response = await fetch(base + '/api/register', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ username: name, password: 'LegacyPass-' + name }),
+    });
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    users.push({ id: data.user.id, token: data.token });
+  }
+  await db.run("DELETE FROM settings WHERE key LIKE 'chat_first_pair_v1:%'");
+  await db.run('UPDATE users SET partner_id = ? WHERE id = ?', [users[1].id, users[0].id]);
+  await db.run('UPDATE users SET partner_id = ? WHERE id = ?', [users[0].id, users[1].id]);
+  server.close();
+  await db.pool.end();
+  const env = { ...process.env, DATABASE_URL: url, DATA_DIR: path.join(root, 'legacy-data'), CONTROL_DIR: root };
+  execFileSync(process.execPath, [path.join(__dirname, 'migrate-multi.js')], { env, windowsHide: true, encoding: 'utf8' });
+  db = await openDb(url);
+  const marker = async id => (await db.get('SELECT value FROM settings WHERE key = ?', ['chat_first_pair_v1:' + id]))?.value;
+  assert.equal(await marker(users[0].id), 'closed');
+  assert.equal(await marker(users[1].id), 'closed');
+  assert.equal(await marker(users[2].id), undefined);
+  await db.run("DELETE FROM settings WHERE key = ?", ['chat_first_pair_v1:' + users[0].id]);
+  await db.pool.end();
+  execFileSync(process.execPath, [path.join(__dirname, 'migrate-multi.js')], { env, windowsHide: true, encoding: 'utf8' });
+  db = await openDb(url);
+  assert.equal(await marker(users[0].id), 'closed');
+
+  const app = express();
+  app.use(express.json(), require('../src/middleware').makeMiddleware(db).attachUser);
+  for (const route of ['auth', 'pair', 'chat']) app.use('/api', require('../src/routes/' + route)(db));
+  server = http.createServer(app);
+  const { wss } = require('../src/ws').initWs(server, db);
+  server.listen(0, host);
+  await once(server, 'listening');
+  const api = async (u, route, body, status = 200) => {
+    const response = await fetch('http://' + host + ':' + server.address().port + '/api/' + route, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { authorization: 'Bearer ' + u.token, 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await response.json();
+    assert.equal(response.status, status, route + ' ' + response.status + ' ' + JSON.stringify(data));
+    return data;
+  };
+  const [a, b, c] = users;
+  const ws = [];
+  for (const u of [a, c]) {
+    const socket = new WebSocket('ws://' + host + ':' + server.address().port + '/ws', {
+      headers: { cookie: COOKIE_NAME + '=' + u.token },
+    });
+    socket.events = [];
+    socket.on('message', data => socket.events.push(JSON.parse(data)));
+    await once(socket, 'open');
+    ws.push(socket);
+  }
+  await api(b, 'pair/unbind', {});
+  const invite = await api(a, 'pair/invite', {});
+  await api(c, 'pair/join', { code: invite.code });
+  await api(a, 'pair/request/' + invite.code + '/approve', {});
+  const before = await db.get('SELECT COUNT(*)::int AS n FROM pair_messages');
+  const blocked = await api(a, 'chat/messages', { content: 'old content-only draft' }, 409);
+  assert.equal(blocked.code, 'CHAT_PAIR_CHANGED');
+  await sleep(100);
+  const after = await db.get('SELECT COUNT(*)::int AS n FROM pair_messages');
+  assert.equal(after.n, before.n);
+  assert.deepEqual(ws.map(socket => socket.events.length), [0, 0]);
+  report.legacyMigration = { oldAuth: true, migratedPairMarkers: 'closed', blocked: blocked.code,
+    rowsBefore: before.n, rowsAfter: after.n, wsFrames: ws.map(socket => socket.events.length) };
+  for (const socket of ws) socket.terminate();
+  wss.close();
+  server.close();
+  await db.pool.end();
+  pass('old auth registration, partner_id migration, unbind and re-pair blocks content-only with zero rows and WS');
+}
+
 async function run() {
   console.log('Evidence', root);
   assert.match(pg('postgres', '--version'), /PostgreSQL\) 17\./);
@@ -88,6 +173,8 @@ async function run() {
     // ws 模块按进程维护连接表，矩阵须在定向测试建立任何 WS 会话之前跑完。
     await db.exec('CREATE DATABASE chat_matrix');
     await checkMatrix('postgres://' + role + '@' + host + ':' + port + '/chat_matrix');
+    await db.exec('CREATE DATABASE legacy_matrix');
+    await checkLegacyMigration('postgres://' + role + '@' + host + ':' + port + '/legacy_matrix');
     const app = express();
     app.use(express.json(), require('../src/middleware').makeMiddleware(db).attachUser);
     for (const name of ['auth', 'pair', 'hall', 'chat']) app.use('/api', require('../src/routes/' + name)(db));

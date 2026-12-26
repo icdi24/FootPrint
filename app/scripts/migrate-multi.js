@@ -1,7 +1,8 @@
 // 幂等迁移：把现有双人 / 2 对数据迁到多人组模型。
 // 用法：node scripts/migrate-multi.js
 // 前置：openDb 已建好 pairs / pair_members / pair_invites / login_attempts 与各表 pair_id 列。
-const { openDb } = require('../src/db');
+const { openDb, tx } = require('../src/db');
+const { markLegacyChatAccounts } = require('../src/chat-compat');
 const { nowIso } = require('../src/tz');
 
 const DB_URL = process.env.DATABASE_URL || 'postgres://postgres:footprint_dev_pw@localhost:5432/footprint';
@@ -66,16 +67,29 @@ const USER_COL = {
     } else {
       for (let i = 0; i + 1 < users.length; i += 2) pairs.push([users[i].id, users[i + 1].id]);
     }
-    for (const [a, b] of pairs) {
-      const info = await db.run("INSERT INTO pairs (status, created_at) VALUES ('active', ?) RETURNING id", [nowIso()]);
-      const pid = Number(info.id);
-      await db.run('INSERT INTO pair_members (pair_id, user_id, joined_at) VALUES (?, ?, ?)', [pid, a, nowIso()]);
-      await db.run('INSERT INTO pair_members (pair_id, user_id, joined_at) VALUES (?, ?, ?)', [pid, b, nowIso()]);
-      console.log(`  建组 ${pid}: ${a} <-> ${b}`);
-    }
+    await tx(db, async c => {
+      for (const [a, b] of pairs) {
+        const info = await c.run("INSERT INTO pairs (status, created_at) VALUES ('active', ?) RETURNING id", [nowIso()]);
+        const pid = Number(info.id);
+        await c.run('INSERT INTO pair_members (pair_id, user_id, joined_at) VALUES (?, ?, ?)', [pid, a, nowIso()]);
+        await c.run('INSERT INTO pair_members (pair_id, user_id, joined_at) VALUES (?, ?, ?)', [pid, b, nowIso()]);
+        await markLegacyChatAccounts(c, [a, b]);
+        console.log(`  建组 ${pid}: ${a} <-> ${b}`);
+      }
+    });
     console.log(`[2/4] 建组 ${pairs.length} 个`);
   } else {
     console.log('[2/4] 已有组成员，跳过建组');
+  }
+  // 迁移若曾在成员提交后中断，幂等重跑仍要为明确的旧 partner_id 成员补齐 closed。
+  const legacyMembers = await db.all(
+    `SELECT DISTINCT u.id
+     FROM users u JOIN pair_members pm ON pm.user_id = u.id
+     WHERE u.partner_id IS NOT NULL`
+  );
+  if (legacyMembers.length) {
+    await tx(db, c => markLegacyChatAccounts(c, legacyMembers.map(row => row.id)));
+    console.log('  旧 partner_id 成员兼容标记已补齐 ' + legacyMembers.length + ' 个');
   }
 
   // 3) 回填 pair_id：动态发现所有带该列的业务表

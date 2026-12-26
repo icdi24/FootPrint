@@ -33,6 +33,19 @@ async function closeChatCompatibility(c, ids) {
   await c.run("UPDATE settings SET value = 'closed' WHERE key = ANY(?::text[])", [ids.map(key)]);
 }
 
+// 迁移只处理明确来自旧关系模型的成员。缺失 marker 才补 closed，绝不覆盖新注册账号的首配 marker。
+async function markLegacyChatAccounts(c, ids) {
+  if (!ids.length) return;
+  await c.run(
+    `INSERT INTO settings(key, value)
+     SELECT ? || u.id::text, 'closed'
+     FROM users u
+     WHERE u.id = ANY(?::int[])
+       AND NOT EXISTS (SELECT 1 FROM settings s WHERE s.key = ? || u.id::text)`,
+    [prefix, ids, prefix]
+  );
+}
+
 async function legacyChatUsers(c, ids, pairId) {
   const rows = await c.all(
     `SELECT u.id, u.created_at, s.value FROM users u JOIN settings s ON s.key = ? || u.id::text
@@ -46,4 +59,6 @@ async function legacyChatUsers(c, ids, pairId) {
   return allowed;
 }
 
-module.exports = { registerChatAccount, bindFirstChatPair, closeChatCompatibility, legacyChatUsers };
+module.exports = {
+  registerChatAccount, bindFirstChatPair, closeChatCompatibility, markLegacyChatAccounts, legacyChatUsers,
+};
