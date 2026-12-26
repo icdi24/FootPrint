@@ -148,14 +148,15 @@ internal fun ChatScreen(vm: AppViewModel, draft: ChatDraft, onClose: () -> Unit)
 
     fun send() {
         val text = input.trim()
-        if (text.isEmpty() || sending) return
+        if (text.isEmpty() || sending || vm.chat.draft.value !== draft) return
         sending = true
         vm.sendChatMessage(text) { err ->
+            if (vm.chat.draft.value !== draft) return@sendChatMessage
             sending = false
             if (err != null) {
                 Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
             } else {
-                input = ""
+                if (input.trim() == text) input = ""
             }
         }
     }

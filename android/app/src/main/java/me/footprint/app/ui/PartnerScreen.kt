@@ -148,7 +148,7 @@ fun PartnerScreen(
   val state = remember { PartnerState() }
   val home by vm.home.collectAsStateWithLifecycle()
   val myAvatar = home?.me?.avatar.orEmpty()
-  var chatDraft by vm.chatDraft
+  var chatDraft by vm.chat.draft
   var hallOpen by remember { mutableStateOf(false) }
 
   // 拉数据：成功后写进 state；失败写 error
@@ -162,13 +162,18 @@ fun PartnerScreen(
         state.error = "未登录"
         return@launch
       }
+      val key = vm.chat.key()
       try {
-        state.page = Api.getPartnerPage(token)
+        val page = Api.getPartnerPage(token)
+        if (!vm.chat.current(key)) return@launch
+        vm.observeChatPartner(page.partner?.id)
+        state.page = page
         state.error = null
       } catch (e: Exception) {
         if (e is ApiException && e.code == 401) {
           state.error = "登录已过期，请重新登录"
         } else if (e is ApiException && e.code == 404) {
+          if (vm.chat.current(key)) vm.observeChatPartner(null)
           state.error = "还没有搭档"
         } else {
           state.error = e.message ?: "加载失败"
@@ -297,7 +302,7 @@ fun PartnerScreen(
           PartnerHeaderCard(
             page = page,
             partnerStatus = state.partnerStatus,
-            onOpenChat = { chatDraft = ChatDraft() },
+            onOpenChat = { page.partner?.let { vm.chat.open(it.id) } },
             onOpenStatus = { state.statusSheetOpen = true },
           )
           Spacer(Modifier.height(16.dp))

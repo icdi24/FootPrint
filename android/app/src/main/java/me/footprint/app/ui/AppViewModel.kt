@@ -163,37 +163,51 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _chatLoaded = MutableStateFlow(false)
     val chatLoaded: StateFlow<Boolean> = _chatLoaded.asStateFlow()
 
+    internal val chat = ChatSession { Session.generation }
+
+    private fun clearChat() {
+        chatOpen = false
+        _chatMessages.value = emptyList()
+        _chatUnread.value = 0
+        _chatPartner.value = null
+        _chatLoaded.value = false
+    }
+
+    internal fun observeChatPartner(id: Long?) {
+        if (chat.observe(id)) {
+            clearChat()
+            connectChatWs()
+        }
+    }
+
     private var chatWs: ChatWebSocket? = null
 
     private fun connectChatWs() {
         val token = Session.token(getApplication()) ?: return
-        val reqGen = Session.generation
+        val key = chat.key()
         chatWs?.disconnect()
         chatWs = ChatWebSocket(
             onMessage = { m, unread ->
-                if (Session.generation != reqGen) return@ChatWebSocket
-                val list = _chatMessages.value
-                if (list.none { it.id == m.id }) {
-                    _chatMessages.value = list + m
-                }
-                // 未读数只在「发给搭档」的推送里带；同步自己其它端不带，不动红点
-                if (unread != null) {
-                    if (chatOpen) {
-                        // 聊天页正开着，直接标记已读，不亮红点
-                        val t = Session.token(getApplication())
-                        if (t != null) {
-                            viewModelScope.launch {
-                                try { Api.markChatRead(t, m.id) } catch (_: Exception) {}
-                            }
+                viewModelScope.launch {
+                    if (!chat.current(key)) return@launch
+                    val list = _chatMessages.value
+                    if (list.none { it.id == m.id }) {
+                        _chatMessages.value = list + m
+                    }
+                    // 未读数只在「发给搭档」的推送里带；同步自己其它端不带，不动红点
+                    if (unread != null) {
+                        if (chatOpen) {
+                            // 聊天页正开着，直接标记已读，不亮红点
+                            markChatRead(m.id)
+                        } else {
+                            _chatUnread.value = unread
                         }
-                    } else {
-                        _chatUnread.value = unread
                     }
                 }
             },
             onAuthFailed = {
-                if (Session.generation == reqGen) {
-                    expireLocalSession()
+                viewModelScope.launch {
+                    if (chat.current(key)) expireLocalSession()
                 }
             },
         )
@@ -209,19 +223,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      *  对齐 Web：打开聊天即向服务端标记已读，且不要把未读数写回红点。 */
     fun loadChat() {
         val token = Session.token(getApplication()) ?: return
-        val reqGen = Session.generation
+        val key = chat.key()
         viewModelScope.launch {
             try {
                 val r = Api.getChat(token)
-                if (Session.generation != reqGen) return@launch
+                if (!chat.current(key)) return@launch
+                observeChatPartner(r.partner?.id)
                 _chatPartner.value = r.partner
                 _chatMessages.value = r.messages
                 _chatLoaded.value = true
                 if (chatOpen) {
                     // 聊天页开着：按 Web chat.js:54 清服务端未读 + 本地红点
                     val maxId = r.messages.maxOfOrNull { it.id }
-                    try { Api.markChatRead(token, maxId) } catch (_: Exception) {}
-                    _chatUnread.value = 0
+                    markChatRead(maxId)
                 } else {
                     _chatUnread.value = r.unread
                 }
@@ -233,10 +247,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 滚到顶加载更早的历史（对齐 Web chat.js 的 ?before=&limit=40 分页） */
     fun loadChatMore(before: Long, onDone: (Int) -> Unit = {}) {
+        val key = chat.key()
         val token = Session.token(getApplication()) ?: return
         viewModelScope.launch {
             try {
                 val older = Api.getChatMessages(token, before)
+                if (!chat.current(key)) return@launch
                 if (older.isNotEmpty()) {
                     val cur = _chatMessages.value
                     val known = cur.map { it.id }.toHashSet()
@@ -244,32 +260,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 onDone(older.size)
             } catch (e: Exception) {
-                onDone(0)
+                if (chat.current(key)) onDone(0)
             }
         }
     }
 
     /** 发消息；成功回调 null，失败回调错误文案 */
     fun sendChatMessage(content: String, onDone: (String?) -> Unit) {
+        val key = chat.key()
         val token = Session.token(getApplication()) ?: return
         val text = content.trim()
         if (text.isEmpty()) return
         viewModelScope.launch {
             try {
                 val m = Api.sendChatMessage(token, text)
+                if (!chat.current(key)) return@launch
                 val list = _chatMessages.value
                 if (list.none { it.id == m.id }) {
                     _chatMessages.value = list + m
                 }
                 onDone(null)
             } catch (e: Exception) {
-                onDone(e.message ?: "发送失败")
+                if (chat.current(key)) onDone(e.message ?: "发送失败")
             }
         }
     }
 
     /** 标记搭档发来的消息已读（打开 ChatScreen 后把红点清掉） */
     fun markChatRead(upToId: Long?) {
+        val key = chat.key()
         val token = Session.token(getApplication()) ?: return
         viewModelScope.launch {
             try {
@@ -277,7 +296,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 // 静默
             } finally {
-                _chatUnread.value = 0
+                if (chat.current(key)) _chatUnread.value = 0
             }
         }
     }
@@ -286,8 +305,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearChatUnread() {
         _chatUnread.value = 0
     }
-
-    internal val chatDraft = androidx.compose.runtime.mutableStateOf<ChatDraft?>(null)
 
     /** 聊天页是否处于打开状态（打开时收到推送直接已读、不亮红点） */
     private var chatOpen = false
@@ -400,10 +417,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val pairStatus: StateFlow<PairStatus?> = _pairStatus.asStateFlow()
 
     fun loadPair() {
+        val key = chat.key()
         val token = Session.token(getApplication()) ?: return
         viewModelScope.launch {
             try {
-                _pairStatus.value = Api.getPairStatus(token)
+                val status = Api.getPairStatus(token)
+                if (!chat.current(key)) return@launch
+                _pairStatus.value = status
+                observeChatPartner(status.partner?.id)
             } catch (e: Exception) {
                 // 静默：拿不到就保留旧状态
             }
@@ -576,11 +597,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _toast.value = null
         _loadError.value = null
         _pairStatus.value = null
-        _chatMessages.value = emptyList()
-        _chatUnread.value = 0
-        chatDraft.value = null
-        _chatPartner.value = null
-        _chatLoaded.value = false
+        chat.reset()
+        clearChat()
         _hall.value = null
     }
 

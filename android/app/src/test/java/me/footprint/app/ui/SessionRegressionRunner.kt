@@ -13,6 +13,38 @@ object SessionRegressionRunner {
         val checked = Todo(GoalRef(1), dueToday = true, checked = CheckedInfo(id = 7, points = 23))
         val before = HomeResponse(balance = 23, monthPoints = 23, todos = listOf(checked))
         val after = before.copy(balance = 0, todos = listOf(checked.copy(checked = null)))
+        var account = 1L
+        val chat = ChatSession { account }
+        chat.observe(2)
+        chat.open(2)
+        val draft = checkNotNull(chat.draft.value)
+        draft.input.value = "你好你好"
+        draft.sending.value = true
+        check(!chat.observe(2) && chat.draft.value === draft && draft.sending.value)
+        chat.draft.value = null
+        chat.open(2)
+        check(chat.draft.value?.input?.value == "")
+        println("PASS: rotation retains the same chat draft and pending send, closing discards both")
+        var pendingChat = CompletableDeferred<Unit>()
+        fun lateReply() = async(start = CoroutineStart.UNDISPATCHED) {
+            val key = chat.key()
+            pendingChat.await()
+            chat.current(key)
+        }
+        val oldPartner = lateReply()
+        check(chat.observe(null) && chat.draft.value == null)
+        chat.observe(2)
+        chat.open(2)
+        pendingChat.complete(Unit)
+        check(!oldPartner.await())
+        pendingChat = CompletableDeferred()
+        val oldAccount = lateReply()
+        account++
+        pendingChat.complete(Unit)
+        check(!oldAccount.await())
+        chat.reset()
+        check(chat.draft.value == null)
+        println("PASS: stale chat responses after unpair, re-pair or account switch are ignored")
         var generation = 1L
         var fetch: suspend () -> HomeResponse = { before }
         var revoke: suspend () -> Boolean = { true }
