@@ -30,6 +30,14 @@ args = parser.parse_args()
 out = Path(args.output).resolve()
 out.mkdir(parents=True, exist_ok=True)
 requests = []
+timeline = []
+origin = time.monotonic_ns()
+
+
+def record(event, **details):
+    timeline.append({'ms': (time.monotonic_ns() - origin) // 1_000_000, 'event': event, **details})
+
+
 block = {}
 failure = None
 release_patch = threading.Event()
@@ -72,6 +80,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def reply(self, status, data, kind='application/json'):
         raw = data if isinstance(data, bytes) else json.dumps(data).encode()
+        if self.path.startswith('/api/schedule'):
+            record('response', method=self.command, path=self.path, status=status)
         self.send_response(status)
         self.send_header('Content-Type', kind)
         self.send_header('Content-Length', str(len(raw)))
@@ -85,6 +95,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == '/api/home':
             return self.reply(200, {'me': {'username': '本地回归'}, 'partner': None})
         if path.startswith('/api/schedule'):
+            record('GET', path=self.path)
             requests.append({'method': 'GET', 'path': path})
             return self.reply(200, {'pool': []} if path.endswith('/pool') else {'blocks': [copy.deepcopy(block)]})
         try:
@@ -94,6 +105,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_PATCH(self):
         payload = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        record('PATCH', path=self.path, payload=payload)
         status = failure or (200 if payload.get('revision') == block['revision'] else 409)
         requests.append({'method': 'PATCH', 'payload': payload, 'status': status})
         if not release_patch.wait(10):
@@ -119,6 +131,8 @@ try:
         options.add_argument('--headless=new')
         options.add_argument('--window-size=1280,900')
         options.add_argument('--disable-background-networking')
+        options.add_argument('--no-proxy-server')
+        options.add_argument('--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost')
         if mobile:
             options.add_experimental_option('mobileEmulation', {'deviceMetrics': {
                 'width': 390, 'height': 844, 'pixelRatio': 1, 'touch': True, 'mobile': True}})
@@ -131,6 +145,7 @@ try:
             refresh = 'HomePage.refresh()' if mobile else 'FP_SCH_PANEL.refresh()'
 
             def gesture(kind='move', dy=18, cancel=False, before_release=None):
+                record('gesture', mode=mode, kind=kind, dy=dy)
                 selector = '.sch-block' + ('' if kind == 'move' else ' .sch-handle.' + kind)
                 box = driver.execute_script('return document.querySelector(arguments[0]).getBoundingClientRect().toJSON()', selector)
                 x, y = box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
@@ -139,8 +154,9 @@ try:
                     driver.execute_cdp_cmd('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x, 'y': y + dy}]})
                 else:
                     driver.execute_cdp_cmd('Input.dispatchMouseEvent', {'type': 'mouseMoved', 'x': x, 'y': y})
-                    driver.execute_cdp_cmd('Input.dispatchMouseEvent', {'type': 'mousePressed', 'x': x, 'y': y, 'button': 'left', 'clickCount': 1})
-                    driver.execute_cdp_cmd('Input.dispatchMouseEvent', {'type': 'mouseMoved', 'x': x, 'y': y + dy, 'buttons': 1})
+                    # Chrome 159 can lose capture before pointermove if CDP omits the held left button.
+                    driver.execute_cdp_cmd('Input.dispatchMouseEvent', {'type': 'mousePressed', 'x': x, 'y': y, 'button': 'left', 'buttons': 1, 'clickCount': 1})
+                    driver.execute_cdp_cmd('Input.dispatchMouseEvent', {'type': 'mouseMoved', 'x': x, 'y': y + dy, 'button': 'left', 'buttons': 1})
                 if before_release:
                     driver.execute_script(before_release)
                 if mobile:
@@ -167,7 +183,7 @@ try:
             for i in range(4):
                 check(f'consecutive-move-{i + 1}')
             if args.baseline:
-                driver.save_screenshot(str(out / 'desktop-baseline.png'))
+                driver.find_element('css selector', '.sch-block').screenshot(str(out / 'desktop-baseline.png'))
                 continue
             # Deliberately hold the second write. The third gesture must not silently
             # disappear or be replayed later with a different revision.
@@ -183,7 +199,8 @@ try:
                 results.append({'mode': mode, 'case': 'rapid-third-during-save',
                                 'requests': copy.deepcopy(requests[start:]), 'notice': busy})
                 assert '正在保存' in busy, (mode, busy)
-                driver.save_screenshot(str(out / f'{mode}-busy.png'))
+                record('busy', mode=mode, notice=busy)
+                driver.find_element('css selector', '#toast-root .toast' if mobile else '#toast').screenshot(str(out / f'{mode}-busy.png'))
             finally:
                 release_patch.set()
             WebDriverWait(driver, 5).until(lambda _: any(r['method'] == 'GET' and r['path'] == '/api/schedule'
@@ -223,7 +240,8 @@ try:
             assert block == protected
             toast = driver.find_element('css selector', '#toast-root .toast' if mobile else '#toast')
             assert toast.is_displayed() and '该日程已被更新' in toast.text
-            driver.save_screenshot(str(out / f'{mode}-conflict.png'))
+            record('conflict', mode=mode, notice=toast.text)
+            toast.screenshot(str(out / f'{mode}-conflict.png'))
             check('fresh-gesture-after-conflict')
             failure = 500
             check('server-error', expected=500)
@@ -235,11 +253,12 @@ try:
             if mobile:
                 check('touch-cancel', expected=None, cancel=True)
             check('final-move')
-            driver.save_screenshot(str(out / f'{mode}-final.png'))
+            driver.find_element('css selector', '.sch-block').screenshot(str(out / f'{mode}-final.png'))
             assert not driver.execute_script('return window.errors'), driver.execute_script('return window.errors')
         finally:
             driver.quit()
 finally:
     server.shutdown()
+    (out / 'times.json').write_text(json.dumps(timeline, ensure_ascii=False, indent=2), encoding='utf-8')
     (out / 'network.json').write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding='utf-8')
 print(json.dumps({'cases': len(results), 'output': str(out), 'baseline': args.baseline}, ensure_ascii=False))
