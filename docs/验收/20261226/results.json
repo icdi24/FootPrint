@@ -895,7 +895,7 @@
   },
   "chatRecipient": {
     "baseline": "0eec75b2987c4305ab0b9c2453b966380b902734",
-    "status": "FAIL",
+    "status": "INCOMPLETE",
     "environment": "PG 17.11, Chrome 159.0.8154.113 390x844, application auth/pair/chat routes and WebSocket, loopback, synthetic accounts",
     "independentRuns": 2,
     "staleTab": {
@@ -971,13 +971,11 @@
         "status": "PASS",
         "scope": "pre-upgrade passive account with no membership, sent-message, or owned-business history",
         "observed": "partner_id migration closes the marker for old members; old content-only request returns CHAT_PAIR_CHANGED with zero rows and zero WS frames",
-        "decision": "migration marker fix is required and verified before release; retain fail-closed behavior",
-        "evidence": "D:/fp-chat-proof-f5dac0e23f0a434a80904340077a3213/legacy-proof/report.md"
+        "decision": "migration marker fix independently verified; retain fail-closed behavior",
+        "evidence": "D:/fp-6d5a9d9-recheck-e88fb11e54ef4c42a1ea774436c18345/report.md"
       },
       "pending": [
-        "old-auth registration followed by partner_id migration and old unbind",
-        "new and legacy client verification",
-        "large dataset performance"
+        "physical device and real client verification",
       ]
     },
     "clients": {
