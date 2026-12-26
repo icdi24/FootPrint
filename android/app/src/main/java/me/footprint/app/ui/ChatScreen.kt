@@ -1,5 +1,7 @@
 package me.footprint.app.ui
 
+import android.os.Build
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -44,12 +46,14 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.footprint.app.net.ChatMessage
 import me.footprint.app.ui.theme.PixelColors
@@ -153,6 +157,18 @@ fun ChatScreen(vm: AppViewModel, onClose: () -> Unit) {
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        // API 37 上浮动窗口默认会先被系统栏裁短，但 Compose 仍按整屏测量。
+        // 在 Dialog 内获取自己的窗口，让下方 safeDrawing 统一处理系统栏和 IME。
+        val dialogView = LocalView.current
+        LaunchedEffect(dialogView) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val window = (dialogView.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
+                window.attributes = window.attributes.apply {
+                    fitInsetsTypes = 0
+                    softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+                }
+            }
+        }
         // 在私聊窗口内统一处理系统栏、刘海和键盘，重叠的底部区域只避让一次。
         val ime = WindowInsets.ime
         val bars = WindowInsets.systemBars
