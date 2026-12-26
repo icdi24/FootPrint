@@ -247,7 +247,71 @@
       "PASS 新队列成功后，旧列表失败与旧待审成功都不能覆盖",
       "PASS 通过时双击、切换后返回、丢回执后核对已处理记录",
       "PASS 提交中跨切换、重绘互斥，失败后重新读取才能重试"
-    ]
+    ],
+    "independentReview": {
+      "commit": "c2df321e40a5a4571b7b09e44002a75f82bc6630",
+      "source": "Independent reviewer summary. Original temporary environment removed.",
+      "environment": "Chrome 159.0.8154.113, PostgreSQL 17.11, loopback app routes and synthetic accounts",
+      "status": "PASS",
+      "client": {
+        "checksPassed": 6,
+        "afterApproveThenList503": {
+          "posts": 1,
+          "staleCards": 0
+        },
+        "afterRejectThenList503": {
+          "posts": 1,
+          "staleCards": 0
+        },
+        "latePendingAfterList503": "failure message retained, manual refresh recovered"
+      },
+      "concurrentPairs": [
+        {
+          "actions": [
+            "approve",
+            "approve"
+          ],
+          "responses": [
+            200,
+            400
+          ],
+          "auditRows": 1
+        },
+        {
+          "actions": [
+            "approve",
+            "reject"
+          ],
+          "responses": [
+            200,
+            400
+          ],
+          "auditRows": 1
+        },
+        {
+          "actions": [
+            "reject",
+            "approve"
+          ],
+          "responses": [
+            200,
+            400
+          ],
+          "auditRows": 1
+        }
+      ],
+      "overall": {
+        "checkins": 5,
+        "posts": 8,
+        "auditRows": 5,
+        "rewards": 3,
+        "pointsPerReward": 15,
+        "campusSum": 45,
+        "lastBalance": 45,
+        "personalRows": 0,
+        "browserErrors": 0
+      }
+    }
   },
   "rehearsal": {
     "commit": "97cfc4eb4f73c844a1dd9df5dfb84f99afe43557",
