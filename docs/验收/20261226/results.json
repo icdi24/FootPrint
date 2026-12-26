@@ -234,6 +234,69 @@
           "dock": true
         }
       ]
+    },
+    "switchViewAfterFix": {
+      "source": "4d1f47062e9723c4aa597774e2fbaa0690d9af38",
+      "integrated": "0f6b259d5d759d47d2a819c9d9794c907eae500c",
+      "scope": "Controller replay only, two entries. No hardware gestures.",
+      "status": "PASS",
+      "cases": [
+        {
+          "step": "pending",
+          "offsetBefore": -148,
+          "offsetAfter": 0,
+          "dockHiddenAfter": false
+        },
+        {
+          "step": "503",
+          "offsetBefore": -148,
+          "offsetAfter": 0,
+          "dockHiddenAfter": false
+        },
+        {
+          "step": "synthetic late card events",
+          "offsetBefore": -148,
+          "offsetAfter": 0,
+          "dockHiddenAfter": false
+        }
+      ],
+      "compile": {
+        "js": 57,
+        "json": 36,
+        "wxml": 34,
+        "wxss": 36
+      },
+      "offlinePassed": [
+        "activities.js",
+        "campus.js",
+        "chat-keyboard-viewport.js",
+        "checkin-controls.js",
+        "forms-dock-layout.js",
+        "goals-calendar-subpages.js",
+        "goals-checkin-state.js",
+        "harvest-undo.js",
+        "journey.js",
+        "lizi-float.js",
+        "lizi-recovery.js",
+        "lizi.js",
+        "me-notices-extras.js",
+        "native-layout.js",
+        "orchard-canvas.js",
+        "overlay-panel-fixes.js",
+        "partner-social.js",
+        "personal-panel.js",
+        "regression.js",
+        "reminders.js",
+        "schedule-drag.js",
+        "schedule-gestures.js",
+        "schedule-planner.js",
+        "schedule-views.js",
+        "social-panels.js",
+        "three-tabs.js",
+        "timeline.js",
+        "wish-view-race.js"
+      ],
+      "isolatedContractPassed": 70
     }
   },
   "school": {
@@ -396,5 +459,39 @@
     "sourceSha256": "28a65f67a0239b7091541ca16e624be8765e41681086b0e2a0a8e266aa585f24",
     "preflight": "PASS",
     "docker": "INCOMPLETE"
+  },
+  "followupRehearsal": {
+    "commit": "0f6b259d5d759d47d2a819c9d9794c907eae500c",
+    "checks": [
+      "missing maintenance file returns 503",
+      "authenticated control drain, 503, zero tasks, unknowns and pools",
+      "restored old snapshot refused before business listener opens",
+      "two offline migrations, health, old account login, schedule and activities",
+      "15 HTTP assets, SHA-256, cache headers and 304, final drain",
+      "mini-program controller contract with isolated API"
+    ],
+    "staticMatches": 15,
+    "sourceSha256": "28a65f67a0239b7091541ca16e624be8765e41681086b0e2a0a8e266aa585f24",
+    "tarSha256": "57fc25f284c3f3c0c3aef6b2de1b5781fd8526d704ddbee9dbdf02c0871e231f",
+    "docker": "INCOMPLETE"
+  },
+  "androidStartup": {
+    "source": "4c20ccca138d062c83fc7260d6ecc47fc0c6c44c",
+    "integrated": "226e85c804e4a7628b4c7b47ba64636bfbb87815",
+    "build": "PASS",
+    "jvmPassed": {
+      "ChatImeRegressionRunner": 8,
+      "ParityRegressionRunner": 23,
+      "SessionRegressionRunner": 8
+    },
+    "scope": "Independent offline build SDK 37 Build Tools 36.0.0, Gradle 9.6.0",
+    "emulator": {
+      "original": "onStartJob ANR",
+      "initialLaunchWaitMs": 40507,
+      "initialLaunchStatus": "timeout",
+      "periodicJobIntervalMs": 900000,
+      "observedWorkerSuccess": true,
+      "firstScreen": "INCOMPLETE"
+    }
   }
 }
