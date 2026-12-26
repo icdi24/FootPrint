@@ -968,10 +968,10 @@
       "imageTestsPassed": 6,
       "miniContractPassed": 70,
       "legacyProtocolProbe": {
-        "status": "FAIL",
+        "status": "PASS",
         "scope": "pre-upgrade passive account with no membership, sent-message, or owned-business history",
-        "observed": "old no-pairId content-only request returned 200 and wrote into the new pair",
-        "decision": "keep unidentifiable legacy requests fail-closed until a deterministic upgrade marker is proven",
+        "observed": "old no-pairId request is rejected for stored, unknown, invalid-marker, and re-paired accounts; fresh first-pair compatibility remains limited to a valid registration marker",
+        "decision": "keep unidentifiable legacy requests fail-closed; deploy clients and server together",
         "evidence": "D:/fp-chat-proof-f5dac0e23f0a434a80904340077a3213/new-web/report.md"
       },
       "pending": [
@@ -1005,10 +1005,12 @@
       "crossClient": "INCOMPLETE"
     },
     "migrationChecks": {
-      "source": "244fdbe5522f656e96932d7948c1858c15de3952",
-      "commit": "13c7d80b1ea81ec354a32ba0758381a2346471bf",
+      "source": "b172d01ffc96398190d748035e97b4655a7e95d9",
+      "commit": "6d5a9d9f0577e89110186955d223f42c165baad9",
       "before": "FAIL. Silent migrated account had no membership events or sent messages. Stale browser POST after passive unbind stored a message for the new partner.",
       "server": "PASS",
+      "chatPairCompat": "PASS",
+      "chatPairCompatChecks": 17,
       "checks": [
         "unauthenticated, unpaired and stale session",
         "invalid IDs fail closed, either expectation independently enforced",
