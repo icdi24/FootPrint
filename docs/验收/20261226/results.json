@@ -559,7 +559,20 @@
         "attempts": 5,
         "scope": "temporary copy"
       },
-      "physicalTouch": "INCOMPLETE"
+      "physicalTouch": "INCOMPLETE",
+      "candidate": {
+        "source": "6a4c0c15441496c859f4f9c4718d144d54fec1bc",
+        "integrated": "49bbf4db7a653d53396e1bff54e943864c96d551",
+        "hostPages": 19,
+        "offlinePassed": 28,
+        "compilePassed": {
+          "js": 57,
+          "json": 36,
+          "wxml": 34,
+          "wxss": 36
+        },
+        "coordinateRecheck": "INCOMPLETE"
+      }
     }
   },
   "school": {
@@ -838,5 +851,31 @@
       ],
       "actualDelivery": "INCOMPLETE"
     }
+  },
+  "chatRecipient": {
+    "baseline": "0eec75b2987c4305ab0b9c2453b966380b902734",
+    "status": "FAIL",
+    "environment": "PG 17.11, Chrome 159.0.8154.113 390x844, application auth/pair/chat routes and WebSocket, loopback, synthetic accounts",
+    "independentRuns": 2,
+    "staleTab": {
+      "displayed": "B",
+      "current": "C",
+      "postStatus": 200,
+      "recipient": "C",
+      "oldRecipientReceived": false,
+      "newReplyRenderedAs": "B",
+      "autoReadNewReply": true
+    },
+    "offlineSocket": {
+      "initiallyEmpty": true,
+      "before": 46,
+      "newConversationMessageShown": 45
+    },
+    "controls": {
+      "before3Returned": 0,
+      "readThrough42Marked45": false,
+      "emptyReadBody": "API control only"
+    },
+    "deviceValidation": "INCOMPLETE"
   }
 }
