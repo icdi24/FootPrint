@@ -59,21 +59,27 @@ import me.footprint.app.net.ChatMessage
 import me.footprint.app.ui.theme.PixelColors
 import me.footprint.app.ui.theme.PixelType
 
+// 仅在当前会话内跨旋转保留，不将私聊内容写入 Activity 的保存状态。
+internal class ChatDraft {
+    val input = mutableStateOf("")
+    val sending = mutableStateOf(false)
+}
+
 /**
  * 搭子私聊全屏弹层：消息列表（左右气泡 + 对方头像）+ 底部多行输入发送。
  * 打开即拉历史并标记已读；新消息走 WebSocket 实时追加、自动滚底；滚到顶翻更早历史。
  * 对齐 Web chat.js：多行、最多 2000 字、Enter 发送 / Shift+Enter 换行、按钮「发」。
  */
 @Composable
-fun ChatScreen(vm: AppViewModel, onClose: () -> Unit) {
+internal fun ChatScreen(vm: AppViewModel, draft: ChatDraft, onClose: () -> Unit) {
     val messages by vm.chatMessages.collectAsStateWithLifecycle()
     val partner by vm.chatPartner.collectAsStateWithLifecycle()
     val loaded by vm.chatLoaded.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val listState = rememberLazyListState()
 
-    var input by remember { mutableStateOf("") }
-    var sending by remember { mutableStateOf(false) }
+    var input by draft.input
+    var sending by draft.sending
 
     // 翻页控制：正在加载 / 没有更多 / 追加历史后要还原到的锚点消息 id
     val loadingMore = remember { mutableStateOf(false) }

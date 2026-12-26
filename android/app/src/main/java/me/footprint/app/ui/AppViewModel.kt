@@ -287,6 +287,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _chatUnread.value = 0
     }
 
+    internal val chatDraft = androidx.compose.runtime.mutableStateOf<ChatDraft?>(null)
+
     /** 聊天页是否处于打开状态（打开时收到推送直接已读、不亮红点） */
     private var chatOpen = false
 
@@ -576,6 +578,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _pairStatus.value = null
         _chatMessages.value = emptyList()
         _chatUnread.value = 0
+        chatDraft.value = null
         _chatPartner.value = null
         _chatLoaded.value = false
         _hall.value = null

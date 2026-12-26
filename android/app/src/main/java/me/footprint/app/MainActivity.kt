@@ -56,7 +56,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         launchRoute = routeFromIntent(intent)
-        requestNotificationPermission()
+        requestNotificationPermission(launch = savedInstanceState == null)
 
         setContent {
             FootprintTheme {
@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
     )
 
     /** 日报通知权限（P2-#15）：API 33+ 运行时申请一次；被拒就降级站内红点，不再纠缠 */
-    private fun requestNotificationPermission() {
+    private fun requestNotificationPermission(launch: Boolean) {
         val permissions = mutableListOf<String>()
         if (Build.VERSION.SDK_INT >= 33) permissions += Manifest.permission.POST_NOTIFICATIONS
         val host = android.net.Uri.parse(BuildConfig.BASE_URL).host.orEmpty()
@@ -112,11 +112,12 @@ class MainActivity : ComponentActivity() {
         }
         val missing = permissions.filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) {
-            registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            val launcher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
                 if (result["android.permission.ACCESS_LOCAL_NETWORK"] == false) {
                     android.widget.Toast.makeText(this, "未授权本地网络，开发后端无法连接；可在系统设置中授权后重试", android.widget.Toast.LENGTH_LONG).show()
                 }
-            }.launch(missing.toTypedArray())
+            }
+            if (launch) launcher.launch(missing.toTypedArray())
         }
     }
 

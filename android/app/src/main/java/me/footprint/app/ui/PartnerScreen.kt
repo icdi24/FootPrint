@@ -148,7 +148,7 @@ fun PartnerScreen(
   val state = remember { PartnerState() }
   val home by vm.home.collectAsStateWithLifecycle()
   val myAvatar = home?.me?.avatar.orEmpty()
-  var chatOpen by remember { mutableStateOf(false) }
+  var chatDraft by vm.chatDraft
   var hallOpen by remember { mutableStateOf(false) }
 
   // 拉数据：成功后写进 state；失败写 error
@@ -297,7 +297,7 @@ fun PartnerScreen(
           PartnerHeaderCard(
             page = page,
             partnerStatus = state.partnerStatus,
-            onOpenChat = { chatOpen = true },
+            onOpenChat = { chatDraft = ChatDraft() },
             onOpenStatus = { state.statusSheetOpen = true },
           )
           Spacer(Modifier.height(16.dp))
@@ -452,8 +452,8 @@ fun PartnerScreen(
   }
 
   // 搭子私聊弹层
-  if (chatOpen) {
-    ChatScreen(vm = vm, onClose = { chatOpen = false })
+  chatDraft?.let { draft ->
+    ChatScreen(vm = vm, draft = draft, onClose = { chatDraft = null })
   }
 
   // 匹配大厅弹层（关闭后重新拉一遍：若已组队，则从无搭子态切到有搭档）
