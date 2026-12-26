@@ -1,0 +1,248 @@
+{
+  "base": "c8de07e629f151fe5cdf6ec72a53a6520b004d84",
+  "status": "INCOMPLETE",
+  "miniProgram": {
+    "source": "d72a49d45ce4408d738a2d132a6a38ef32fff377",
+    "integrated": "f8861172a42581b59ae89b0d3da38bac96bf3372",
+    "environment": "WeChat DevTools SDK 3.18.3 390x844, synthetic accounts",
+    "overlapsCssPxSquared": [
+      {
+        "name": "arrow-false",
+        "scroll": 0,
+        "areaBefore": 108.5,
+        "areaAfter": 0
+      },
+      {
+        "name": "approve-false",
+        "scroll": 133,
+        "areaBefore": 108,
+        "areaAfter": 0
+      },
+      {
+        "name": "arrow-true",
+        "scroll": 38,
+        "areaBefore": 308,
+        "areaAfter": 0
+      },
+      {
+        "name": "approve-true",
+        "scroll": 193,
+        "areaBefore": 114,
+        "areaAfter": 0
+      },
+      {
+        "name": "embedded-delete",
+        "scroll": 115,
+        "areaBefore": 1721.25,
+        "areaAfter": 0
+      }
+    ],
+    "offline": [
+      {
+        "exit": 0,
+        "name": "activities.js"
+      },
+      {
+        "exit": 0,
+        "name": "campus.js"
+      },
+      {
+        "exit": 0,
+        "name": "chat-keyboard-viewport.js"
+      },
+      {
+        "exit": 0,
+        "name": "checkin-controls.js"
+      },
+      {
+        "exit": 0,
+        "name": "forms-dock-layout.js"
+      },
+      {
+        "exit": 0,
+        "name": "goals-calendar-subpages.js"
+      },
+      {
+        "exit": 0,
+        "name": "goals-checkin-state.js"
+      },
+      {
+        "exit": 0,
+        "name": "harvest-undo.js"
+      },
+      {
+        "exit": 0,
+        "name": "journey.js"
+      },
+      {
+        "exit": 0,
+        "name": "lizi-float.js"
+      },
+      {
+        "exit": 0,
+        "name": "lizi-recovery.js"
+      },
+      {
+        "exit": 0,
+        "name": "lizi.js"
+      },
+      {
+        "exit": 0,
+        "name": "me-notices-extras.js"
+      },
+      {
+        "exit": 0,
+        "name": "native-layout.js"
+      },
+      {
+        "exit": 0,
+        "name": "orchard-canvas.js"
+      },
+      {
+        "exit": 0,
+        "name": "overlay-panel-fixes.js"
+      },
+      {
+        "exit": 0,
+        "name": "partner-social.js"
+      },
+      {
+        "exit": 0,
+        "name": "personal-panel.js"
+      },
+      {
+        "exit": 0,
+        "name": "regression.js"
+      },
+      {
+        "exit": 0,
+        "name": "reminders.js"
+      },
+      {
+        "exit": 0,
+        "name": "schedule-drag.js"
+      },
+      {
+        "exit": 0,
+        "name": "schedule-gestures.js"
+      },
+      {
+        "exit": 0,
+        "name": "schedule-planner.js"
+      },
+      {
+        "exit": 0,
+        "name": "schedule-views.js"
+      },
+      {
+        "exit": 0,
+        "name": "social-panels.js"
+      },
+      {
+        "exit": 0,
+        "name": "three-tabs.js"
+      },
+      {
+        "exit": 0,
+        "name": "timeline.js"
+      }
+    ]
+  },
+  "school": {
+    "source": "6dae9b900e201846ac49f9e024e614ca405cb901",
+    "integrated": "c2df321e40a5a4571b7b09e44002a75f82bc6630",
+    "environment": "Chrome, synthetic fetch",
+    "checks": [
+      "PASS approve 后刷新中和 503 后无旧操作，手动重试",
+      "PASS reject 后刷新中和 503 后无旧操作，手动重试",
+      "PASS 旧待审晚于新一轮 503，重试保留活动与部分失败状态",
+      "PASS 新队列成功后，旧列表失败与旧待审成功都不能覆盖",
+      "PASS 通过时双击、切换后返回、丢回执后核对已处理记录",
+      "PASS 提交中跨切换、重绘互斥，失败后重新读取才能重试"
+    ]
+  },
+  "rehearsal": {
+    "commit": "97cfc4eb4f73c844a1dd9df5dfb84f99afe43557",
+    "environment": "loopback PG17, Node, synthetic data",
+    "checks": [
+      "missing maintenance file returns 503",
+      "authenticated control drain, 503, zero tasks, unknowns and pools",
+      "restored old snapshot refused before business listener opens",
+      "two offline migrations, health, old account login, schedule and activities",
+      "15 HTTP assets, SHA-256, cache headers and 304, final drain",
+      "mini-program controller contract with isolated API"
+    ],
+    "files": {
+      "assets/icons/beian.png": {
+        "bytes": 1403,
+        "sha256": "8dfecad0dfcb3dc584f2c2447943eefb1fd65a058856eb0611e2c56ddc4c1fe1"
+      },
+      "index.html": {
+        "bytes": 3163,
+        "sha256": "22013dd6718e5d18341463d1f8a4f1dad36ea086506b24d2fb98ea14bda6da6f"
+      },
+      "web/index.html": {
+        "bytes": 6345,
+        "sha256": "0da4f2abcc5606e710a06ee4e71c0aeae892a7878d1cb4a1e214b736bb458458"
+      },
+      "school.html": {
+        "bytes": 19732,
+        "sha256": "66a3c5bd7d4c4fb3706a1fd09f9539bd26ee5fb199248cc43586f7d29af7320a"
+      },
+      "js/pages/auth.js": {
+        "bytes": 6727,
+        "sha256": "9b1c352a2230397a9ee4e7432cce672087095d7582cc25edfe8797dc48b2a9ec"
+      },
+      "css/app.css": {
+        "bytes": 134902,
+        "sha256": "34447d48c3ae6e54f33026e2f848e4a39319ec097cb0a015e87864472ffe9632"
+      },
+      "web/styles.css": {
+        "bytes": 131842,
+        "sha256": "9d402541315c48f43fe6962865ef4ccf957cfab11df0fa23f3106d14f00a4b09"
+      },
+      "css/schedule-rpg.css": {
+        "bytes": 55269,
+        "sha256": "6eaca90fcc2ad423b32593e45a5236e0079d44fd5bfaf5f8b75487e2f26d797b"
+      },
+      "js/api.js": {
+        "bytes": 6082,
+        "sha256": "f817627db5f8c24e4d6fa90d15d3e855152539f789425518e4d6f86f13d10ffc"
+      },
+      "js/pages/home.js": {
+        "bytes": 28535,
+        "sha256": "98876a07465ac671d3772a0d601a70f0aecb1afed3320db6ab9aa386c95e7b41"
+      },
+      "js/schedule-engine.js": {
+        "bytes": 64147,
+        "sha256": "6e8c02d6f55f690f1c9eb26e4292906ccd4635d87218d408947713b38a3f80a1"
+      },
+      "web/api.js": {
+        "bytes": 12044,
+        "sha256": "c7f43d1fc6b6384c13559478bbc769e0687d0afea1649ac6f2b4c70084d4aec4"
+      },
+      "web/schedule-panel.js": {
+        "bytes": 17708,
+        "sha256": "4f9e8f4ac615215d7935db60672c7445ae0fac99fa70a2dad0ed876664fb6f3f"
+      },
+      "css/activity-evidence.css": {
+        "bytes": 949,
+        "sha256": "3d7a5d215e2251bea624c39651475e20c0407691251e48c9e5ee15d763874382"
+      },
+      "js/activity-evidence.js": {
+        "bytes": 5432,
+        "sha256": "1610c332c35d7f896ff0d507b5741552dc29e1621c61f465c6219932c48fbe55"
+      }
+    }
+  },
+  "imageInput": {
+    "commit": "c2df321e40a5a4571b7b09e44002a75f82bc6630",
+    "files": 386,
+    "bytes": 9417463,
+    "packages": 85,
+    "tarSha256": "c46bf07cdb1fb714509a8c5a4d5d66800d8609b722895aa6a5a44a9c193dd452",
+    "sourceSha256": "28a65f67a0239b7091541ca16e624be8765e41681086b0e2a0a8e266aa585f24",
+    "preflight": "PASS",
+    "docker": "INCOMPLETE"
+  }
+}
