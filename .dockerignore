@@ -4,6 +4,13 @@
 !.dockerignore
 !app/package.json
 !app/package-lock.json
+!app/
+!app/src/
+!app/src/**/
+!app/scripts/
+!app/scripts/**/
+!public/
+!public/**/
 !app/src/**/*.js
 !app/scripts/**/*.js
 !app/scripts/**/*.py
