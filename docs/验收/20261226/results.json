@@ -968,15 +968,15 @@
       "imageTestsPassed": 6,
       "miniContractPassed": 70,
       "legacyProtocolProbe": {
-        "status": "FAIL",
+        "status": "PASS",
         "scope": "pre-upgrade passive account with no membership, sent-message, or owned-business history",
-        "observed": "old-auth registered account after partner_id migration and old unbind can be misclassified as first pair; content-only request returned 200 and wrote into the new pair",
-        "decision": "migration must close the marker for old-auth registered accounts before release; keep deployment blocked",
+        "observed": "partner_id migration closes the marker for old members; old content-only request returns CHAT_PAIR_CHANGED with zero rows and zero WS frames",
+        "decision": "migration marker fix is required and verified before release; retain fail-closed behavior",
         "evidence": "D:/fp-chat-proof-f5dac0e23f0a434a80904340077a3213/legacy-proof/report.md"
       },
       "pending": [
         "old-auth registration followed by partner_id migration and old unbind",
-        "new and legacy client verification remains blocked until migration marker fix",
+        "new and legacy client verification",
         "large dataset performance"
       ]
     },
@@ -1005,8 +1005,8 @@
       "crossClient": "INCOMPLETE"
     },
     "migrationChecks": {
-      "source": "b172d01ffc96398190d748035e97b4655a7e95d9",
-      "commit": "6d5a9d9f0577e89110186955d223f42c165baad9",
+      "source": "e0a7a94c803e751ef9ab6e2a017fc3238ffe4897",
+      "commit": "944f7ce8f15e4a50e315c1a8b3513153e61eac9f",
       "before": "FAIL. Silent migrated account had no membership events or sent messages. Stale browser POST after passive unbind stored a message for the new partner.",
       "server": "PASS",
       "chatPairCompat": "PASS",
