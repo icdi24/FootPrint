@@ -876,6 +876,61 @@
       "readThrough42Marked45": false,
       "emptyReadBody": "API control only"
     },
-    "deviceValidation": "INCOMPLETE"
+    "deviceValidation": "INCOMPLETE",
+    "serverChecks": {
+      "source": "3f5ec35e008e3b7bbd18c0eb8f83d7ca9a14dd59",
+      "integrated": "bc696a48d76ad3b7af1cb49641380047bc23ac20",
+      "status": "PASS",
+      "scope": "10 local PG17 HTTP/WS suites, synthetic accounts, includes one intentionally aborted commit (HTTP 500)",
+      "checks": [
+        "unauthenticated, unpaired and stale session",
+        "invalid IDs fail closed, either expectation independently enforced",
+        "first pair legacy send and read, 42 concurrent sends, exact dual WS counts, paging and read boundary",
+        "passive re-pair blocks old draft, cursor and automatic read, current reply and per-account WS types",
+        "same partner new pair, both sides require pair ID, both receive pair_message",
+        "hall acceptance with no prior messages and passive unbind, active unbind",
+        "migrated pair without join events, sender history and unbind-only history",
+        "database failure at commit rolls back with zero extra WS frames",
+        "send wins, real unbind DELETE waits, only committed old pair receives WS",
+        "unbind wins, three blocked requests return 409 without effects and snapshot is unpaired"
+      ],
+      "pg": "17.11",
+      "http": {
+        "200": 93,
+        "400": 65,
+        "401": 1,
+        "409": 46,
+        "500": 1
+      },
+      "messages": 49,
+      "webSocketFrames": 98,
+      "releaseRehearsal": [
+        "missing maintenance file returns 503",
+        "authenticated control drain, 503, zero tasks, unknowns and pools",
+        "restored old snapshot refused before business listener opens",
+        "two offline migrations, health, old account login, schedule and activities",
+        "15 HTTP assets, SHA-256, cache headers and 304, final drain",
+        "mini-program controller contract with isolated API"
+      ],
+      "matchesWithManifest": 15,
+      "imageInput": {
+        "commit": "bc696a48d76ad3b7af1cb49641380047bc23ac20",
+        "tarSha256": "1d0a98ba2ec005faff4b79e2705070569a1faea4691b20d8c5cc57cca5c7bd8f",
+        "bytes": 9436434,
+        "sourceSha256": "9470ffa699840c14d47bedbbed3d9f369daf00b3359cb623a7f60799e06e0ef0",
+        "packages": 85,
+        "files": 387,
+        "assets": 15,
+        "preflight": "PASS",
+        "image": "INCOMPLETE"
+      },
+      "imageTestsPassed": 6,
+      "miniContractPassed": 70,
+      "pending": [
+        "passive unbind without join or send history",
+        "new and legacy client verification",
+        "large dataset performance"
+      ]
+    }
   }
 }
