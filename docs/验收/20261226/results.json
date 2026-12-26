@@ -919,8 +919,8 @@
     },
     "deviceValidation": "INCOMPLETE",
     "serverChecks": {
-      "source": "944f7ced22c063729d778c1e35b37c6b06710e1b",
-      "integrated": "944f7ced22c063729d778c1e35b37c6b06710e1b",
+      "source": "3f5ec35e008e3b7bbd18c0eb8f83d7ca9a14dd59",
+      "integrated": "bc696a48d76ad3b7af1cb49641380047bc23ac20",
       "status": "PASS",
       "scope": "10 local PG17 HTTP/WS suites, synthetic accounts, includes one intentionally aborted commit (HTTP 500)",
       "checks": [
@@ -967,15 +967,10 @@
       },
       "imageTestsPassed": 6,
       "miniContractPassed": 70,
-      "legacyProtocolProbe": {
-        "status": "PASS",
-        "scope": "pre-upgrade passive account with no membership, sent-message, or owned-business history",
-        "observed": "partner_id migration closes the marker for old members; old content-only request returns CHAT_PAIR_CHANGED with zero rows and zero WS frames",
-        "decision": "migration marker fix independently verified; retain fail-closed behavior",
-        "evidence": "D:/fp-6d5a9d9-recheck-e88fb11e54ef4c42a1ea774436c18345/report.md"
-      },
-      "pending": [
-        "physical device and real client verification"
+      "pendingAtThatRevision": [
+        "passive unbind without join or send history",
+        "new and legacy client verification",
+        "large dataset performance"
       ]
     },
     "clients": {
@@ -1000,15 +995,13 @@
         },
         "loopbackMock": 3
       },
-      "crossClient": "INCOMPLETE"
+      "crossClientAtThatRevision": "INCOMPLETE"
     },
     "migrationChecks": {
-      "source": "e0a7a94c803e751ef9ab6e2a017fc3238ffe4897",
-      "commit": "944f7ce8f15e4a50e315c1a8b3513153e61eac9f",
+      "source": "244fdbe5522f656e96932d7948c1858c15de3952",
+      "commit": "13c7d80b1ea81ec354a32ba0758381a2346471bf",
       "before": "FAIL. Silent migrated account had no membership events or sent messages. Stale browser POST after passive unbind stored a message for the new partner.",
       "server": "PASS",
-      "chatPairCompat": "PASS",
-      "chatPairCompatChecks": 17,
       "checks": [
         "unauthenticated, unpaired and stale session",
         "invalid IDs fail closed, either expectation independently enforced",
@@ -1085,11 +1078,483 @@
         "preflight": "PASS",
         "image": "INCOMPLETE"
       },
-      "pending": [
+      "pendingAtThatRevision": [
         "pre-upgrade membership with no records",
         "large dataset performance",
         "client integration",
         "physical devices"
+      ]
+    },
+    "baselineStatus": "FAIL",
+    "candidate": {
+      "commit": "944f7ced22c063729d778c1e35b37c6b06710e1b",
+      "serverTree": "6a33bdcfd0bef4d32fce218e9b75803cd93025b8",
+      "migrationBlobs": {
+        "app/scripts/migrate-multi.js": "e267650c60f1bf56d36a4cd605a6a8898fe36cfe",
+        "app/scripts/migrate-register-pair.js": "9b93985480e48b09cd8c4efe706a1640c110fe8b"
+      },
+      "source": "e0a7a94c803e751ef9ab6e2a017fc3238ffe4897",
+      "serverChecks": {
+        "status": "PASS",
+        "pg": "17.11",
+        "checks": [
+          "compat-matrix 54/54, two fresh registrations and first-pair legacy message actually read",
+          "old auth registration, partner_id migration, unbind and re-pair blocks content-only with zero rows and WS",
+          "unauthenticated, unpaired and stale session",
+          "invalid IDs fail closed, either expectation independently enforced",
+          "first pair legacy send and read, 42 concurrent sends, exact dual WS counts, paging and read boundary",
+          "passive re-pair blocks old draft, cursor and automatic read, current reply and per-account WS types",
+          "same partner new pair, both sides require pair ID, both receive pair_message",
+          "new account hall first pair compatibility and passive re-pair without prior outgoing messages",
+          "migrated pair without join events, sender history and unbind-only history",
+          "silent passive account stale draft blocked, no false active unbind, per-account WS and guarded read",
+          "old account with business history restricted, new first partner compatible",
+          "missing old passive history, no expected ID stays 409, both WS recipients use pair_message",
+          "invalid markers stay restricted even for freshly registered users",
+          "single-member cleanup records actual remaining member once without assuming the other identity",
+          "commit failure rolls back registration, markers, message, unbind and passive history",
+          "chat works with history, goals, user profiles, check-ins and ledger locked",
+          "send wins, real unbind waits for members, only committed old pair receives WS",
+          "unbind wins, three blocked requests return 409 without effects and snapshot is unpaired",
+          "seeded pair, delayed unbind cannot affect new pair, actual unbind cancels and refunds once"
+        ],
+        "matrixPassed": 54,
+        "http": {
+          "200": 143,
+          "400": 65,
+          "401": 1,
+          "409": 88,
+          "500": 4
+        },
+        "scope": "19 checks including the 54-case matrix. HTTP 500 is intentional rollback testing. Migration fixture removes markers after registration and uses the current unbind route.",
+        "legacyMigration": {
+          "migratedPairMarkers": "closed",
+          "blocked": "CHAT_PAIR_CHANGED",
+          "rowsBefore": 0,
+          "rowsAfter": 0,
+          "wsFrames": [
+            0,
+            0
+          ]
+        },
+        "messages": 56,
+        "webSocketFrames": 112,
+        "reportSha256": "333b923c8136e634f90ad559edc4756d04768cbd4c5a7a175e0a42956fd87d1b"
+      },
+      "releaseRehearsal": {
+        "checks": [
+          "missing maintenance file returns 503",
+          "authenticated control drain, 503, zero tasks, unknowns and pools",
+          "restored old snapshot refused before business listener opens",
+          "two offline migrations, health, old account login, schedule and activities",
+          "15 HTTP assets, SHA-256, cache headers and 304, final drain",
+          "mini-program controller contract with isolated API"
+        ],
+        "miniContractPassed": 70,
+        "assetsMatched": 15,
+        "imageInput": {
+          "commit": "944f7ced22c063729d778c1e35b37c6b06710e1b",
+          "tarSha256": "f587ca8d26f0889e4649b6c49f181fcd4a23e1249a88af6d932d5c329b084689",
+          "bytes": 9477463,
+          "sourceSha256": "608b8be09bb559061a14d476e62f8ecca98a12926cec364d2ce088b7d8ba9950",
+          "packages": 85,
+          "files": 389,
+          "assets": 15,
+          "preflight": "PASS",
+          "image": "INCOMPLETE"
+        }
+      },
+      "web": {
+        "status": "PASS",
+        "environment": "Chrome 159, PG 17.11, synthetic accounts, loopback",
+        "oldAuth": "13c7d80b1ea81ec354a32ba0758381a2346471bf",
+        "oldUnbindAndCachedWeb": "bc696a48d76ad3b7af1cb49641380047bc23ac20",
+        "proofSha256": "a58d364c81a04ca1e7ed011daa46d6fbd084da6bee9110fc5415c8492d65d038",
+        "cases": [
+          {
+            "name": "migrate-historical",
+            "markersAfterRebind": [
+              "closed",
+              "closed",
+              "absent"
+            ],
+            "measurements": [
+              {
+                "operation": "legacy-draft-before-any-A-sends",
+                "delta": {
+                  "rows": 0,
+                  "seen": 0,
+                  "frames": 0
+                },
+                "http": 409
+              },
+              {
+                "operation": "new-echo",
+                "delta": {
+                  "rows": 1,
+                  "seen": 0,
+                  "frames": 2
+                },
+                "recipients": [
+                  "C",
+                  "A"
+                ]
+              },
+              {
+                "operation": "new-reply",
+                "delta": {
+                  "rows": 1,
+                  "seen": 0,
+                  "frames": 2
+                },
+                "recipients": [
+                  "A",
+                  "C"
+                ]
+              },
+              {
+                "operation": "legacy-browser-draft",
+                "delta": {
+                  "rows": 0,
+                  "seen": 0,
+                  "frames": 0
+                },
+                "http": 409
+              },
+              {
+                "operation": "legacy-browser-paging",
+                "delta": {
+                  "rows": 0,
+                  "seen": 0,
+                  "frames": 0
+                },
+                "http": 409
+              },
+              {
+                "operation": "legacy-read-new-id",
+                "delta": {
+                  "rows": 0,
+                  "seen": 0,
+                  "frames": 0
+                },
+                "http": 409
+              },
+              {
+                "operation": "legacy-read-all",
+                "delta": {
+                  "rows": 0,
+                  "seen": 0,
+                  "frames": 0
+                },
+                "http": 409
+              },
+              {
+                "operation": "legacy-page-high-cursor",
+                "delta": {
+                  "rows": 0,
+                  "seen": 0,
+                  "frames": 0
+                },
+                "http": 409
+              },
+              {
+                "operation": "target-stale-drafts-page-and-delayed-reads",
+                "delta": {
+                  "rows": 0,
+                  "seen": 0,
+                  "frames": 0
+                }
+              },
+              {
+                "operation": "new-live",
+                "delta": {
+                  "rows": 1,
+                  "seen": 1,
+                  "frames": 2
+                },
+                "recipients": [
+                  "A",
+                  "C"
+                ]
+              },
+              {
+                "operation": "mobile-fresh",
+                "delta": {
+                  "rows": 1,
+                  "seen": 0,
+                  "frames": 2
+                },
+                "recipients": [
+                  "C",
+                  "A"
+                ]
+              },
+              {
+                "operation": "desktop-fresh",
+                "delta": {
+                  "rows": 1,
+                  "seen": 0,
+                  "frames": 2
+                },
+                "recipients": [
+                  "C",
+                  "A"
+                ]
+              },
+              {
+                "operation": "legacy-after-new-replies",
+                "delta": {
+                  "rows": 0,
+                  "seen": 0,
+                  "frames": 0
+                },
+                "http": 409
+              }
+            ],
+            "oldPartnerInbox": [],
+            "newPartnerInbox": [
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "desktopConnections": 0,
+            "delayedFrameIgnored": true
+          },
+          {
+            "name": "invite-new",
+            "markersAfterRebind": [
+              "closed",
+              "closed",
+              "bound"
+            ],
+            "measurements": [
+              {
+                "operation": "legacy-draft-before-any-A-sends",
+                "delta": {
+                  "rows": 0,
+                  "seen": 0,
+                  "frames": 0
+                },
+                "http": 409
+              },
+              {
+                "operation": "new-echo",
+                "delta": {
+                  "rows": 1,
+                  "seen": 0,
+                  "frames": 2
+                },
+                "recipients": [
+                  "C",
+                  "A"
+                ]
+              },
+              {
+                "operation": "new-reply",
+                "delta": {
+                  "rows": 1,
+                  "seen": 0,
+                  "frames": 2
+                },
+                "recipients": [
+                  "A",
+                  "C"
+                ]
+              },
+              {
+                "operation": "legacy-read-new-id",
+                "delta": {
+                  "rows": 0,
+                  "seen": 0,
+                  "frames": 0
+                },
+                "http": 409
+              },
+              {
+                "operation": "legacy-read-all",
+                "delta": {
+                  "rows": 0,
+                  "seen": 0,
+                  "frames": 0
+                },
+                "http": 409
+              },
+              {
+                "operation": "legacy-page-high-cursor",
+                "delta": {
+                  "rows": 0,
+                  "seen": 0,
+                  "frames": 0
+                },
+                "http": 409
+              },
+              {
+                "operation": "target-stale-drafts-page-and-delayed-reads",
+                "delta": {
+                  "rows": 0,
+                  "seen": 0,
+                  "frames": 0
+                }
+              },
+              {
+                "operation": "new-live",
+                "delta": {
+                  "rows": 1,
+                  "seen": 1,
+                  "frames": 2
+                },
+                "recipients": [
+                  "A",
+                  "C"
+                ]
+              },
+              {
+                "operation": "mobile-fresh",
+                "delta": {
+                  "rows": 1,
+                  "seen": 0,
+                  "frames": 2
+                },
+                "recipients": [
+                  "C",
+                  "A"
+                ]
+              },
+              {
+                "operation": "desktop-fresh",
+                "delta": {
+                  "rows": 1,
+                  "seen": 0,
+                  "frames": 2
+                },
+                "recipients": [
+                  "C",
+                  "A"
+                ]
+              },
+              {
+                "operation": "legacy-after-new-replies",
+                "delta": {
+                  "rows": 0,
+                  "seen": 0,
+                  "frames": 0
+                },
+                "http": 409
+              }
+            ],
+            "oldPartnerInbox": [],
+            "newPartnerInbox": [
+              44,
+              45,
+              46,
+              47,
+              48
+            ],
+            "desktopConnections": 0,
+            "delayedFrameIgnored": true
+          }
+        ],
+        "limitations": [
+          "Cached old mobile code clears the rejected draft and still accepts input.",
+          "Desktop has no live WebSocket. Reopen to reload."
+        ]
+      },
+      "miniProgram": {
+        "status": "PASS",
+        "environment": {
+          "platform": "devtools",
+          "SDKVersion": "3.18.3",
+          "screenWidth": 390,
+          "screenHeight": 844
+        },
+        "matched": {
+          "app": 76,
+          "miniprogram": 189
+        },
+        "exceptions": [
+          "miniprogram/miniprogram/config.js"
+        ],
+        "scope": "Local test project, A in DevTools, B and C via Node. Loopback config. No physical device.",
+        "wsAuthenticated": 5,
+        "noCookieCloseCode": 4401,
+        "receivedFrames": 8,
+        "rebind": [
+          {
+            "case": "b-c-1",
+            "oldPair": 1,
+            "incomingPair": 2,
+            "receivedId": 3,
+            "visibleIds": [
+              1,
+              2
+            ],
+            "unreadUntilReopen": true,
+            "sendAttempts": 1,
+            "http": 409,
+            "rowsAfterRejection": 3,
+            "reopenedIds": [
+              3
+            ],
+            "rowsAfterExchange": 5
+          },
+          {
+            "case": "c-c-2",
+            "oldPair": 2,
+            "incomingPair": 3,
+            "receivedId": 6,
+            "visibleIds": [
+              3,
+              4,
+              5
+            ],
+            "unreadUntilReopen": true,
+            "sendAttempts": 1,
+            "http": 409,
+            "rowsAfterRejection": 6,
+            "reopenedIds": [
+              6
+            ],
+            "rowsAfterExchange": 8
+          }
+        ],
+        "quiescent": true,
+        "sha256": {
+          "summary.json": "43e4d1c1a9dcee5e3506dc2fd4e82f3100159abb7d95296cab17eb3fa3fc3e6b",
+          "cases.ndjson": "62defe6a382df1351a1ff5738336b1c2f7d785571369759c2a91bab07b06bf24",
+          "traffic.ndjson": "97183f0755e54f6e62f4d459fc279224605564b760c1580c4fd4973971c10b89",
+          "drain.json": "2591eedfa5ee68c6cd0217dec97b6385df89a05809de6c446054b8a6c651e009"
+        }
+      },
+      "android": {
+        "testedCommit": "6d5a9d9f0577e89110186955d223f42c165baad9",
+        "tree": "67ab246ecfe089fe4d27e5237bfb1212f4b21c0e",
+        "offline": "PASS",
+        "gradleExecuted": 46,
+        "jvmPassed": {
+          "Parity": 23,
+          "Session": 22,
+          "ChatIme": 8
+        },
+        "gradleLogSha256": "fe86b2423199468bca02a788f71e8cc7f52dc1566dfcb70aa90c1543d3743a32",
+        "emulatorChat": "INCOMPLETE",
+        "physical": "INCOMPLETE"
+      },
+      "separateStartupExperiment": {
+        "baseline": "98021f108366965d6c397efad9d662ddbee2002b",
+        "trial": "db0d83f461621c586211f6d02fe0a2fe683e020f",
+        "integrated": false,
+        "baselineDueAnr": 1,
+        "trialDueAnr": 0,
+        "trialDueFirstFrameMsApprox": 7600,
+        "trialSkippedFrames": 266,
+        "resolution": "INCOMPLETE"
+      },
+      "pending": [
+        "Android emulator chat",
+        "physical devices",
+        "Docker image and release"
       ]
     }
   }
