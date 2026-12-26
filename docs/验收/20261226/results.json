@@ -919,8 +919,8 @@
     },
     "deviceValidation": "INCOMPLETE",
     "serverChecks": {
-      "source": "3f5ec35e008e3b7bbd18c0eb8f83d7ca9a14dd59",
-      "integrated": "bc696a48d76ad3b7af1cb49641380047bc23ac20",
+      "source": "944f7ced22c063729d778c1e35b37c6b06710e1b",
+      "integrated": "944f7ced22c063729d778c1e35b37c6b06710e1b",
       "status": "PASS",
       "scope": "10 local PG17 HTTP/WS suites, synthetic accounts, includes one intentionally aborted commit (HTTP 500)",
       "checks": [
@@ -975,7 +975,7 @@
         "evidence": "D:/fp-6d5a9d9-recheck-e88fb11e54ef4c42a1ea774436c18345/report.md"
       },
       "pending": [
-        "physical device and real client verification",
+        "physical device and real client verification"
       ]
     },
     "clients": {
