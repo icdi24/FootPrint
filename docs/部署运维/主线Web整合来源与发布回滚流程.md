@@ -79,19 +79,12 @@
 1. **锁定唯一 40 位 SHA（禁止按浮动分支名打包）**：
    - 在干净本地仓库执行 `git fetch origin main` 并核对目标提交完整 40 位 SHA（`TARGET_SHA`）与评审通过的候选 SHA 完全一致。
    - 确认 `git diff --name-only <prev_prod_sha>..$TARGET_SHA` 仅包含预期变更，无 `.env`、密钥、APK、`data/`、`sites/`。
-2. **生成只含跟踪文件的可复现归档与校验清单**：
-   ```bash
-   git archive --format=tar.gz "$TARGET_SHA" -o "/tmp/footprint-${TARGET_SHA:0:12}.tar.gz"
-   sha256sum "/tmp/footprint-${TARGET_SHA:0:12}.tar.gz"
-   ```
-   - 同时生成构建 `manifest.json`，记录：`commit_sha`、归档 `sha256`、关键静态文件清单（备案七文件 + 日程六文件 + `activity-evidence.{js,css}`）的字节数与 SHA-256。
-3. **发布前门禁与备份**：
-   - 若涉及数据库结构变化（例如从无 `todos.activity_id` 或无排程 V2 表的库升级）：先通过控制面 `POST /drain` 排空至 `QUIESCENT`，确认无活跃任务、无 `unknown`、连接池为 0，并先执行 `pg_dump -Fc` 全量备份与 SHA-256 校验，再以 `FOOTPRINT_OFFLINE_MIGRATION=1` 运行 `node app/scripts/migrate-cutover.js`（详见 [修订 B 离线候选](修订B离线候选.md)）。
-   - 若为代码/静态更新：确认服务器 `.env`、`runtime/`、`CONTROL_DIR` 不被覆盖，检查 `docker-compose.yml` 端口映射（勿被覆盖回仅 `127.0.0.1`）。
+2. 按[镜像预检](../../tools/image/README.md)执行 `node tools/image/prepare.js "$TARGET_SHA"`，使用输出目录中的 `context/` 构建。保存 `context.tar` 和外置 `manifest.json`，核对 commit、tarSha256、sourceSha256 及 files 内静态资源的字节数与 SHA-256。另存受审 Compose 配置、控制脚本、基础镜像摘要和构建镜像 ID。离线预览包只供检查。
+3. 发布前按[受控发布检查](../../deploy/README.md)依次核实维护入口、排空、停写、备份恢复、离线迁移和启动授权。遇 HOLD 或未决任务停止操作。保持回环端口与持久卷，禁止覆盖服务器配置。
 
 ### 4.2 发布后回读校验（Readback Verification）
 
-发布完成后、对外宣告前，必须按顺序完成字节级与接口级回读：
+新实例获准启动后，外部入口继续维护。放流前按顺序完成字节级与接口级回读：
 
 1. **健康检查**：`GET /healthz` 返回 HTTP 200 `{"ok":true}`。
 2. **备案七文件回读**：逐一 `GET` `/assets/icons/beian.png`、`/index.html`、`/web/index.html`、`/school.html`、`/js/pages/auth.js`、`/css/app.css`、`/web/styles.css`：

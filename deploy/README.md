@@ -6,7 +6,7 @@
 
 在干净的、已审批的 main 提交上运行 `.\deploy\deploy-local.ps1 -DryRun -TargetSha $ApprovedSha`。须自行核对审批记录和 main 来源。省略 TargetSha 仅预览当前 HEAD。旧参数 Server 不产生网络访问。临时目录里只打包该提交的 Dockerfile、docker-compose.yml、app 和 public。预览检查可疑路径，仍须人工审查内容、归档清单及权限。严禁把运行目录作为构建上下文。
 
-按[发布回读流程第 4 节](../docs/部署运维/主线Web整合来源与发布回滚流程.md)制作含完整提交、归档摘要、15 个资源的大小和 SHA-256 的 manifest。在独立空目录复核摘要并构建，记录不可变镜像 ID 和构建来源。检查脚本从同一受审提交单独取出，保留整个 deploy 目录。禁止原地覆盖 .env、runtime、pgdata，禁止自动改属主或开放端口。
+按[发布回读流程第 4 节](../docs/部署运维/主线Web整合来源与发布回滚流程.md)使用[镜像预检工具](../tools/image/README.md)建立独立的 context 目录和 manifest，记录完整提交、归档摘要、15 个资源的大小和 SHA-256。预览包只供审查，不能用于镜像构建。在独立空目录复核摘要并构建，记录不可变镜像 ID 和构建来源。检查脚本从同一受审提交单独取出，保留整个 deploy 目录。禁止原地覆盖 .env、runtime、pgdata，禁止自动改属主或开放端口。
 
 ## 2. 入口维护与排空
 

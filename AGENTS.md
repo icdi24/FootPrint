@@ -188,11 +188,11 @@
 
 先按 [修订 B 离线候选](docs/部署运维/修订B离线候选.md) 准备服务独占的控制目录、至少 32 字符的随机令牌和离线迁移。Compose 将 runtime/control 挂到 /app/control，控制端口仅容器回环可见。旧库即使已有 cutover_schema=1 也可能缺 todos.activity_id，启动会拒绝，不能用改标记或清 HOLD 修复。以下启动命令只适用于已获准 RUNNING 的实例。
 
-方式一，Docker：
+方式一，仅在已完成初始化并获准启动的本地开发环境使用 Docker。生产操作见第 14 节。
 
 ```bash
 docker compose up -d
-# 应用在 http://localhost:3000，数据落在 ./runtime/
+# Compose 默认映射到 http://127.0.0.1:3201，数据落在 ./runtime/
 ```
 
 方式二，本地 PostgreSQL：
@@ -252,7 +252,7 @@ npm start
 | 目的 | 命令 |
 |---|---|
 | 启动服务 | cd app && npm start |
-| Docker 起全套 | docker compose up -d |
+| 本地开发启动 | 完成第 12 节的控制目录配置和离线迁移后使用 docker compose up -d |
 | 健康检查 | curl localhost:3000/healthz |
 | 学院打卡回归 | 另建全新本地空库，设置 CAMPUS_TEST_DATABASE_URL（127.0.0.1，库名 campus_test_ 加数字），运行 node app/scripts/check-activity-evidence.js。加 --browser 可用外部 Playwright 和本机 Chrome 验证两种 Web 布局 |
 | 旧库升级与回读 | 设置 CUTOVER_PG_BIN 指向 PG17 的 bin 目录，运行 node app/scripts/check-release-rehearsal.js。脚本在临时目录新建集群和两个合成库，保留本地日志与备份。 |
@@ -275,77 +275,21 @@ npm start
 | Android 交接离线回归 | 在 android 下执行 `./gradlew --offline -PhandoffDebug=true :app:assembleDebug :app:checkHandoff`。独立包名后缀 .handoff，调试服务使用 adb reverse tcp:34871 tcp:34871 到隔离后端。如使用 Build Tools 37，额外传 `"-PhandoffBuildTools=37.0.0"`。核对三个 run…Runner 的实际输出，不能把空的 JUnit 发现当作通过。 |
 | 打 APK | cd android && ./gradlew assembleDebug |
 | 生成 Sites 静态包 | node sites/build.mjs |
-| 本机一键部署 | .\deploy\deploy-local.ps1 -Server 服务器IP |
+| 离线预览 | `.\deploy\deploy-local.ps1 -DryRun -TargetSha $ApprovedSha` |
+| 镜像构建输入 | `node tools/image/prepare.js $ApprovedSha`，见[镜像预检](tools/image/README.md) |
+| 部署检查回归 | 在 Git Bash 执行 `bash deploy/tests/check-deploy.sh`，另用 PG17 执行 `node deploy/tests/check-backup-pg.js` |
 
 注意：verify-smoke.js 必须对测试库与测试服务跑，脚本会主动拒绝打真实库；regression-isolation.js 需要真实账号口令，通过环境变量传入，不写进仓库。
 
 ## 14. 部署与回滚
 
-### 部署前检查
+按[受控发布检查](deploy/README.md)逐步执行。脚本只做离线预览和分项检查，不能自动发布或回滚。
 
-- [ ] main 已合并，本地自测通过
-- [ ] 服务器上的 .env 存在且不会被覆盖
-- [ ] 已做数据库备份
-- [ ] 端口绑定是 0.0.0.0:3201
-- [ ] DeepSeek Key 有效，控制台设了日上限
-
-### 部署步骤
-
-本机一键部署：
-
-```powershell
-.\deploy\deploy-local.ps1 -Server 服务器IP -DryRun   # 先预览
-.\deploy\deploy-local.ps1 -Server 服务器IP            # 真部署
-```
-
-手工部署（服务器连不上 GitHub 时）：
-
-```bash
-# 1. 本机打包，只含跟踪文件
-git archive --format=tar.gz HEAD -o /tmp/footprint-deploy.tar.gz
-
-# 2. 上传
-scp /tmp/footprint-deploy.tar.gz ubuntu@SERVER_IP:/tmp/
-
-# 3. 登录服务器，先备份数据库
-ssh ubuntu@SERVER_IP
-TS=$(date +%Y%m%d-%H%M%S)
-sudo mkdir -p /opt/footprint/backup-before-deploy-$TS
-sudo docker exec footprint-db-1 pg_dump -U postgres -Fc footprint > /tmp/cloud-pg.dump
-sudo mv /tmp/cloud-pg.dump /opt/footprint/backup-before-deploy-$TS/
-
-# 4. 解压覆盖，不要覆盖 .env 与 runtime/
-cd /opt/footprint
-sudo tar -xzf /tmp/footprint-deploy.tar.gz -C /opt/footprint
-sudo chown ubuntu:ubuntu /opt/footprint
-sudo find /opt/footprint -maxdepth 1 -mindepth 1 ! -name runtime -exec chown -R ubuntu:ubuntu {} +
-
-# 5. 修正端口绑定，git archive 会把它改回 127.0.0.1
-sed -i 's|"127.0.0.1:3201:3000"|"3201:3000"|' docker-compose.yml
-
-# 6. 重建并验证
-sudo docker compose up -d --build
-curl http://127.0.0.1:3201/healthz
-```
-
-服务器端也可以直接跑 deploy/remote-deploy.sh：带分支名部署 main 或其他分支，带 --tarball 则部署已上传的压缩包。脚本会按固定顺序做前置检查、备份、取代码、覆盖、修端口、重建、健康检查。
-
-### 六个坑
-
-| 坑 | 表现 | 处理 |
-|---|---|---|
-| 端口绑定被覆盖 | 部署后公网打不开 | 每次部署后把 127.0.0.1:3201 改回 3201 |
-| 覆盖 .env 或 runtime | 数据库口令与用户数据丢失 | 解压前确认归档不含这两项 |
-| 所有权错乱 | 容器读不到文件 | 解压后 chown 回 ubuntu |
-| 无 HTTPS | 口令与会话明文传输 | 长期公开前上 HTTPS，或关闭注册 |
-| 公网 22 偶发超时 | SSH 连不上 | 改用 Tailscale 内网地址 |
-| APK 不是最新 | 云端安装包与源码不一致 | 重新 assembleDebug 后单独上传到 public/，再重建镜像 |
-
-### 回滚
-
-排程 V2 扩展库禁止直接切回旧可写服务。先入口维护、停全部实例及后台写者、备份升级后数据，再按 [排程回退演练](docs/部署运维/排程回退演练.md) 安装数据库屏障。旧代码在屏障下启动失败是预期；不得绕过屏障开放旧写入。恢复旧快照必须另行批准新增数据处置。
-
-代码回滚到上一个 commit 重新部署；数据库用部署前的 pg_dump 恢复。恢复前先停应用容器，恢复后再起，避免写入竞争。
+1. 核对已验收并获批的 main 完整提交。按照[镜像预检](tools/image/README.md)生成精简构建目录及外置清单，固定基础镜像摘要和平台，记录构建产物 ID。独立审查配置、下载资源和运行卷。不要用工作目录或预览包构建。
+2. 在隔离环境完成旧库迁移、备份恢复和回退屏障演练。生产变更另需批准。外部入口先保持维护，逐实例排空至 QUIESCENT，确认所有写者已停和不会重启。遇 HOLD、未知结果或锁异常立即停止并保留现场。
+3. 验证全量备份能在隔离空库中恢复。按[离线迁移流程](docs/部署运维/修订B离线候选.md)完成迁移和复核，保留控制目录、数据卷、删除记录、配置及回环绑定。禁止覆盖运行目录或临时开放公网端口。
+4. 获准启动后保持外部维护，按[主线回读流程](docs/部署运维/主线Web整合来源与发布回滚流程.md)检查登录态日程、学院活动、积分与 15 份资源。仅健康端点成功不足以放流。
+5. 回退前再次维护、排空、停写并保全新数据。按[排程回退演练](docs/部署运维/排程回退演练.md)验证写入屏障。禁止将旧可写服务接入扩展库。恢复旧快照前需单独审批新增数据的处置方案。
 
 ### Qoder Sites 静态包
 
