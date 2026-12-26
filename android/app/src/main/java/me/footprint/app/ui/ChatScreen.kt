@@ -45,6 +45,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.ImeAction
@@ -178,12 +179,14 @@ internal fun ChatScreen(vm: AppViewModel, draft: ChatDraft, onClose: () -> Unit)
         // 在私聊窗口内统一处理系统栏、刘海和键盘，重叠的底部区域只避让一次。
         val ime = WindowInsets.ime
         val bars = WindowInsets.systemBars
+        // 横屏键盘上方空间不足时，先压缩装饰留白，避免输入框下沿落入候选区。
+        val compact = LocalConfiguration.current.screenHeightDp < 480
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(PixelColors.Bg)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(start = 16.dp, end = 16.dp, top = 24.dp),
+                .padding(start = 16.dp, end = 16.dp, top = if (compact) 0.dp else 24.dp),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 // 顶栏：返回 + 标题
