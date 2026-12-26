@@ -1538,8 +1538,9 @@
           "ChatIme": 8
         },
         "gradleLogSha256": "fe86b2423199468bca02a788f71e8cc7f52dc1566dfcb70aa90c1543d3743a32",
-        "emulatorChat": "INCOMPLETE",
-        "physical": "INCOMPLETE"
+        "emulatorChat": "PASS",
+        "physical": "INCOMPLETE",
+        "emulatorEvidence": "C:/Temp/fp-ws-173f/report.md"
       },
       "separateStartupExperiment": {
         "baseline": "98021f108366965d6c397efad9d662ddbee2002b",
@@ -1552,10 +1553,9 @@
         "resolution": "INCOMPLETE"
       },
       "pending": [
-        "Android emulator chat",
         "physical devices",
         "Docker image and release"
       ]
     }
   }
-}
+}\n
