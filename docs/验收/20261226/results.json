@@ -297,6 +297,150 @@
         "wish-view-race.js"
       ],
       "isolatedContractPassed": 70
+    },
+    "switchViewDevTools": {
+      "commit": "0f6b259d5d759d47d2a819c9d9794c907eae500c",
+      "scope": "WeChat DevTools, synthetic accounts",
+      "retryFunction": "PASS",
+      "rapidReentries": 6,
+      "buttonClearance": "FAIL",
+      "samples": [
+        {
+          "entry": "embedded",
+          "step": "pair status 503",
+          "swipeOffset": 0,
+          "dockVisible": true,
+          "retry": {
+            "left": 29,
+            "top": 297,
+            "width": 332,
+            "height": 38
+          },
+          "fab": {
+            "left": 346,
+            "top": 316.25,
+            "width": 58,
+            "height": 63
+          },
+          "overlap": 281.25
+        },
+        {
+          "entry": "embedded",
+          "step": "partner list 503",
+          "swipeOffset": 0,
+          "dockVisible": true,
+          "retry": {
+            "left": 29,
+            "top": 297,
+            "width": 332,
+            "height": 38
+          },
+          "fab": {
+            "left": 346,
+            "top": 316.25,
+            "width": 58,
+            "height": 63
+          },
+          "overlap": 281.25
+        },
+        {
+          "entry": "embedded",
+          "step": "mine 503",
+          "swipeOffset": 0,
+          "dockVisible": true,
+          "retry": {
+            "left": 29,
+            "top": 275,
+            "width": 332,
+            "height": 38
+          },
+          "fab": {
+            "left": 346,
+            "top": 316.25,
+            "width": 58,
+            "height": 63
+          },
+          "overlap": 0
+        },
+        {
+          "entry": "standalone",
+          "step": "pair status 503",
+          "swipeOffset": 0,
+          "dockVisible": true,
+          "retry": {
+            "left": 29,
+            "top": 233,
+            "width": 332,
+            "height": 36
+          },
+          "fab": {
+            "left": 346,
+            "top": 316.25,
+            "width": 58,
+            "height": 63
+          },
+          "overlap": 0
+        },
+        {
+          "entry": "standalone",
+          "step": "partner list 503",
+          "swipeOffset": 0,
+          "dockVisible": true,
+          "retry": {
+            "left": 29,
+            "top": 233,
+            "width": 332,
+            "height": 36
+          },
+          "fab": {
+            "left": 346,
+            "top": 316.25,
+            "width": 58,
+            "height": 63
+          },
+          "overlap": 0
+        },
+        {
+          "entry": "standalone",
+          "step": "mine 503",
+          "swipeOffset": 0,
+          "dockVisible": true,
+          "retry": {
+            "left": 29,
+            "top": 211,
+            "width": 332,
+            "height": 36
+          },
+          "fab": {
+            "left": 346,
+            "top": 316.25,
+            "width": 58,
+            "height": 63
+          },
+          "overlap": 0
+        }
+      ]
+    },
+    "retrySpacing": {
+      "source": "67625f799fa4edadf5b87a1baab5e3d43c2d6a83",
+      "integrated": "ff37c8e5b58db13784fb6846e5e0d5ee14937ac0",
+      "scope": "Offline layout checks and compilation",
+      "offlineTestsPassed": 28,
+      "compilePassed": {
+        "js": 57,
+        "json": 36,
+        "wxml": 34,
+        "wxss": 36
+      },
+      "widths": [
+        320,
+        390,
+        411
+      ],
+      "expectedGapPx": {
+        "expanded": 25,
+        "collapsed": 57
+      }
     }
   },
   "school": {
