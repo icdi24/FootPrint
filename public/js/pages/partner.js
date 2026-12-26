@@ -63,6 +63,7 @@ const PartnerPage = {
   },
 
   async draw(root) {
+    const generation = api.generation;
     const data = await api.get('/api/partner');
     if (!data.partner) {
       root.innerHTML = `
@@ -86,11 +87,12 @@ const PartnerPage = {
     const { partner, partnerStats, myStats, partnerGoals, partnerToday, today, pendingVerifications } = data;
 
     // 手机时长单独拉：失败只让卡片降级，不拖垮整页
-    const [mineRes, partnerUsageRes, rangeRes, statusRes] = await Promise.allSettled([
+    const [mineRes, partnerUsageRes, rangeRes, statusRes, pairRes] = await Promise.allSettled([
       api.get('/api/usage/today'),
       api.get('/api/usage/partner'),
       api.get('/api/usage/range?days=7'),
       StatusUI.fetch(),
+      api.get('/api/pair/status'),
     ]);
     const partnerStatus = statusRes.status === 'fulfilled' ? statusRes.value.partner : null;
     const usageHtml = PartnerPage.usageSection(mineRes, partnerUsageRes, partner)
@@ -273,7 +275,15 @@ const PartnerPage = {
       });
     });
 
-    root.querySelector('#partner-chat')?.addEventListener('click', () => ChatSheet.open());
+    const button = root.querySelector('#partner-chat');
+    const pair = pairRes.status === 'fulfilled' ? pairRes.value : null;
+    button?.addEventListener('click', () => {
+      if (generation !== api.generation || !button.isConnected ||
+          (pair && (pair.paired === false || (pair.partner && pair.partner.id !== partner.id)))) {
+        return UI.toast('请刷新搭档信息后再打开私聊', 'err');
+      }
+      ChatSheet.open(partner, pair?.pairId, button);
+    });
   },
 
   // 把已有 section 按标题归类，收进 4 个可折叠抽屉；状态记在 localStorage

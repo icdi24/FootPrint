@@ -194,9 +194,10 @@
 
     /* ── 聊天 ── */
     chat: () => api.get('/chat'),
-    chatMessages: (before, limit) => api.get(`/chat/messages?${before ? `before=${before}&` : ''}limit=${limit || 40}`),
-    sendChat: (content) => api.post('/chat/messages', { content }),
-    chatRead: (upToId) => api.post('/chat/read', { upToId }),
+    chatMessages: (before, limit, expected) => api.get('/chat/messages?' +
+      new URLSearchParams({ ...(before ? { before } : {}), limit: limit || 40, ...expected })),
+    sendChat: (content, expected) => api.post('/chat/messages', { content, ...expected }),
+    chatRead: (upToId, expected) => api.post('/chat/read', { upToId, ...expected }),
 
     /* ── 使用时长 ── */
     usageToday: () => api.get('/usage/today'),

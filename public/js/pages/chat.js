@@ -9,15 +9,16 @@ function chatBubble(m) {
 }
 
 const ChatSheet = {
-  isOpen: false,
-  partner: null,
-  messages: [],
-  list: null,
-  input: null,
+  get isOpen() { return !!this.active; },
 
-  async open() {
-    if (this.isOpen) return;
-    this.isOpen = true;
+  async open(partner = App.state.partner, pairId, origin) {
+    if (this.active || !App.state.me || !Number.isSafeInteger(partner?.id) || partner.id <= 0) return;
+    const uid = App.state.me.id;
+    const generation = api.generation;
+    const session = { initialFrames: [] };
+    this.active = session;
+    this.partner = partner;
+    this.messages = [];
 
     const body = document.createElement('div');
     body.className = 'zc-body';
@@ -28,92 +29,155 @@ const ChatSheet = {
         <button class="btn primary" id="chat-send">发</button>
       </div>
     `;
-    this.list = body.querySelector('#chat-list');
-    this.input = body.querySelector('#chat-input');
+    const list = body.querySelector('#chat-list');
+    const input = body.querySelector('#chat-input');
     const sendBtn = body.querySelector('#chat-send');
-
-    const render = () => {
-      this.list.innerHTML = this.messages.length
-        ? this.messages.map(chatBubble).join('')
+    input.disabled = sendBtn.disabled = true;
+    const close = () => {
+      if (this.active !== session) return;
+      this.active = null;
+      this.partner = null;
+      this.messages = [];
+      input.value = '';
+      list.innerHTML = '';
+    };
+    const retire = () => {
+      if (this.active !== session || session.retired) return;
+      session.retired = true;
+      input.value = '';
+      input.disabled = sendBtn.disabled = true;
+      this.messages = [];
+      list.innerHTML = '<div class="zp-err">会话已变化，请返回搭档页重新打开私聊</div>';
+    };
+    session.retire = retire;
+    const current = () => {
+      if (this.active !== session || session.retired) return false;
+      if (generation !== api.generation || App.state.me?.id !== uid ||
+          (origin ? !origin.isConnected : App.state.partner && App.state.partner.id !== partner.id)) {
+        retire();
+        return false;
+      }
+      return true;
+    };
+    const fail = (e, quiet = false) => {
+      if (!current()) return;
+      if (e.status === 409 || e.code === 'CHAT_PAIR_CHANGED') retire();
+      else if (!quiet) UI.toast(e.message, 'err');
+    };
+    const valid = m => Number.isSafeInteger(m?.id) && m.id > 0 &&
+      (m.senderId === uid || m.senderId === partner.id);
+    const merge = (rows, prepend = false) => {
+      const byId = new Map([...this.messages, ...rows].map(m => [m.id, m]));
+      this.messages = [...byId.values()].sort((a, b) => a.id - b.id);
+      const prevHeight = list.scrollHeight;
+      list.innerHTML = this.messages.length ? this.messages.map(chatBubble).join('')
         : '<div class="zc-empty">还没聊过，跟 ta 说点什么吧。</div>';
-      this.list.scrollTop = this.list.scrollHeight;
+      list.scrollTop = prepend ? list.scrollHeight - prevHeight : list.scrollHeight;
     };
 
-    // 拉历史
-    try {
-      const d = await api.get('/api/chat');
-      this.partner = d.partner;
-      this.messages = d.messages || [];
-    } catch (e) {
-      this.list.innerHTML = `<div class="zp-err">🐾 ${UI.esc(e.message)}</div>`;
-    }
-    render();
-
-    // 打开即把已加载到的消息标记已读，并清红点
-    const maxId = this.messages.length ? this.messages[this.messages.length - 1].id : 0;
-    if (maxId) await api.post('/api/chat/read', { upToId: maxId }).catch(() => {});
-    App.setChatUnread(0);
-
-    async function send() {
-      const text = ChatSheet.input.value.trim();
-      if (!text) return;
-      ChatSheet.input.value = '';
-      sendBtn.disabled = true;
+    let expected;
+    let readSeq = 0;
+    const read = async id => {
+      const seq = ++readSeq;
+      const revision = Chat.badgeRevision();
       try {
-        const r = await api.post('/api/chat/messages', { content: text });
-        ChatSheet.append(r.message);
-      } catch (e) {
-        UI.toast(e.message, 'err');
-      } finally {
-        sendBtn.disabled = false;
-        ChatSheet.input.focus();
+        await api.post('/api/chat/read', { upToId: id, ...expected });
+        if (current() && seq === readSeq && revision === Chat.badgeRevision()) App.setChatUnread(0);
+      } catch (e) { fail(e, true); }
+    };
+    session.receive = frame => {
+      if (!current()) return false;
+      if (!expected) {
+        session.initialFrames.push(frame);
+        return true;
       }
-    }
-    sendBtn.addEventListener('click', send);
-    this.input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
-    });
+      const m = frame.message;
+      if (frame.pairId !== expected.expectedPairId || !valid(m)) return false;
+      if (!this.messages.some(row => row.id === m.id)) {
+        merge([m]);
+        if (m.senderId === partner.id) read(m.id);
+      }
+      return true;
+    };
 
-    // 滚动到顶加载更早历史
-    this.list.addEventListener('scroll', async () => {
-      if (this.list.scrollTop !== 0 || !this.messages.length) return;
-      const earliest = this.messages[0].id;
+    let fetchSeq = 0;
+    session.refresh = async () => {
+      const seq = ++fetchSeq;
       try {
-        const d = await api.get(`/api/chat/messages?before=${earliest}&limit=40`);
-        if (d.messages && d.messages.length) {
-          const prevHeight = this.list.scrollHeight;
-          this.messages = [...d.messages, ...this.messages];
-          this.list.innerHTML = this.messages.map(chatBubble).join('');
-          this.list.scrollTop = this.list.scrollHeight - prevHeight;
+        const d = await api.get('/api/chat');
+        if (!current() || seq !== fetchSeq) return;
+        // Legacy snapshots omit pairId. Do not silently downgrade an already bound window.
+        if (d.partner?.id !== partner.id ||
+            (d.pairId !== undefined && (!Number.isSafeInteger(d.pairId) || d.pairId <= 0 ||
+              (pairId != null && pairId !== d.pairId))) ||
+            (expected && expected.expectedPairId !== d.pairId) || !(d.messages || []).every(valid)) {
+          return retire();
         }
-      } catch (e) { /* 忽略分页失败 */ }
+        expected = { expectedPartnerId: partner.id };
+        if (d.pairId !== undefined) expected.expectedPairId = d.pairId;
+        this.partner = d.partner;
+        merge(d.messages || []);
+        input.disabled = false;
+        sendBtn.disabled = sending;
+        const incoming = this.messages.filter(m => m.senderId === partner.id).at(-1);
+        if (incoming) read(incoming.id);
+        for (const frame of session.initialFrames.splice(0)) {
+          if (!session.receive(frame) && frame.message.senderId !== uid) Chat.refreshBadge();
+        }
+      } catch (e) {
+        if (!current() || seq !== fetchSeq) return;
+        if (!expected) list.innerHTML = `<div class="zp-err">${UI.esc(e.message)}</div>`;
+        fail(e);
+      }
+    };
+
+    let sending = false;
+    const send = async () => {
+      if (!current() || !expected || sending) return;
+      const draft = input.value;
+      const content = draft.trim();
+      if (!content) return;
+      sending = sendBtn.disabled = true;
+      try {
+        const r = await api.post('/api/chat/messages', { content, ...expected });
+        if (!current()) return;
+        if (!valid(r.message) || r.message.senderId !== uid) return retire();
+        merge([r.message]);
+        if (input.value === draft) input.value = '';
+      } catch (e) { fail(e); }
+      finally {
+        sending = false;
+        if (current()) {
+          sendBtn.disabled = false;
+          input.focus();
+        }
+      }
+    };
+    sendBtn.addEventListener('click', send);
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+    });
+    let paging = false;
+    list.addEventListener('scroll', async () => {
+      if (!current() || !expected || paging || list.scrollTop !== 0 || !this.messages.length) return;
+      paging = true;
+      const query = new URLSearchParams({ before: this.messages[0].id, limit: 40, ...expected });
+      try {
+        const d = await api.get('/api/chat/messages?' + query);
+        if (!current() || !d.messages?.length) return;
+        if (!d.messages.every(valid)) return retire();
+        merge(d.messages, true);
+      } catch (e) { fail(e, true); }
+      finally { paging = false; }
     });
 
+    // sheet resolves at close, before the exit animation and delayed onClose callback.
     UI.sheet({
-      title: this.partner ? `和 ${this.partner.nickname} 私聊` : '私聊',
-      body,
-      actions: [],
-      onClose: () => {
-        this.isOpen = false;
-        this.list = null;
-        this.input = null;
-      },
-    });
-  },
-
-  append(m) {
-    if (!m || this.messages.some((x) => x.id === m.id)) return;
-    this.messages.push(m);
-    if (this.list) {
-      this.list.insertAdjacentHTML('beforeend', chatBubble(m));
-      this.list.scrollTop = this.list.scrollHeight;
-    }
-  },
-
-  // 由 Chat.onWsMessage 在弹层开着时调用：append 并标记已读
-  onWsMessage(m) {
-    if (!this.isOpen) return;
-    this.append(m);
-    api.post('/api/chat/read', { upToId: m.id }).catch(() => {});
+      title: `和 ${UI.esc(partner.nickname || partner.username)} 私聊`,
+      body, actions: [], onClose: close,
+    }).then(close);
+    await session.refresh();
   },
 };
+
+window.addEventListener('footprint:auth-change', () => ChatSheet.active?.retire());

@@ -789,8 +789,12 @@
     };
   }
 
+  let activeChat = null;
+  let chatRevision = 0;
+
   /* 一次性拉齐首屏需要的所有数据 */
   async function loadAll() {
+    const chatRequest = ++chatRevision;
     if (isGuest() || !store.loggedIn) return;
     const uid = store.currentUser;
     const generation = API.generation;
@@ -820,7 +824,7 @@
         partnerId() ? API.usagePartner().catch(() => null) : Promise.resolve(null),
         API.usageRange(7).catch(() => null),
         // 补：聊天（/api/chat 一次拿到消息 + 未读数）
-        API.chat().catch(() => ({ messages: [], unread: 0 })),
+        API.chat().catch(() => null),
         // 补：日记
         API.get('/diaries?limit=7').catch(() => ({ diaries: [] })),
         API.get('/groups/mine').catch(() => null),
@@ -843,8 +847,14 @@
       if (!isCurrent()) return;
       // 先落搭档，后面 /api/partner 的判空与合并都依赖它
       store.me = home?.me || store.me;
+      if (store.partnerUser?.id !== home?.partner?.id ||
+          (pairRes && store.pair?.pairId !== pairRes.pairId)) {
+        store.chat = [];
+        store.chatUnread = 0;
+      }
       store.partnerUser = home?.partner || null;
       if (pairRes) store.pair = pairRes;
+      activeChat?.check();
       if (home) {
         store.balance = AD.num(home.balance, 0);
         store.monthPoints = AD.num(home.monthPoints, 0);
@@ -983,15 +993,13 @@
       if (usageTodayRes) store.usage[uid] = adaptUsageToday(usageTodayRes, usageRangeRes, true);
       if (pUid && usagePartnerRes) store.usage[pUid] = adaptUsageToday(usagePartnerRes, usageRangeRes, false);
 
-      // 聊天（/api/chat 结构：{ partner, unread, messages: [{ id, senderId, content, createdAt, readAt }] }）
-      const rawMsgs = (chatRes && (chatRes.messages || chatRes.items)) || [];
-      store.chat = rawMsgs.map(chatMessage);
-      // 未读数：后端 /api/chat 直接给
-      const pidForChat = store.partnerUser ? store.partnerUser.id : null;
-      store.chatUnread = (chatRes && typeof chatRes.unread === 'number')
-        ? chatRes.unread
-        : store.chat.filter((m) => pidForChat && String(m.from) === String(pidForChat) && !m.read).length;
-      store.chatReadAt = Date.now();
+      // Never combine a background chat snapshot with another pair's home page.
+      const chatPid = store.partnerUser?.id;
+      if (chatRequest === chatRevision && !activeChat && chatRes &&
+          validChatSnapshot(chatRes, uid, chatPid, store.pair?.pairId)) {
+        store.chat = chatRes.messages.map(chatMessage);
+        store.chatUnread = chatRes.unread;
+      }
 
       // 日记
       const rawDiary = (diaryRes && (diaryRes.diaries || [])) || [];
@@ -2576,6 +2584,7 @@
   let 荔子HistoryGeneration = 0;
   window.addEventListener('footprint:auth-change', (event) => {
     stopWalletAnimation();
+    activeChat?.close();
     Object.assign(store, {
       me: null, partnerUser: null, pair: null, stats: null, partnerStats: null, partnerToday: null,
       balance: 0, monthPoints: 0, currentStreak: 0, bestStreak: 0, wishBalance: 0, loaded: false,
@@ -3827,12 +3836,34 @@
     return store.chat.filter((m) => String(m.from) === String(pid) && !m.read).length;
   }
 
-  function openChat() {
+  function validChatSnapshot(res, uid, pid, pairId) {
+    if (!Number.isSafeInteger(pid) || pid <= 0 || res?.partner?.id !== pid) return false;
+    if (res.pairId !== undefined && (!Number.isSafeInteger(res.pairId) || res.pairId <= 0 ||
+        (pairId != null && res.pairId !== pairId))) return false;
+    return Array.isArray(res.messages) && res.messages.every(m => Number.isSafeInteger(m?.id) &&
+      m.id > 0 && (m.senderId === uid || m.senderId === pid));
+  }
+
+  function openChat(entry) {
     if (!guard('聊天要先登录。')) return;
     const uid = store.currentUser;
     const pid = partnerId();
     if (!pid) { toast('还没有搭档，配对了才能聊'); return; }
 
+    if (activeChat) return;
+    const pairId = store.pair?.pairId;
+    if (entry && (entry.dataset.chatPartner !== String(pid) ||
+        entry.dataset.chatPair !== String(pairId ?? ''))) {
+      toast('请刷新搭档页并重新打开私聊');
+      return;
+    }
+    const generation = API.generation;
+    const session = {};
+    activeChat = session;
+    chatRevision++;
+    let expected;
+    let retired = false;
+    let sending = false;
     const renderMsgs = () => store.chat.slice(-20).map((m) => {
       const mine = String(m.from) === String(uid);
       return `<div class="chat-row${mine ? ' is-mine' : ''}">
@@ -3843,9 +3874,17 @@
 
     const s = openSheet({
       title: `和 ${esc(userById(pid).name)} 说两句`,
+      onClose() {
+        input.value = '';
+        listEl.innerHTML = '';
+        if (activeChat === session) {
+          activeChat = null;
+          chatRevision++;
+        }
+      },
       width: 420,
       body: `
-        <div class="chat-list" id="chatList">${renderMsgs()}</div>
+        <div class="chat-list" id="chatList">加载中…</div>
         <div class="chat-phrases">
           ${CHAT_PHRASES.map((p) => `<button class="chat-phrase" type="button" data-phrase="${esc(p)}">${esc(p)}</button>`).join('')}
         </div>
@@ -3857,47 +3896,78 @@
     });
     $('[data-cancel]', s.el).addEventListener('click', () => s.close());
 
-    // 打开即标记已读
-    store.chatReadAt = Date.now();
-
     const listEl = $('#chatList', s.el);
-    listEl.scrollTop = listEl.scrollHeight;
-    const openedGeneration = API.generation;
-    const isCurrent = () => openedGeneration === API.generation && !isGuest() && s.el.isConnected
-      && String(partnerId()) === String(pid);
-    API.chat().then(async (res) => {
-      if (!isCurrent() || String(res?.partner?.id) !== String(pid)) return;
-      mergeChatMessages(res.messages.map(chatMessage));
-      listEl.innerHTML = renderMsgs();
-      listEl.scrollTop = listEl.scrollHeight;
-      const last = store.chat.at(-1);
-      if (last) await API.chatRead(last.id);
-    }).catch((e) => { if (isCurrent()) toast(e.message || '聊天记录加载失败'); });
-
     const input = $('#chatInput', s.el);
     const sendButton = $('[data-chat-send]', s.el);
-    let sending = false;
-    const pushMsg = async (phrase) => {
-      if (sending) return;
+    const setDisabled = disabled => {
+      input.disabled = sendButton.disabled = disabled;
+      s.el.querySelectorAll('[data-phrase]').forEach(b => { b.disabled = disabled; });
+    };
+    setDisabled(true);
+    const retire = () => {
+      retired = true;
+      input.value = '';
+      setDisabled(true);
+      listEl.textContent = '会话已变化，请刷新搭档页并重新打开私聊';
+    };
+    const isCurrent = () => {
+      if (activeChat !== session || retired || !s.el.isConnected) return false;
+      if (generation !== API.generation || uid !== store.currentUser || isGuest() ||
+          partnerId() !== pid || store.pair?.pairId !== pairId || store.pair?.paired === false ||
+          (store.pair?.partner && store.pair.partner.id !== pid)) {
+        retire();
+        return false;
+      }
+      return true;
+    };
+    session.check = isCurrent;
+    session.close = s.close;
+    const fail = e => {
+      if (!isCurrent()) return;
+      if (e.status === 409 || e.payload?.code === 'CHAT_PAIR_CHANGED') retire();
+      else toast(e.message || '私聊请求失败');
+    };
+    const render = () => {
+      listEl.innerHTML = renderMsgs();
+      listEl.scrollTop = listEl.scrollHeight;
+    };
+    API.chat().then(async res => {
+      if (!isCurrent()) return;
+      if (!validChatSnapshot(res, uid, pid, pairId)) return retire();
+      expected = { expectedPartnerId: pid };
+      if (res.pairId !== undefined) expected.expectedPairId = res.pairId;
+      store.chat = res.messages.map(chatMessage);
+      store.chatUnread = res.unread;
+      render();
+      setDisabled(false);
+      const last = store.chat.filter(m => m.from === pid).at(-1);
+      if (!last) return;
+      await API.chatRead(last.id, expected);
+      if (!isCurrent()) return;
+      store.chatReadAt = Date.now();
+      store.chatUnread = 0;
+      for (const m of store.chat) if (m.from === pid && m.id <= last.id) m.read = true;
+      document.querySelector('.us-chat-bar .ucb-unread')?.remove();
+    }).catch(fail);
+
+    const pushMsg = async phrase => {
+      if (!isCurrent() || !expected || sending) return;
       const draft = input.value;
       const t = (phrase ?? draft).trim();
       if (!t) { toast('说点什么再发'); return; }
-      const generation = API.generation;
-      sending = true;
-      sendButton.disabled = true;
+      sending = sendButton.disabled = true;
       try {
-        const res = await API.sendChat(t);
-        if (generation !== API.generation || isGuest()) return;
-        const message = chatMessage(res.message);
-        mergeChatMessages([message]);
+        const res = await API.sendChat(t, expected);
+        if (!isCurrent()) return;
+        if (res.message?.senderId !== uid || !Number.isSafeInteger(res.message.id) ||
+            res.message.id <= 0) return retire();
+        mergeChatMessages([chatMessage(res.message)]);
         if (phrase === undefined && input.value === draft) input.value = '';
-        listEl.innerHTML = renderMsgs();
-        listEl.scrollTop = listEl.scrollHeight;
-      } catch (e) {
-        if (generation === API.generation) toast(e.message || '发送失败');
-      } finally {
+        render();
+      } catch (e) { fail(e); }
+      finally {
         sending = false;
-        sendButton.disabled = false;
+        if (isCurrent()) sendButton.disabled = false;
       }
     };
 
@@ -4135,7 +4205,7 @@
         <span class="ucb-ico" data-icon="us" aria-hidden="true"></span>
         <div class="ucb-copy"><b>和 ${esc(pU.name)} 说两句</b><small>可以打字，也有常用语</small></div>
         ${unread ? `<span class="ucb-unread">${unread} 条未读</span>` : ''}
-        <button class="ucb-btn" type="button" data-chat-open>打开 →</button>
+        <button class="ucb-btn" type="button" data-chat-open data-chat-partner="${esc(pid)}" data-chat-pair="${esc(store.pair?.pairId ?? '')}">打开 →</button>
       </div>`;
 
     return `${head('我们', `第 ${Math.max(1, Math.round((Date.now() - new Date(pairOf(uid).since.replace(/-/g, '/')).getTime()) / 86400000) + 1)} 天`, `一起打卡 ${Math.min(a.streak, b.streak)} 天`)}
@@ -5252,7 +5322,8 @@
 
     const usTabBtn = t.closest('[data-us-tab]');
     if (usTabBtn) { store.usTab = usTabBtn.dataset.usTab; renderView('us'); return; }
-    if (t.closest('[data-chat-open]')) { openChat(); return; }
+    const chatEntry = t.closest('[data-chat-open]');
+    if (chatEntry) { openChat(chatEntry); return; }
 
     // ── 状态 ──
     if (t.closest('[data-status-open]')) { openStatusPicker(); return; }

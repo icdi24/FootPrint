@@ -1,55 +1,84 @@
 // 私聊 WebSocket 客户端：登录后常驻连接，接收新消息推送并更新未读红点。
 const Chat = (() => {
   let ws = null;
-  let shouldReconnect = false;
+  let timer = null;
   let retry = 0;
+  let revision = 0;
+  let owner;
+  let generation;
 
   function connect() {
+    const uid = App.state.me?.id;
+    if (!uid) return;
+    if (owner !== uid || generation !== api.generation) disconnect();
     if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
-    shouldReconnect = true;
-    ws = new WebSocket(FP.wsUrl('/ws'));
-
-    ws.onopen = () => { retry = 0; };
-    ws.onmessage = (ev) => {
+    clearTimeout(timer);
+    owner = uid;
+    generation = api.generation;
+    const sameAccount = () => owner === App.state.me?.id && generation === api.generation;
+    const socket = ws = new WebSocket(FP.wsUrl('/ws'));
+    const current = () => ws === socket && sameAccount();
+    socket.onopen = () => {
+      if (!current()) return;
+      if (retry) {
+        if (ChatSheet.active && !ChatSheet.active.retired) ChatSheet.active.refresh();
+        else refreshBadge();
+      }
+      retry = 0;
+    };
+    socket.onmessage = ev => {
+      if (!current()) return;
       let data;
-      try { data = JSON.parse(ev.data); } catch (e) { return; }
+      try { data = JSON.parse(ev.data); } catch (_) { return; }
       onWsMessage(data);
     };
-    ws.onerror = () => {};
-    ws.onclose = (ev) => {
+    socket.onerror = () => {};
+    socket.onclose = ev => {
+      if (!current()) return;
       ws = null;
-      if (!shouldReconnect) return;
       if (ev.code === 4401) { App.showAuth(); return; }
       retry = Math.min(retry + 1, 5);
-      const delay = Math.min(1000 * Math.pow(2, retry), 30000);
-      setTimeout(connect, delay);
+      timer = setTimeout(() => {
+        if (sameAccount()) connect();
+      }, Math.min(1000 * 2 ** retry, 30000));
     };
   }
 
   function disconnect() {
-    shouldReconnect = false;
-    if (ws) { try { ws.close(); } catch (e) {} ws = null; }
+    clearTimeout(timer);
+    owner = null;
+    retry = 0;
+    revision++;
+    const previous = ws;
+    ws = null;
+    previous?.close();
+  }
+
+  // A closed or mismatched window has no trusted pair for a push. Ask for the
+  // current unread count, and discard it if a window opened or a newer event arrived.
+  async function refreshBadge() {
+    const request = ++revision;
+    const active = ChatSheet.active;
+    const uid = App.state.me?.id;
+    const started = api.generation;
+    try {
+      const d = await api.get('/api/chat');
+      if (request === revision && started === api.generation && uid === App.state.me?.id &&
+          active === ChatSheet.active && Number.isInteger(d.unread)) App.setChatUnread(d.unread);
+    } catch (_) { /* Keep the last confirmed count. */ }
   }
 
   function onWsMessage(data) {
-    if (!data || data.type !== 'message' || !data.message) return;
-    const meId = App.state.me && App.state.me.id;
-    const isMine = data.message.senderId === meId;
-    const sheetOpen = typeof ChatSheet !== 'undefined' && ChatSheet.isOpen;
-
-    if (isMine) {
-      // 自己其它标签页发的：只同步到弹层，不动红点
-      if (sheetOpen) ChatSheet.onWsMessage(data.message);
-      return;
-    }
-    // 搭档发的
-    if (sheetOpen) {
-      ChatSheet.onWsMessage(data.message); // 弹层开着：append 并标记已读
-    } else {
-      const n = data.unread !== undefined ? data.unread : App.state.chatUnread + 1;
-      App.setChatUnread(n);
-    }
+    if (!data?.message || !['message', 'pair_message'].includes(data.type)) return;
+    if ((data.type === 'pair_message' || data.pairId !== undefined) &&
+        (!Number.isSafeInteger(data.pairId) || data.pairId <= 0)) return;
+    const uid = App.state.me?.id;
+    if (!uid) return;
+    if (data.message.senderId !== uid) revision++;
+    if (ChatSheet.active?.receive(data)) return;
+    if (data.message.senderId !== uid) refreshBadge();
   }
 
-  return { connect, disconnect, onWsMessage };
+  window.addEventListener('footprint:auth-change', disconnect);
+  return { connect, disconnect, onWsMessage, refreshBadge, badgeRevision: () => revision };
 })();
