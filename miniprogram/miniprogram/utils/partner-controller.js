@@ -231,7 +231,16 @@ module.exports = ({ embedded = false } = {}) => ({
     this.setData({ drawers, allExpanded: next });
   },
 
-  openChat() { wx.navigateTo({ url: '/pages/chat/chat' }); },
+  openChat() {
+    const { status, partnerData, loading } = this.data;
+    const partnerId = partnerData?.partner?.id;
+    if (loading || this.loadedToken !== auth.getToken() || !partnerId ||
+        (status?.partner && status.partner.id !== partnerId)) {
+      return wx.showToast({ title: '请刷新搭档信息后再试', icon: 'none' });
+    }
+    const pair = status?.pairId ? '&pairId=' + status.pairId : '';
+    wx.navigateTo({ url: '/pages/chat/chat?partnerId=' + partnerId + pair });
+  },
   openStage() { wx.navigateTo({ url: '/pages/stage/stage' }); },
 
   openDiary(e) {

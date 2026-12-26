@@ -36,6 +36,7 @@ function request(method, path, data, timeout = 15000) {
         const msg = (res.data && res.data.error) || `请求失败（${res.statusCode}）`;
         const err = new Error(msg);
         err.status = res.statusCode;
+        if (path.startsWith('/api/chat')) err.code = res.data && res.data.code;
         reject(err);
       },
       fail() {
